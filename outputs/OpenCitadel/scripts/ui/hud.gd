@@ -1,4 +1,9 @@
 extends "res://scripts/ui/panels.gd"
+var pack = preload("res://scripts/ui/bag_panel.gd").new()
+
+func _process(dt):
+	pack.tick(self,dt)
+
 var _safe_size=Vector2.ZERO
 var _mobile=false
 var _play_state=[]
@@ -70,7 +75,8 @@ func _draw():
 			"metrics": frame_report()
 			"history": history()
 			"help": help_page()
-			"bag","shop","forge": inventory(panel)
+			"bag": pack.paint(self)
+			"shop","forge": inventory(panel)
 			"result": result()
 			"nearby": objects_list()
 			"loot": inspect()
@@ -93,11 +99,12 @@ func objects_list():
 		btn(o.x+25+(i%2)*402,o.y+87+floori(i/2.)*49,389,43,label,"object/"+id,false,true,17)
 
 func inspect():
-	var o=window_box("地面物品    /    背包 %d 格可用"%(20-d.bag.size()),755,620)
+	var full=d.bag.size()>=app.Run.Def.BAG_SIZE
+	var o=window_box("背包已满    /    地面物品" if full else "地面物品",755,620)
 	var it=d.objects[app.current].item
 	item_detail(o.x+40,o.y+119,668,it)
 	var y=cy+212
-	btn(o.x+37,y,206,54,"收入背包","pickup",true,d.bag.size()<20)
+	btn(o.x+37,y,206,54,"背包已满" if full else "收入背包","pickup",true,not full)
 	if it.kind!="potion": btn(o.x+270,y,212,54,"直接穿戴" if it.kind=="gear" else "学习此书","wear" if it.kind=="gear" else "study")
 	btn(o.x+507,y,211,54,"留在原地","back")
 
@@ -161,7 +168,7 @@ func help_page():
 		text="%s %s %s %s  移动转向    连按两次同一方向键，第二次按住即可奔跑。\n%s  挥剑（可长按）    %s  跳跃    %s  翻滚    %s  互动\n%s / %s / %s  主动技能    %s  战神降临    %s / %s  生命与魔法药水\n%s 背包    %s 全图    %s 属性    %s 暂停 / 返回"%[pad.key_title("up"),pad.key_title("left"),pad.key_title("down"),pad.key_title("right"),pad.key_title("attack"),pad.key_title("jump"),pad.key_title("roll"),pad.key_title("use"),pad.key_title("s1"),pad.key_title("s2"),pad.key_title("s3"),pad.key_title("ult"),pad.key_title("hp"),pad.key_title("mp"),pad.key_title("bag"),pad.key_title("map"),pad.key_title("stats"),pad.key_title("pause")]
 	y=para(o.x+39,y,text,807,19,GREEN)
 	y=para(o.x+39,y+8,"在地面上可沿移动方向翻滚，停步时向前滚。翻滚中段能短暂躲过攻击。",807,19,GOLD)
-	para(o.x+39,y+28,"朝正前方攻击，停下仍面向原方向。挥剑命中可充能。跳过低矮冲击波，避开地刺，留意地面的预警。\n\n金币自动入账。靠近有光的物品可拾取、比较或学习。技能槽只有三个，学习后本局无法替换。商人和铁匠周围是安全区。\n\n红菱是守门人的位置。踏入守门人的战区后封锁，获胜后可继续探索。主动使用传送门结算。死亡会结束本局。",803,19,PAPER)
+	para(o.x+39,y+28,"朝正前方攻击，停下仍面向原方向。挥剑命中可充能。跳过低矮冲击波，避开地刺，留意地面的预警。\n\n金币自动入账。互动拾取最近一件，打开背包穿戴或学习。技能槽只有三个，学习后本局无法替换。商人和铁匠周围是安全区。\n\n红菱是守门人的位置。踏入守门人的战区后封锁，获胜后可继续探索。主动使用传送门结算。死亡会结束本局。",803,19,PAPER)
 
 func result():
 	var won=app.outcome=="portal"

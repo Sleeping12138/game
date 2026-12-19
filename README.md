@@ -1,34 +1,44 @@
-# 暮堡换岗 · DuskKeep
+# 城堡原野试玩 · DuskKeep
 
-Godot 4.8 与 GDScript 开发的单机 3D 地牢冒险原型。0.3.3 版包含随机生成的第一层地图、角色成长、装备、技能和守门人战斗。两个版本各自保存进度与键位。
+[OpenCitadel](outputs/OpenCitadel/project.godot) 是本项目唯一的开发、测试与打包工程。游戏采用 Godot 4.8 和 GDScript，在连续随机原野上探索、成长、收集装备并挑战守门人。
 
-| 版本 | 工程入口 | 操作与构建 | 测试报告 |
-| --- | --- | --- | --- |
-| 城堡原野试玩 · 连续地图 | [OpenCitadel](outputs/OpenCitadel/project.godot) | [说明](outputs/OpenCitadel/README.md) | [测试](outputs/OpenCitadel/TEST_REPORT.md) |
-| 暮堡换岗 · 地牢 | [Citadel](outputs/Citadel/project.godot) | [说明](outputs/Citadel/README.md) | [测试](outputs/Citadel/TEST_REPORT.md) |
+[操作与打包](outputs/OpenCitadel/README.md) · [原野怪物图鉴与实拍](Docs/Monsters/README.md) · [开发进度](outputs/OpenCitadel/DEVELOPMENT_PROGRESS.md) · [测试记录](outputs/OpenCitadel/TEST_REPORT.md)
 
-| 城堡原野 | 废弃地下城堡 |
-| --- | --- |
-| ![原野](Docs/Screenshots/OpenCitadel-entry.png) | ![地牢](Docs/Screenshots/Citadel-entry.png) |
+![城堡原野](Docs/Screenshots/OpenCitadel-entry.png)
 
 ## 运行
 
-用 Godot 4.8 标准版导入所选工程的 `project.godot`，首次资源导入完成后按 F5。也可在仓库根目录执行以下命令。要运行地牢版，将路径改为 `outputs/Citadel`。
+这台 Mac 可直接双击桌面的「城堡原野试玩」。也可用 Godot 4.8 标准版导入 `outputs/OpenCitadel/project.godot`，首次资源导入完成后按 F5，或在仓库根目录运行以下命令。
 
 ```sh
 godot --headless --path outputs/OpenCitadel --import
 godot --path outputs/OpenCitadel
 ```
 
-WASD 移动，连按两次同一方向键并按住可奔跑。J 攻击，K 跳跃，L 翻滚，空格施放大招，E 互动，Esc 暂停。Android 横屏使用摇杆和触屏按钮。
+WASD 移动，连按两次同一方向键并按住可奔跑。J 攻击，K 跳跃，L 翻滚，空格施放大招，E 直接拾取最近一件物品或互动，Tab 打开背包，Esc 暂停。Android 横屏使用摇杆和触屏按钮。
+
+## 背包
+
+靠近掉落物按一次 E 即可收入背包。物品栏共 20 格，穿戴中的装备单独放置。拖到空格可换位，拖到角色或对应装备位可穿戴。右键快速使用物品。手机端点选物品后可点操作按钮，也可直接拖动。
+
+| 角色和装备 | 同部位对比 |
+| --- | --- |
+| ![背包示例](Docs/Screenshots/OpenCitadel-bag.png) | ![装备对比](Docs/Screenshots/OpenCitadel-compare.png) |
+
+截图使用独立测试存档展示不同物品。新局背包为空，初始武器在装备位。
 
 ## 开发
 
-两个工程内的 `scenes/`、`scripts/`、`data/` 和 `assets/` 分别保存场景、代码、玩法数据和运行资源。改动其中一个工程不会自动同步到另一个。新冒险仅提供随机开局。各工程已包含金发战士模型、贴图、字体、音频和许可说明。
+在 `outputs/OpenCitadel/` 中开发和测试。`scenes/`、`scripts/`、`data/` 和 `assets/` 分别保存场景、代码、玩法数据和运行资源。工程包含金发战士、八种 KayKit 怪物及装备、贴图、字体、音频和许可说明。
 
-在所选工程目录完成导入后可运行回归测试。
+完成资源导入后，可在工程目录运行回归测试。
 
 ```sh
+cd outputs/OpenCitadel
+godot --headless --fixed-fps 60 -s tests/monster_rig_test.gd
+godot --headless --fixed-fps 60 -s tests/pickup_test.gd
+godot --headless --fixed-fps 60 -s tests/bag_slots_test.gd
+godot --headless --fixed-fps 60 -s tests/bag_test.gd
 godot --headless --fixed-fps 60 -s tests/interface_test.gd
 godot --headless --fixed-fps 60 -s tests/movement_test.gd
 godot --headless --fixed-fps 60 -s tests/routes.gd
@@ -36,16 +46,18 @@ godot --headless --fixed-fps 60 -s tests/routes.gd
 
 ## 项目资料
 
-- [当前设计文档](outputs/Citadel/GAME_DESIGN.md) · [原野版架构](outputs/OpenCitadel/ARCHITECTURE.md) · [地牢版架构](outputs/Citadel/ARCHITECTURE.md)
-- [Launchers](Launchers/) 保存两个 macOS 启动器的源码、图标和配置。将 Godot 安装在 `/Applications/Godot.app`，在仓库根目录运行 `bash Launchers/build.sh`。默认输出到 `Launchers/build/`，移动工程后需要在新位置重新构建。
-- macOS 存档位于 `~/Library/Application Support/Godot/app_userdata/` 下的 `暮堡换岗/citadel/` 和 `暮堡换岗 · 原野试玩/citadel/`。备份游戏进度时单独保留这两个文件夹。
+- [当前设计文档](Docs/GAME_DESIGN.md) · [地图与系统架构](outputs/OpenCitadel/ARCHITECTURE.md)
+- [Launchers](Launchers/) 保存 macOS 启动器的源码、图标和配置。将 Godot 安装在 `/Applications/Godot.app` 后，从仓库根目录运行 `bash Launchers/build.sh`。默认输出到 `Launchers/build/`。移动工程后需要重新构建。
+- macOS 原野存档位于 `~/Library/Application Support/Godot/app_userdata/暮堡换岗 · 原野试玩/citadel/`。保留应用标识和目录名可以继续使用现有进度。
 
 ## 本机开发目录
 
-以下内容单独保存在开发机上，克隆仓库后可以直接运行两个游戏工程。
+以下内容单独保存在开发机上，克隆仓库后可以直接运行原野工程。
 
 - `Docs/Original/GAME_DESIGN.md` 保存调整前的设计稿。
-- `Art/GoldWarrior/` 保存金发战士的 Blender 文件、建模脚本、贴图和导出模型。替换角色时，把确认好的运行资源放进对应工程的 `assets/warrior/`。
+- `Art/GoldWarrior/` 保存金发战士的 Blender 文件、建模脚本、贴图和导出模型。替换角色时，把确认好的运行资源放进原野工程的 `assets/warrior/`。
 - `Art/References/` 和 `Art/MonsterGallery/` 保存参考图与怪物图鉴。美术工作区和 Blender 实验目录通过 `Art/` 下的链接指向 `outputs/` 中的原目录。
+- `outputs/KayKit/OpenCitadel/` 存放已替换怪物的 Windows、Android 和源码包。`Art/monsters/kaykit_skeletons/v001/` 保留下载包、可编辑模型和原野实测录像。
+- `outputs/Inventory/OpenCitadel/` 保留替换前的 0.3.4 版 Windows、Android 和源码包。
 - `outputs/Random/` 存放 0.3.3 安装包、源码快照和测试证据。`outputs/Roll/`、`outputs/GoldWarrior/` 和 `outputs/OpenFieldPreview/` 保存较早的交付版本。
 - `work/` 存放构建工具、测试签名、模拟器数据和历史快照。旧工程目录和桌面 `GoldWarrior` 为符号链接，通过旧路径编辑文件也会更改本项目中的内容。

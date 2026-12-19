@@ -182,13 +182,14 @@ func potion_count(id: String) -> int:
 			n += 1
 	return n
 
-func drink(id: String) -> bool:
+func drink(id: String, index: int = -1) -> bool:
 	if id not in Def.POTIONS or d.hp <= 0:
 		return _fail("无法使用药水")
 	var cap: float = stats()[id]
 	if d[id] >= cap:
 		return _fail("已满，无需药水")
 	for i in d.bag.size():
+		if index != -1 and i != index: continue
 		var item: Dictionary = d.bag[i]
 		if item.kind == "potion" and item.id == id:
 			d[id] = minf(cap, d[id] + Def.POTIONS[id].amount)
@@ -312,14 +313,79 @@ func _bag_item(index: int) -> Dictionary:
 func _can_wear(item: Dictionary) -> bool:
 	return item.get("kind") == "gear" and EQUIPMENT[item.id].hero in ["*", d.hero]
 
+# 背包仍以物品数组交易和存档，cell 记录显示位置。
+# 先保留已指定格，再给新拾取的物品分配空位，查看时不写入存档。
+func bag_grid() -> Array:
+	var cells := []
+	cells.resize(Def.BAG_SIZE)
+	cells.fill(-1)
+	var free_items := []
+	for index in d.bag.size():
+		var pos := int(d.bag[index].get("cell", -1))
+		if pos >= 0 and pos < cells.size() and cells[pos] == -1:
+			cells[pos] = index
+		else:
+			free_items.append(index)
+	for index in free_items:
+		var empty := cells.find(-1)
+		if empty == -1: break
+		cells[empty] = index
+	return cells
+
+func move_slot(index: int, cell: int) -> bool:
+	var grid := bag_grid()
+	var old := grid.find(index)
+	if index < 0 or old < 0 or cell < 0 or cell >= grid.size() or old == cell:
+		return false
+	grid[old] = grid[cell]
+	grid[cell] = index
+	for pos in grid.size():
+		if grid[pos] >= 0:
+			d.bag[grid[pos]].cell = pos
+	return true
+
+func sort_bag() -> bool:
+	var ranks := {"gear":0, "book":1, "potion":2}
+	d.bag.sort_custom(func(a,b):
+		if a.kind != b.kind: return ranks[a.kind] < ranks[b.kind]
+		if a.quality != b.quality: return a.quality > b.quality
+		if a.id != b.id: return a.id < b.id
+		return a.uid < b.uid)
+	for i in d.bag.size():
+		d.bag[i].cell = i
+	return _ok("背包已整理")
+
+func unequip(slot: String, cell: int = -1) -> bool:
+	if not d.gear.has(slot) or cell < -1 or cell >= Def.BAG_SIZE:
+		return _fail("无法卸下")
+	var grid := bag_grid()
+	if cell >= 0 and grid[cell] >= 0:
+		var other: Dictionary = d.bag[grid[cell]]
+		if other.slot != slot or not _can_wear(other):
+			return _fail("请选择空格或同部位装备")
+		return equip(grid[cell])
+	if slot == "weapon":
+		return _fail("主武器只能替换")
+	if cell == -1: cell = grid.find(-1)
+	if cell == -1: return _fail("背包已满")
+	var item: Dictionary = d.gear[slot]
+	d.gear.erase(slot)
+	item.cell = cell
+	d.bag.append(item)
+	_limit_resources()
+	return _ok(tr("已卸下 · ") + name_of(item))
+
 func equip(index: int) -> bool:
 	var item := _bag_item(index)
 	if not _can_wear(item):
 		return _fail("无法穿戴该物品")
 	if d.gear.has(item.slot):
+		var cell := bag_grid().find(index)
 		d.bag[index] = d.gear[item.slot]
+		d.bag[index].cell = cell
 	else:
 		d.bag.remove_at(index)
+	item.erase("cell")
 	d.gear[item.slot] = item
 	_limit_resources()
 	return _ok(tr("已穿戴 · ") + name_of(item))
@@ -331,6 +397,7 @@ func learn(index: int) -> bool:
 	return true
 
 func drop(item: Dictionary, pos: Vector3) -> String:
+	item.erase("cell")
 	var key: String = "loot_" + item.uid
 	d.objects[key] = {"kind":"loot", "pos":pos, "used":false, "item":item}
 	return key
@@ -356,6 +423,10 @@ func _consume_ground(id: String) -> void:
 	d.objects[id].used = true
 	d.objects[id] = {"kind":"loot", "used":true, "pos":d.objects[id].pos}
 
+func _store_item(item: Dictionary) -> void:
+	item.cell = bag_grid().find(-1)
+	d.bag.append(item)
+
 func pickup(id: String) -> bool:
 	if not _available(id, "loot"):
 		return _fail("物品已取走")
@@ -363,7 +434,7 @@ func pickup(id: String) -> bool:
 		return _fail("背包已满")
 	var obj: Dictionary = d.objects[id]
 	var item: Dictionary = obj.item
-	d.bag.append(item)
+	_store_item(item)
 	_consume_ground(id)
 	return _ok(tr("已拾取 · ") + name_of(item))
 
@@ -374,11 +445,12 @@ func wear_drop(id: String, allow_drop_old: bool = false) -> bool:
 	var old: Dictionary = d.gear.get(item.slot, {})
 	if not old.is_empty():
 		if d.bag.size() < Def.BAG_SIZE:
-			d.bag.append(old)
+			_store_item(old)
 		elif allow_drop_old:
 			drop(old, _drop_point())
 		else:
 			return _fail("背包已满，请确认放下原装备")
+	item.erase("cell")
 	d.gear[item.slot] = item
 	_consume_ground(id)
 	_limit_resources()

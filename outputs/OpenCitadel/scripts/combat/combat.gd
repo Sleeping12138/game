@@ -151,7 +151,7 @@ func _present(e:Dictionary) -> void:
 		var dv:Vector3 = e.pos+UP*(e.lift+t.h*.55)-center
 		var depth = dv.dot(Vector3(.5572,.6157,-.5572))
 		model.obscure(depth>0 and dv.length_squared()-depth*depth < (t.r+extent)*(t.r+extent),center,extent)
-	model.pose(e.face,e.clock,e.lift,e.stride,e.wind,e.strike,e.flash*6,e.phase)
+	model.pose(e.face,e.clock,e.lift,e.stride,e.wind,e.strike,e.flash*6,e.phase,e)
 	if e.kind=="bat":
 		model.bar_bg.position.y = t.h+.4+e.lift
 		model.bar_fg.position.y = t.h+.4+e.lift

@@ -162,6 +162,7 @@ func measure_entry(started,meter):
 	meter.entry_ms=(Time.get_ticks_usec()-started)/1000.
 
 func clear_actions():
+	ui.pack.cancel_drag()
 	pad.clear()
 	waiting=""
 	conflict=""
@@ -237,6 +238,7 @@ func shutdown():
 
 func _input(event):
 	if not ready_for_input: return
+	if page()=="bag" and ui.pack.handle(ui,event): return
 	if event is InputEventMouseMotion and not pad.mobile:
 		ui.queue_redraw()
 	if event is InputEventKey:
@@ -255,6 +257,8 @@ func _input(event):
 		if key=="pause" or (page()!="" and (page()==key or event.keycode==KEY_ESCAPE)):
 			back()
 		elif page()=="" and key in ["bag","map","stats","use","hp","mp"]:
+			action(key)
+		elif page()=="bag" and key in ["hp","mp"] and not ui.pack.holding():
 			action(key)
 		elif page()!="": pad.clear()
 	elif event is InputEventScreenDrag: pad.drag(event.index,event.position)
@@ -289,8 +293,18 @@ func find_nearby():
 		if o.kind in OBJECTS and world.active(o) and player.position.distance_squared_to(o.pos)<5.75 and world.visible_at(o.pos) and absf(player.position.y-o.pos.y)<1.7:
 			if d.locked and not world.in_arena(o.pos): continue
 			nearby.append(id)
-	nearby.sort_custom(func(a,b): return d.objects[a].pos.distance_to(d.pos)<d.objects[b].pos.distance_to(d.pos))
-	if current not in nearby: current=nearby.front() if nearby else ""
+	nearby.sort_custom(func(a,b): return d.objects[a].pos.distance_squared_to(player.position)<d.objects[b].pos.distance_squared_to(player.position))
+	# Preserve the target of an open shop, altar or replacement prompt.
+	if page()!="" and current in nearby: return
+	current=nearby.front() if nearby else ""
+	if d.bag.size()<Run.Def.BAG_SIZE:
+		for id in nearby:
+			if d.objects[id].kind=="loot":
+				current=id
+				break
+
+func can_pick_up_current()->bool:
+	return current!="" and run.d.bag.size()<Run.Def.BAG_SIZE and run.d.objects[current].kind=="loot"
 
 func interact(id):
 	if id not in nearby: return
@@ -328,6 +342,8 @@ func action(cmd):
 		if current not in nearby or not d.objects.has(current) or not world.active(d.objects[current]): return
 		if a in ["pickup","wear","study"] and was!="loot": return
 		if a not in ["pickup","wear","study"] and was!=a: return
+	if a in ["equip","learn","discard"] and (was!="bag" or source!="bag" or item().is_empty()): return
+	if a=="drop" and (was!="discard" or source!="bag"): return
 	var ok=false
 	match a:
 		"back","pause": back()
@@ -368,27 +384,55 @@ func action(cmd):
 			if d.pending==0: back_level()
 		"hp","mp": ok=run.drink(a)
 		"bag":
-			selected=0
+			selected=-1
 			source="bag"
 			push("bag")
 		"use":
+			if not live or was!="": return
 			find_nearby()
-			if nearby.size()>1:
+			if can_pick_up_current():
+				# One press, one item. Leave movement and held attack inputs intact.
+				ok=run.pickup(current)
+				ui.actions.clear()
+			elif nearby.size()>1:
 				nearby_page=0
 				push("nearby")
 			elif current!="": interact(current)
 			else: notify("请靠近可互动物品")
 		"object":
+			if was!="nearby" or arg not in nearby: return
 			back()
 			interact(arg)
 		"paginate": nearby_page=int(arg)
-		"select": selected=int(arg)
+		"select":
+			if was=="bag": source="bag"
+			selected=int(arg)
+		"worn":
+			if was!="bag" or not d.gear.has(arg): return
+			source="gear"
+			selected=d.gear.keys().find(arg)
+		"skill_info":
+			if was!="bag" or int(arg)<0 or int(arg)>=d.skills.size(): return
+			source="skill"
+			selected=int(arg)
+		"move_slot":
+			if was!="bag" or source!="bag": return
+			ok=run.move_slot(selected,int(arg))
+		"unequip":
+			if was!="bag" or source!="gear" or item().is_empty(): return
+			ok=run.unequip(item().slot, -1 if arg=="" else int(arg))
+		"sort":
+			if was!="bag": return
+			ok=run.sort_bag()
+		"drink":
+			if was!="bag" or source!="bag" or item().get("kind")!="potion": return
+			ok=run.drink(item().id,selected)
 		"source": source=arg; selected=0
 		"portal": finish("portal")
 		"pickup": ok=run.pickup(current)
 		"wear":
 			var it=d.objects[current].item
-			if d.bag.size()>=20 and d.gear.has(it.slot): push("replace")
+			if d.bag.size()>=Run.Def.BAG_SIZE and d.gear.has(it.slot): push("replace")
 			else: ok=run.wear_drop(current)
 		"replace":
 			ok=run.wear_drop(current,true)
@@ -408,12 +452,16 @@ func action(cmd):
 		"sell": ok=run.sell(selected)
 	if ok:
 		if a in ["pickup","wear","replace","study","chest","altar","angel","letter","drop"]: back()
-		selected=clampi(selected,0,maxi(0,list_items().size()-1))
+		if (was=="bag" and a!="move_slot") or a=="drop":
+			selected=-1
+			source="bag"
+		else:
+			selected=clampi(selected,0,maxi(0,list_items().size()-1))
 		player.outfit(d.gear)
 		find_nearby()
 		save()
 		sound.fx("pickup")
-	if was!=page() or a in ["refresh","buy","sell","forge","source","select","equip","learn","key","swap","paginate","hp","mp"]: ui.actions.clear()
+	if was=="bag" or was!=page() or a in ["refresh","buy","sell","forge","source","select","equip","learn","key","swap","paginate","hp","mp"]: ui.actions.clear()
 	ui.queue_redraw()
 
 func back_level():

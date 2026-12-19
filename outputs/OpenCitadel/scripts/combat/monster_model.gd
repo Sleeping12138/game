@@ -1,6 +1,8 @@
 extends Node3D
 ## 怪物视觉层。局部 +Z 为正面，根节点贴脚。所有动作只改变模型，不驱动伤害。
 ## Ink Studio 的替代模型可以沿用 Body、RightHand 和 Head 三个挂点与 pose 接口。
+const KayKit = preload("res://scripts/combat/kaykit_rig.gd")
+var rig: KayKit
 const RigBatch = preload("res://scripts/combat/rig_batch.gd")
 static var _materials := {}
 static var _shapes := {}
@@ -65,13 +67,17 @@ void fragment(){
 }"""
 	for piece in _pieces:
 		var solid = piece[1]
-		if not _veil_materials.has(solid):
-			var veil = ShaderMaterial.new()
-			veil.shader = _veil_shader
-			veil.set_shader_parameter("tint",Color.TRANSPARENT if solid == _paint else solid.albedo_color)
-			veil.set_shader_parameter("viewer",Vector4(center.x,center.y,center.z,extent))
-			_veil_materials[solid] = veil
-		piece[0].material_override = _veil_materials[solid] if value else solid
+		piece[0].material_override = _veil(solid) if value else solid
+
+static func _veil(solid:Material) -> ShaderMaterial:
+	if not _veil_materials.has(solid):
+		var veil := ShaderMaterial.new()
+		veil.shader = _veil_shader
+		var painted := solid == _paint or solid == KayKit.paint
+		veil.set_shader_parameter("tint", Color.TRANSPARENT if painted else solid.albedo_color)
+		veil.set_shader_parameter("viewer", Vector4(_view_center.x, _view_center.y, _view_center.z, _viewport_scale))
+		_veil_materials[solid] = veil
+	return _veil_materials[solid]
 
 
 static func material(tint:String, glow:bool=false, billboard:bool=false) -> StandardMaterial3D:
@@ -127,6 +133,9 @@ static func part(parent:Node3D, pos:Vector3, size:Vector3, tint:String, shape:St
 
 # 主菜单分帧预热。尚未预热的类型可由 setup 按需构建。
 static func warm_rig(id:String) -> void:
+	if KayKit.LOADOUT.has(id):
+		KayKit.warm(id)
+		return
 	if _rigs.has(id):
 		return
 	var model = new()
@@ -136,7 +145,14 @@ static func warm_rig(id:String) -> void:
 
 func setup(id:String, h:float, r:float, elite:bool) -> void:
 	kind = id
-	if _rigs.has(id):
+	if KayKit.LOADOUT.has(id):
+		rig = KayKit.new()
+		rig.build(id)
+		body = rig
+		head = rig.head
+		weapon = rig.weapon
+		crown = rig.crown
+	elif _rigs.has(id):
 		body = _rigs[id].instantiate()
 		head = body.get_node("Head")
 		weapon = body.get_node("RightHand")
@@ -345,9 +361,19 @@ func set_hp(ratio:float,elite:bool) -> void:
 	# The bar's left edge follows the projected camera right axis.
 	bar_fg.position = bar_bg.position + Vector3(-1,0,-1).normalized()*.61*(ratio-1.0)
 
-func pose(face:Vector3, t:float, lift:float, stride:float, wind:float, strike:float, flash:float, phase:int) -> void:
+func pose(face:Vector3, t:float, lift:float, stride:float, wind:float, strike:float, flash:float, phase:int, state:Dictionary={}) -> void:
 	if face.length_squared()>.001:
 		body.rotation.y = atan2(face.x,face.z)
+	if crown and _last_phase != phase:
+		_last_phase = phase
+		# The GLB already has a gold crown. Reuse the warmed body shader on entry.
+		var color := KayKit.paint if rig and phase == 1 else material([GOLD,EMBER,VIOLET][phase-1], phase>1)
+		crown.material_override = _veil(color) if _is_masked else color
+	if rig:
+		body.position.y = lift + .1 * flash
+		body.rotation.x = -.15 * flash
+		rig.sample(t, stride, KayKit.attack_time(state, wind, strike))
+		return
 	var bob = sin(t*5)*.022+absf(sin(t*9))*.07*stride
 	body.position.y = lift+bob+.1*flash
 	head.rotation.x = .08*sin(t*4)-wind*.33
@@ -362,9 +388,6 @@ func pose(face:Vector3, t:float, lift:float, stride:float, wind:float, strike:fl
 	if eye:
 		eye.rotation.y = t*4
 		eye.position.y = 1+sin(t*5)*.09 if kind=="mage" else 1.4+sin(t*18)*.04
-	if crown and not _is_masked and _last_phase != phase:
-		_last_phase = phase
-		crown.material_override = material([GOLD,EMBER,VIOLET][phase-1],phase>1)
 	if not legs.is_empty():
 		legs[0].rotation.x = stride*.58*sin(t*9)
 		legs[1].rotation.x = -legs[0].rotation.x

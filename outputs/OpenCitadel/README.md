@@ -1,14 +1,16 @@
 # 暮堡换岗 · 城堡原野试玩
 
-**0.3.3 试玩版**　同一方向连按两次并按住可跑，L 翻滚，J 攻击，K 跳跃，空格开大。安装包在 `../Random/OpenCitadel/`，使用 `Random-OpenCitadel.exe` 或 `Random-OpenCitadel-arm64.apk`。同版本分支可直接继续上次的冒险。
+**0.3.4 试玩版**　同一方向连按两次并按住可跑，L 翻滚，J 攻击，K 跳跃，空格开大。已接入 [八种 KayKit 怪物](../../Docs/Monsters/README.md)，可以继续原野版已有的冒险。
 
-这是独立的 M3 地图玩法副本。两个版本使用同一套金发战士外观，地图各自独立。两版不共享角色进度和键位。
+城堡原野试玩是唯一维护的游戏工程。后续玩法开发、资源接入、测试和导出均在本目录进行。
+
+[KayKit 角色动画库](source_art/kaykit_character_animations/README.md) 收录中型和大型骨架的 14 个动画 GLB，附[动作名称与时长索引](source_art/kaykit_character_animations/clips.csv)。素材供后续开发使用，当前游戏沿用已接入的动作。
 
 ## 试玩
 
-- 这台 Mac 上双击上一级目录的「城堡原野试玩.app」，选择「新的冒险 → 进入随机原野」。首次解压后请将启动器与 OpenCitadel 目录放在同一级，启动器使用 /Applications/Godot.app，支持前台切回已有试玩窗口。
-- 任意安装 Godot 4.8 的电脑都可直接导入 project.godot，按 F5。Windows x86-64 单文件版和 Android ARM64 试玩 APK 在上一级的 Random/OpenCitadel 目录。安卓包名为 com.duskkeep.vigil.openland，使用本地调试签名。仅供试玩。
-- 新局全部使用连续原野。选择「继续游戏」可加载本版本分支的旧进度。
+- 这台 Mac 上双击桌面的「城堡原野试玩.app」，选择「新的冒险 → 进入随机原野」。启动器使用 /Applications/Godot.app。已有试玩窗口时会切回原窗口，更新后请先保存退出再启动。
+- 任意安装 Godot 4.8 的电脑都可直接导入 project.godot，按 F5。本机 `../KayKit/OpenCitadel/` 中的 `KayKit-OpenCitadel.exe` 和 `KayKit-OpenCitadel-arm64.apk` 分别用于 Windows x86-64 和 Android ARM64。安卓包名为 com.duskkeep.vigil.openland，使用本地调试签名。仅供试玩。旧包保留在 `../Inventory/OpenCitadel/`。
+- 新局全部使用连续原野。选择「继续游戏」可加载原野版进度。
 - 从誓言碑出发，试试穿过两处火盆、斜穿草甸，或者侧绕残墙前往树林。无需逐间清怪。按 M 后白点代表你，红菱指向守门人。探索会逐步揭开地形、商人、铁匠和奖励的位置。靠近守门人会暂时封锁战区，获胜后可以离开继续探索，主动进入传送门才会结算。
 
 ## 操作
@@ -30,12 +32,23 @@
 
 退出时可选「保存并返回主菜单」，在同一试玩版本中点「继续游戏」。开新局前注意是否有存档覆盖提示。
 
+## 拾取与背包
+
+- 靠近地面装备、技能书或药水，按 **E** 或点手机上的拾取按钮。背包有空位时，每按一次收取最近的一件并保存。长按不会重复拾取。金币自动入账。商人、宝箱和传送门仍按原规则互动。
+- 按 **Tab** 或点右上角「背包」。世界暂停，左上显示当前战士和 8 个装备位。点角色可回到属性页。下方物品栏共 10 列、2 行，每件占一格。穿戴中的装备和金币不占格。
+- 点击物品可对比同部位装备，绿色数字代表增加，红色代表降低。「详情」显示基础属性、词条与说明。点按钮可穿戴、学习或饮用。电脑也能右键快速操作。
+- 按住并拖动物品可换位。把装备拖到人物或对应槽位即可穿戴。将已穿戴防具或饰品拖回空格可以卸下。主武器只可替换。手动位置随存档保存。「整理」会按装备、技能书、药水重新排布，同类优先高品质。
+- 底部前三格显示已学技能，点击查看效果和冷却。后两格显示药水总量，点击或按 1 / 2 饮用。关闭背包后再施放技能。点右上角叉号、按 Tab 或返回键关闭背包。
+- 拖出面板不会丢失物品。选「丢弃」并确认后可在地面重新拾取。满包时物品仍在地面，可直接学习或穿戴。若需把旧装备放下，会先询问你。
+
 ## 复现与导出
 
 在本目录执行，命令中的 godot 指向 Godot 4.8，导出需要匹配版本的模板。Android 还需配置 JDK、Android SDK 和测试签名。导出到新的本地目录，避免覆盖交付包。
 
 ```sh
 godot --headless --import
+godot --headless --fixed-fps 60 -s tests/monster_rig_test.gd
+godot --headless --fixed-fps 60 -s tests/pool_test.gd
 godot --headless --fixed-fps 60 -s tests/open_walk.gd
 godot --headless --fixed-fps 60 -s tests/open_secrets.gd
 godot --fixed-fps 60 -s tests/mobile_test.gd
@@ -45,7 +58,7 @@ godot --headless --export-release "Windows Desktop" ../test-build/OpenCitadel.ex
 godot --headless --export-debug Android ../test-build/OpenCitadel-debug.apk
 ```
 
-交付 APK 使用 Release 模板。在专用构建副本禁用自动签名后导出，执行 zipalign -f -P 16 4，使用 apksigner 和本机调试证书签名，复核签名和对齐。源码中不含密钥。Mac 启动器的源码在 ../OpenFieldPreview/Mac，安装 Xcode 命令行工具后可运行该目录的 build.sh 重新生成本地签名的启动器。
+交付 APK 使用 Release 模板。在专用构建副本禁用自动签名后导出，执行 zipalign -f -P 16 4，使用 apksigner 和本机调试证书签名，复核签名和对齐。源码中不含密钥。Mac 启动器的源码在 ../../Launchers，安装 Xcode 命令行工具后可运行该目录的 build.sh 重新生成本地签名的启动器。
 
 ## 金发战士接入 · 2026-12-19
 

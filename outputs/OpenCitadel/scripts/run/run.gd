@@ -210,7 +210,7 @@ func buy(index: int) -> bool:
 	var item: Dictionary = d.stock[index]
 	if not _pay(price(item)):
 		return false
-	d.bag.append(item)
+	_store_item(item)
 	d.stock.remove_at(index)
 	return _ok(tr("买入 · ") + name_of(item))
 

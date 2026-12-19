@@ -1,0 +1,4 @@
+interface:
+  display_name: "地牢游戏 Blender 粗模"
+  short_description: "统一角色和场景的比例与分色，为可动模型绑定基础骨骼并预览动作"
+  default_prompt: "用 $blender-dungeon-blockout 制作分色粗模，给角色绑基础骨骼并测试动作，先给我看预览，保留现有游戏资源。"

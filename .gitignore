@@ -4,8 +4,6 @@
 /Docs/Original/
 /outputs/*
 !/outputs/OpenCitadel/
-!/outputs/Citadel/
-/outputs/Citadel/AGENTS.md
 /outputs/*/tests/evidence/
 /Launchers/build/
 

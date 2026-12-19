@@ -386,7 +386,9 @@ func play_hud():
 	if app.current!="" and d.objects.has(app.current):
 		var ob=d.objects[app.current]
 		var label=app.OBJECTS[ob.kind] if ob.kind!="loot" else run.name_of(ob.item)
-		if app.nearby.size()>1: label="附近物品 × %d"%app.nearby.size()
+		if app.can_pick_up_current(): label="拾取 "+label
+		elif app.nearby.size()>1: label="附近物品 × %d"%app.nearby.size()
+		elif ob.kind=="loot": label="背包已满 · 查看"
 		var px=end-264 if pad.mobile else cx-128
 		btn(px,y-339 if pad.mobile else y-195,256,54,label+hint("use"),"use",true)
 	var level="经验   %d / %d"%[d.xp,run.need_xp()]

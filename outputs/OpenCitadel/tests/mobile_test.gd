@@ -12,6 +12,13 @@ func check(valid,label):
 func _initialize():
 	verify.call_deferred()
 
+# A covered macOS test window may skip all frames while the simulation continues.
+# Keep the real post-draw signal for the pause and first-frame assertions.
+func _process(dt:float) -> bool:
+	if DisplayServer.get_name()!="headless" and not DisplayServer.window_can_draw():
+		RenderingServer.force_draw(false,dt)
+	return false
+
 func frames(n):
 	for i in n: await process_frame
 

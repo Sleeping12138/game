@@ -121,7 +121,7 @@ func settings_page():
 func inventory(kind):
 	var shop=kind=="shop"
 	var forge=kind=="forge"
-	var o=window_box(({"bag":"行囊","shop":"旅行商人","forge":"守夜铁匠"})[kind]+"    /    %d 金币"%d.gold,1110,644)
+	var o=window_box(({"shop":"旅行商人","forge":"守夜铁匠"})[kind]+"    /    %d 金币"%d.gold,1110,644)
 	var x=o.x+27
 	var y=o.y+93
 	var a=app.source
@@ -178,10 +178,7 @@ func inventory(kind):
 	elif shop:
 		if a=="stock": btn(x+17,bottom,418,48,"购买    %d 金币"%run.price(it),"buy",true)
 		else: btn(x+17,bottom,418,48,"出售    %d 金币"%run.sale_price(it) if it.kind=="gear" else "仅收购装备","sell",true,it.kind=="gear")
-	elif a=="bag" and not forge:
-		var act={"book":"learn","gear":"equip","potion":it.id}[it.kind]
-		btn(x+17,bottom,219,48,{"book":"学习","gear":"穿戴","potion":"饮用"}[it.kind],act,true)
-		btn(x+249,bottom,185,48,"丢弃","discard")
+
 
 func item_detail(x,y,w,it,compare=true):
 	tx(x,y,run.name_of(it),24,QUALITY[it.get("quality",0)])
