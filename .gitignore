@@ -1,0 +1,45 @@
+# Local workspace, source art and previous exports
+/work/
+/Art/
+/Docs/Original/
+/outputs/*
+!/outputs/OpenCitadel/
+!/outputs/Citadel/
+/outputs/Citadel/AGENTS.md
+/outputs/*/tests/evidence/
+/Launchers/build/
+
+# Generated files and machine-local settings
+.godot/
+.import/
+build/
+export_credentials.cfg
+*.app/
+*.apk
+*.aab
+*.exe
+*.pck
+*.idsig
+*.log
+*.zip
+*.sav
+*.sav.*
+*.tmp
+*.bak
+*.blend[0-9]*
+.DS_Store
+Thumbs.db
+__pycache__/
+*.pyc
+
+# Local credentials
+.env
+.env.*
+!.env.example
+*.keystore
+*.jks
+*.p12
+*.pfx
+*.pem
+*.key
+*.mobileprovision

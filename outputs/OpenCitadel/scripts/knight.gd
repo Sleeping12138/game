@@ -1,0 +1,249 @@
+extends CharacterBody3D
+## Movement root and hit capsule are independent from the selected visual.
+const GoldWarrior=preload("res://scripts/gold_warrior.gd")
+@export var use_blender_warrior:=true
+var avatar:GoldWarrior
+var body := Node3D.new()
+var rig := Node3D.new()
+var weapon: Node3D
+var equipment := {}
+var feet := []
+var accent := []
+var lamp := OmniLight3D.new()
+var shadow := MeshInstance3D.new()
+var face := Vector3.FORWARD
+var jumps := 0
+const Motion=preload("res://data/movement.gd")
+const ROLL_COOLDOWN=Motion.COOLDOWN
+var roll_cooldown := 0.
+var sprinting := false
+var clock := 0.0
+var flash := 0.0
+var model_key := ""
+const Batch=preload("res://scripts/combat/rig_batch.gd")
+static var _paint:StandardMaterial3D
+# The mesh keys cover only visible choices. No meshes for stat rolls or upgrades.
+static var _parts:Dictionary={}
+var shadow_ray=PhysicsRayQueryParameters3D.new()
+const STEEL="b8d7eb"
+const DARK="2d415e"
+const GOLD="ffc55c"
+const CLOTH="dd4241"
+const MAIL="6685a6"
+
+func piece(parent,point,dim,tint,sides=0,top=1.0):
+	var node = MeshInstance3D.new()
+	if sides==0: node.mesh=BoxMesh.new()
+	else:
+		var cylinder=CylinderMesh.new()
+		cylinder.radial_segments=sides
+		cylinder.rings=1
+		cylinder.height=1
+		cylinder.top_radius=top*0.5
+		cylinder.bottom_radius=0.5
+		node.mesh=cylinder
+	var mat=StandardMaterial3D.new()
+	mat.albedo_color=Color(tint)
+	mat.roughness=0.64
+	node.mesh.material=mat
+	node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(node)
+	node.position=point
+	node.scale=dim
+	return node
+
+func _ready():
+	collision_layer=2
+	collision_mask=1
+	floor_snap_length=.32
+	var col=CollisionShape3D.new()
+	col.shape=CapsuleShape3D.new()
+	col.shape.radius=.32
+	col.shape.height=1.68
+	col.position.y=.84
+	add_child(col)
+	add_child(body)
+	body.add_child(rig)
+	if use_blender_warrior:
+		avatar=GoldWarrior.new()
+		rig.add_child(avatar)
+		weapon=avatar.socket
+		equipment=avatar.sockets
+		feet=[equipment["Foot.L"],equipment["Foot.R"]]
+	add_child(lamp)
+	lamp.position=Vector3(0,1.85,0)
+	lamp.light_color=Color("ffdfa0")
+	lamp.light_energy=2.1
+	lamp.omni_range=6.4
+	lamp.omni_attenuation=1.35
+	var disk=CylinderMesh.new()
+	disk.height=.012
+	disk.top_radius=.43
+	disk.bottom_radius=.43
+	shadow.mesh=disk
+	var shade=StandardMaterial3D.new()
+	shade.albedo_color=Color(0.025,0.04,0.09,.58)
+	shade.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
+	shade.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+	disk.material=shade
+	add_child(shadow)
+	shadow.top_level=true
+	shadow_ray.collision_mask=1
+	outfit({})
+
+func reuse(key:String,joint:Node3D) -> bool:
+	if not _parts.has(key): return false
+	var part=MeshInstance3D.new()
+	part.name="Paint"
+	part.mesh=_parts[key]
+	part.material_override=_paint
+	part.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	joint.add_child(part)
+	return true
+
+func bake(key:String,joint:Node3D):
+	if _paint==null:
+		_paint=StandardMaterial3D.new()
+		_paint.vertex_color_use_as_albedo=true
+		_paint.vertex_color_is_srgb=true
+		_paint.roughness=.64
+	_parts[key]=Batch.merge_rigid(joint,[],_paint).mesh
+
+func outfit(gear):
+	var id=gear.get("weapon",{}).get("id","rust")
+	var key=id
+	for slot in ["head","chest","legs","feet"]:
+		key+="1" if gear.has(slot) else "0"
+	if key==model_key: return
+	model_key=key
+	if avatar:
+		avatar.outfit(self,gear,id)
+		return
+	for n in rig.get_children(): n.free()
+	feet.clear()
+	accent.clear()
+	var armor=gear.has("chest")
+	var helm=gear.has("head")
+	var boots=gear.has("feet")
+	for s in [-1,1]:
+		var leg=Node3D.new()
+		rig.add_child(leg)
+		leg.position=Vector3(.17*s,.52,0)
+		feet.append(leg)
+		var leg_key="boot"+str(boots)+str(gear.has("legs"))
+		if not reuse(leg_key,leg):
+			piece(leg,Vector3(0,-.17,0),Vector3(.232,.37,.246),GOLD if gear.has("legs") else DARK,8)
+			piece(leg,Vector3(0,-.41,-.05),Vector3(.269,.215,.39),STEEL if boots else MAIL)
+			if boots: piece(leg,Vector3(0,-.32,0),Vector3(.29,.09,.3),GOLD)
+			bake(leg_key,leg)
+	var torso_key="torso"+str(armor)+str(helm)
+	if not reuse(torso_key,rig):
+		torso(armor,helm)
+		bake(torso_key,rig)
+	weapon=Node3D.new()
+	weapon.name="SwordSocket"
+	rig.add_child(weapon)
+	weapon.position=Vector3(.47,.76,-.2)
+	var weapon_key="blade"+id
+	if not reuse(weapon_key,weapon):
+		blade(id)
+		bake(weapon_key,weapon)
+
+func torso(armor,helm):
+	piece(rig,Vector3(0,.79,0),Vector3(.64,.64,.52),MAIL if armor else STEEL,8,1.18)
+	piece(rig,Vector3(0,.59,0),Vector3(.72,.13,.59),"593437",8)
+	piece(rig,Vector3(0,.59,-.285),Vector3(.17,.13,.05),GOLD)
+	piece(rig,Vector3(0,.79,.31),Vector3(.64,.88,.115),CLOTH).rotation.x=-.24
+	piece(rig,Vector3(0,.4,.41),Vector3(.65,.08,.13),GOLD).rotation.x=-.24
+	piece(rig,Vector3(0,1.1,0),Vector3(.8,.15,.73),CLOTH,10)
+	for s in [-1,1]:
+		piece(rig,Vector3(s*.4,.975,0),Vector3(.36,.26,.48),GOLD if armor else MAIL,8,.83)
+		piece(rig,Vector3(s*.425,.79,-.08),Vector3(.22,.26,.27),DARK,8)
+		piece(rig,Vector3(s*.442,.737,-.212),Vector3(.23,.21,.24),MAIL,8)
+	piece(rig,Vector3(0,1.46,0),Vector3(.86,.62,.79),STEEL,10,1.02)
+	piece(rig,Vector3(0,1.779,0),Vector3(.88,.15,.81),GOLD if helm else MAIL,10,.67)
+	piece(rig,Vector3(0,1.36,-.27),Vector3(.67,.31,.315),DARK,8,1.11)
+	piece(rig,Vector3(0,1.49,-.328),Vector3(.69,.142,.17),"121c31")
+	for s in [-1,1]:
+		piece(rig,Vector3(.165*s,1.484,-.42),Vector3(.083,.064,.028),"fff3ac")
+		piece(rig,Vector3(.39*s,1.48,0),Vector3(.089,.16,.16),GOLD)
+		if helm: piece(rig,Vector3(.431*s,1.776,0),Vector3(.16,.42,.17),GOLD,6,.25).rotation.z=-.59*s
+	piece(rig,Vector3(0,1.56,-.417),Vector3(.079,.345,.083),GOLD)
+	piece(rig,Vector3(0,1.902,.04),Vector3(.152,.18,.32),CLOTH)
+	piece(rig,Vector3(0,1.99,.234),Vector3(.155,.17,.41),"f45042").rotation.x=.29
+	piece(rig,Vector3(0,1.923,.49),Vector3(.13,.15,.25),CLOTH).rotation.x=.6
+
+func blade(id):
+	var reach=1.78 if id=="spear" else 1.22 if id in ["greatsword","royal"] else 1.01
+	var blunt=id in ["hammer","axe","spear"]
+	var w=.29 if id=="greatsword" else .18
+	piece(weapon,Vector3(0,0,-.03),Vector3(.098,.11,.58),"65362b")
+	piece(weapon,Vector3(0,0,.24),Vector3(.135,.14,.1),GOLD)
+	piece(weapon,Vector3(0,0,-.27),Vector3(.48,.124,.105),GOLD)
+	piece(weapon,Vector3(0,0,-.29-reach*.5),Vector3(.082 if blunt else w,.077,reach),"965537" if blunt else "da9061" if id=="rust" else "c1efff")
+	if blunt:
+		piece(weapon,Vector3(0,0,-.27-reach),Vector3(.53 if id!="spear" else .24,.37 if id=="hammer" else .125,.4),STEEL,0 if id=="hammer" else 6)
+	else:
+		piece(weapon,Vector3(w*.46,0,-.29-reach*.5),Vector3(.047,.084,reach),"fff3cd")
+		piece(weapon,Vector3(0,0,-.31-reach),Vector3(w,.172,.078),STEEL,4,0).rotation.x=-PI/2
+
+func drive(dt:float,pad,speed:float,double:bool,can_roll:bool)->bool:
+	var v:Vector3=pad.move()
+	var started:bool=pad.presses.has("roll") and can_roll and is_on_floor() and roll_cooldown<=0.
+	if started:
+		var intent:Vector3=pad.roll_vector if pad.roll_vector.length_squared()>.001 else v
+		if intent.length_squared()>.001: face=intent.normalized()
+		roll_cooldown=ROLL_COOLDOWN
+	var elapsed:=ROLL_COOLDOWN-roll_cooldown
+	roll_cooldown=maxf(0.,roll_cooldown-dt)
+	if roll_cooldown<.00001: roll_cooldown=0.
+	if elapsed<Motion.DURATION:
+		sprinting=false
+		var distance:=Motion.travel(elapsed+dt)-Motion.travel(elapsed)
+		move_step(dt,face,false,distance/dt,double)
+	else:
+		sprinting=pad.running()
+		move_step(dt,v,pad.presses.has("jump"),speed*(Motion.RUN_SCALE if sprinting else 1.),double)
+	return started
+
+func move_step(dt:float,v:Vector3,jump:bool,speed:float,double:bool):
+	if v.length_squared()>.001: face=v.normalized()
+	velocity.x=v.x*speed
+	velocity.z=v.z*speed
+	if is_on_floor(): jumps=0
+	else: jumps=maxi(jumps,1)
+	if jump and (is_on_floor() or (double and jumps==1)):
+		jumps+=1
+		velocity.y=8
+	else: velocity.y-=20*dt
+	move_and_slide()
+
+func pose(dt:float,moving:bool,swing:float,ult:bool):
+	clock+=dt
+	body.rotation.y=atan2(-face.x,-face.z)
+	body.scale=Vector3.ONE*(1.5 if ult else 1.0)
+	var phase:=Motion.phase(roll_cooldown)
+	rig.transform=GoldWarrior.roll_transform(phase)
+	if avatar:
+		avatar.animate(dt,moving,jumps>0 or absf(velocity.y)>.1,velocity.y,swing,flash,sprinting,phase)
+	else:
+		var cadence:=17. if sprinting else 12.
+		if phase<0.: rig.position.y=abs(sin(clock*cadence))*.068 if moving else .025*sin(clock*3)
+		for n in 2: feet[n].rotation.x=-.95 if phase>=0. else sin(clock*cadence+PI*n)*.6 if moving else 0
+		weapon.rotation=Vector3(.73,-.25,-.1)
+		if swing>=0:
+			weapon.rotation.x=.24+cos(swing*TAU)*.37
+			weapon.rotation.y=lerpf(-1.42,1.52,smoothstep(.08,.58,swing))
+			weapon.position.z=-.21-.32*sin(swing*PI)
+		else: weapon.position.z=-.21
+	flash=maxf(flash-dt,0)
+	lamp.light_color=Color("ff5040") if flash>0 else Color("ffb433" if ult else "ffe2af")
+	lamp.light_energy=6.2 if ult or flash>0 else 1.95
+	var from=global_position+Vector3.UP*.18
+	shadow_ray.from=from
+	shadow_ray.to=from-Vector3.UP*14
+	var hit=get_world_3d().direct_space_state.intersect_ray(shadow_ray)
+	shadow.visible=not hit.is_empty()
+	if shadow.visible:
+		shadow.global_position=hit.position+hit.normal*.018
+		shadow.global_basis=Basis(Quaternion(Vector3.UP,hit.normal))

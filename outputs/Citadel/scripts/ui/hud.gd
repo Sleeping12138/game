@@ -1,0 +1,195 @@
+extends "res://scripts/ui/panels.gd"
+var _safe_size=Vector2.ZERO
+var _mobile=false
+var _play_state=[]
+
+func refresh_insets():
+	_safe_size=Vector2.ZERO
+	queue_redraw()
+
+# Invalidate only when a value printed or drawn by play_hud changes.
+# Direct UI commands and toast transitions also invalidate the canvas.
+func refresh_play():
+	var session=app.run.d
+	var controls=app.pad
+	var hero_pos=session.pos
+	var next=[session.run_id,session.revision,session.hp,session.mp,session.energy,
+		roundi(session.ult*10),session.xp,session.gold,session.level,session.locked,
+		session.boss_dead,session.angel,session.seen.size(),session.objects.size(),
+		hero_pos.x,hero_pos.z,session.face,app.danger,app.current,app.nearby.size(),
+		controls.mobile,controls.origin,controls.stick,controls.fingers.hash(),controls.held.hash(),
+		app.player.sprinting,ceili(app.player.roll_cooldown*30),app.lasting>0]
+	if session.locked:
+		next.append(app.combat.boss.hp)
+		next.append(app.combat.boss.phase)
+	for skill in session.skills:
+		next.append(roundi(skill.cd*10) if skill.cd>0 else -1)
+	if next!=_play_state:
+		_play_state=next
+		queue_redraw()
+
+
+func _draw():
+	run=app.run
+	pad=app.pad
+	d=run.d
+	font=app.ui_font
+	cx=size.x*.5
+	cy=size.y*.5
+	hovered=get_local_mouse_position() if not pad.mobile else Vector2(-10,-10)
+	if _safe_size!=size or _mobile!=pad.mobile:
+		_mobile=pad.mobile
+		_safe_size=size
+		margin=24.
+		if pad.mobile:
+			var safe=DisplayServer.get_display_safe_area()
+			var vp=DisplayServer.screen_get_size()
+			if vp.x>0 and safe.size.x>0: margin=maxf(22.,maxf(safe.position.x,vp.x-safe.end.x)*size.x/vp.x+10)
+	actions.clear()
+	var panel=app.page()
+	if panel=="": play_hud()
+	elif panel in ["menu","choose"]: title_page(panel=="choose")
+	else:
+		draw_rect(Rect2(Vector2.ZERO,size),Color("080f1bc5"))
+		match panel:
+			"pause":
+				window_box("冒险暂停",494,522,false)
+				centered_button(cy-159,"继续探索","back",true)
+				centered_button(cy-91,"操作指南","help")
+				btn(cx-178,cy-23,169,52,"设置","settings")
+				btn(cx+9,cy-23,169,52,"帧率统计","metrics")
+				centered_button(cy+45,"保存并回到主菜单","home")
+				centered_button(cy+113,"放弃本局","restart")
+				center_line(cy+212,"地下一层   /   种子 %d   /   %02d:%02d"%[d.seed,int(d.elapsed/60),int(d.elapsed)%60],17,MUTED)
+			"level","stats": attributes(panel=="level")
+			"map":
+				var o=window_box("城堡地图     /     种子 %d"%d.seed,1010,658)
+				map_draw(Rect2(o+Vector2(25,89),Vector2(960,489)),true)
+				center_line(cy+284,"白点  当前位置和朝向      红菱  守门人      青色  安全区或传送门      金色  事件和物品",18,MUTED)
+			"settings": settings_page()
+			"metrics": frame_report()
+			"history": history()
+			"help": help_page()
+			"bag","shop","forge": inventory(panel)
+			"result": result()
+			"nearby": objects_list()
+			"loot": inspect()
+			_: prompt(panel)
+	if app.lasting>0 and app.toast!="":
+		var w=clampf(font.get_string_size(app.toast,0,-1,19).x+58,210,size.x-80)
+		var y=126 if panel=="" else size.y-28
+		frame(Rect2(cx-w*.5,y-21,w,42),GHOST,Color("947445"))
+		center_line(y,app.toast,19,GOLD)
+
+func objects_list():
+	var o=window_box("附近的物品",845,594)
+	var start=app.nearby_page*18
+	if start>0: btn(cx-240,o.y+536,220,44,"上一页","paginate/"+str(app.nearby_page-1))
+	if start+18<app.nearby.size(): btn(cx+20,o.y+536,220,44,"下一页","paginate/"+str(app.nearby_page+1))
+	for i in mini(18,app.nearby.size()-start):
+		var id=app.nearby[start+i]
+		var obj=d.objects[id]
+		var label=run.name_of(obj.item) if obj.kind=="loot" else app.OBJECTS[obj.kind]
+		btn(o.x+25+(i%2)*402,o.y+87+floori(i/2.)*49,389,43,label,"object/"+id,false,true,17)
+
+func inspect():
+	var o=window_box("地面物品    /    背包 %d 格可用"%(20-d.bag.size()),755,620)
+	var it=d.objects[app.current].item
+	item_detail(o.x+40,o.y+119,668,it)
+	var y=cy+212
+	btn(o.x+37,y,206,54,"收入背包","pickup",true,d.bag.size()<20)
+	if it.kind!="potion": btn(o.x+270,y,212,54,"直接穿戴" if it.kind=="gear" else "学习此书","wear" if it.kind=="gear" else "study")
+	btn(o.x+507,y,211,54,"留在原地","back")
+
+func prompt(panel):
+	var title=""
+	var detail=""
+	var ok=""
+	var cmd=panel
+	match panel:
+		"chest":
+			title="封印宝箱"
+			detail="三只宝箱共享同一把钥匙。打开眼前这只，其余宝箱将永久封闭。" if d.objects[app.current].group=="oath" else "箱盖上的锁已经锈蚀。打开这只独立的宝箱，收下里面的物品。"
+			ok="开箱"
+		"altar":
+			title="献祭石台"
+			detail=run.offer(app.current)
+			ok="接受献祭"
+		"letter":
+			title="未送出的换岗令"
+			detail=app.Texts.STORY.letter
+			ok="收下信件"
+		"angel":
+			title="天使赐福"
+			detail="无伤守住了骑士的誓约。羽翼落在你的掌心。"
+			ok="接受赐福"
+		"portal":
+			title="离开地下城堡"
+			detail="传送门后是通往下一层的长阶。离开后本层将不可返回，原型在此结算。"
+			ok="离开并结算"
+		"tablet":
+			title="守门人的誓言"
+			detail=app.Texts.STORY.tablet
+			ok="继续探索"
+			cmd="back"
+		"restart","overwrite":
+			title="放弃未完成的冒险？"
+			detail="本局等级、装备、技能、金币和地图将被清除。已解锁的物品、战绩和设置保留。"
+			ok="确认放弃"
+			if panel=="restart": cmd="confirm_restart"
+		"discard":
+			title="丢弃"+run.name_of(app.item())+"？"
+			detail="物品将留在脚下，可再次拾取。"
+			ok="丢弃"
+			cmd="drop"
+		"replace":
+			title="背包已满"
+			detail="穿上此装备后，原装备将放在脚下。取消会保留原装备和地面物品。"
+			ok="确认替换"
+	var o=window_box(title,664,370,false)
+	para(o.x+38,o.y+125,detail,583,21,PAPER)
+	if cmd=="back": centered_button(cy+79,ok,cmd,true)
+	else:
+		btn(cx-276,cy+79,261,56,"暂不接受" if panel=="altar" else "取消","back")
+		btn(cx+16,cy+79,261,56,ok,cmd,true)
+
+func help_page():
+	var o=window_box("骑士手册",885,552)
+	var y=o.y+111
+	var text="左手拖动摇杆移动。同向连推两次，第二次推住即可奔跑。\n右手长按攻击，轻点跳跃、翻滚或技能。点小地图查看全层。"
+	if not pad.mobile:
+		text="%s %s %s %s  移动转向    连按两次同一方向键，第二次按住即可奔跑。\n%s  挥剑（可长按）    %s  跳跃    %s  翻滚    %s  互动\n%s / %s / %s  主动技能    %s  战神降临    %s / %s  生命与魔法药水\n%s 背包    %s 全图    %s 属性    %s 暂停 / 返回"%[pad.key_title("up"),pad.key_title("left"),pad.key_title("down"),pad.key_title("right"),pad.key_title("attack"),pad.key_title("jump"),pad.key_title("roll"),pad.key_title("use"),pad.key_title("s1"),pad.key_title("s2"),pad.key_title("s3"),pad.key_title("ult"),pad.key_title("hp"),pad.key_title("mp"),pad.key_title("bag"),pad.key_title("map"),pad.key_title("stats"),pad.key_title("pause")]
+	y=para(o.x+39,y,text,807,19,GREEN)
+	y=para(o.x+39,y+8,"在地面上可沿移动方向翻滚，停步时向前滚。翻滚中段能短暂躲过攻击。",807,19,GOLD)
+	para(o.x+39,y+28,"朝正前方攻击，停下仍面向原方向。挥剑命中可充能。跳过低矮冲击波，避开地刺，留意地面的预警。\n\n金币自动入账。靠近有光的物品可拾取、比较或学习。技能槽只有三个，学习后本局无法替换。商人和铁匠周围是安全区。\n\n红菱是守门人的位置。进入王座厅后封锁，获胜后可继续探索。主动使用传送门结算。死亡会结束本局。",803,19,PAPER)
+
+func result():
+	var won=app.outcome=="portal"
+	window_box("第一层结算",736,552,false)
+	center_line(cy-129,"钟声再起" if won else "守望终止",45,GOLD if won else RED)
+	var cause=app.combat.state.cause
+	var why=app.combat.Stats.TYPES.get(cause,{}).get("title","地刺" if cause=="spike" else "坠落" if cause=="fall" else "环境")
+	center_line(cy-67,app.Texts.STORY.story_end if won else "阵亡   /   最后受击来源  "+why,19,MUTED)
+	center_line(cy-6,"等级 %d       击杀 %d       技能 %d       用时 %02d:%02d"%[d.level,d.kills,d.skills.size(),int(d.elapsed/60),int(d.elapsed)%60],22)
+	center_line(cy+44,"金币收入 %d        支出 %d        余款 %d"%[d.earned,d.spent,d.gold],20,GREEN)
+	center_line(cy+99,"永久解锁记录见主菜单战绩。新局从生锈铁剑开始。",17,MUTED)
+	btn(cx-287,cy+161,270,59,"主菜单","home")
+	btn(cx+17,cy+161,270,59,"重新选择战士","next",true)
+
+func frame_report():
+	var o=window_box("本局帧率统计",952,592)
+	var dims=DisplayServer.window_get_size()
+	tx(o.x+35,o.y+113,"%s   /   %d × %d    %s"%[OS.get_name(),dims.x,dims.y,RenderingServer.get_video_adapter_name().left(62)],18,GREEN,875)
+	var widths=[35,194,301,419,549,671,789]
+	for j in 7:
+		tx(o.x+widths[j],o.y+173,["场景","帧数","平均 FPS","P95 ms","P99 ms","最大 ms","慢帧数"][j],18,GOLD)
+	for i in 4:
+		var y=o.y+224+47*i
+		var row=app.readings[i]
+		tx(o.x+35,y,["探索","普通战斗","守门人","群怪战斗"][i],19)
+		if row.is_empty(): tx(o.x+194,y,"未采样",18,MUTED)
+		else:
+			for j in 6: tx(o.x+widths[j+1],y,str(row[j]) if j in [0,5] else "%.2f"%row[j],18)
+	var res=app.viewport.size
+	tx(o.x+35,o.y+432,"入场首帧  %.1f ms     /     3D  %d × %d     /     分辨率调整  %d 次"%[app.metrics.entry_ms,res.x,res.y,app.budget.changes],19,GREEN,880)
+	para(o.x+35,o.y+485,"每类取最近 900 帧，排除暂停。慢帧超过 33.34 毫秒。目标 60 FPS，约 16.7 毫秒一帧。\n三只以上怪物同时追击计入群怪战斗。封锁期间单独计入守门人。",876,18)
