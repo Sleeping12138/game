@@ -1,6 +1,6 @@
 extends RefCounted
 ## 仅合并同一挂点的固定、不透明、带索引的基础几何体。调用方保留所有独立运动和换材质的部件。
-## 颜色存储于顶点，alpha 在怪物着色器中标记受光/自发光，几何体仍走不透明通道。
+## 颜色存储于顶点，alpha 在着色器中标记受光/自发光，几何体仍走不透明通道。
 static func merge_rigid(joint:Node3D, exclude:Array, paint:Material) -> MeshInstance3D:
 	var vertices := PackedVector3Array()
 	var normals := PackedVector3Array()

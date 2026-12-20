@@ -41,7 +41,7 @@ const EQUIPMENT = {
 	"axe": {"title":"工兵斧", "slot":"weapon", "hero":"warrior", "reach":2.25, "base":{"atk":8.0, "crit":0.05}, "sale":105, "desc":"最后一队工兵把退路凿在钟楼下。"},
 	"hammer": {"title":"破钟锤", "slot":"weapon", "hero":"warrior", "reach":2.1, "base":{"atk":10.0, "mult":0.3}, "sale":110, "desc":"锤面残留的青铜，来自一口哑钟。"},
 	"spear": {"title":"巡夜枪", "slot":"weapon", "hero":"warrior", "reach":3.1, "base":{"atk":6.0, "speed":0.2}, "sale":95, "desc":"枪头镂空，风过时会发出夜哨声。"},
-	"royal": {"title":"王城遗刃", "slot":"weapon", "hero":"warrior", "reach":2.7, "base":{"atk":10.0, "def":3.0}, "sale":200, "desc":"守门人的佩剑。持剑者继承守望的誓言。"},
+	"royal": {"title":"王城遗刃", "slot":"weapon", "hero":"warrior", "reach":2.7, "base":{"atk":10.0, "def":3.0}, "sale":200, "desc":"王城旧藏的佩剑。持剑者继承守望的誓言。"},
 	"helm": {"title":"火羽盔", "slot":"head", "hero":"warrior", "base":{"def":3.0, "hp":10.0}, "sale":50, "desc":"火羽向来是信使的标记。"},
 	"plate": {"title":"钟塔胸甲", "slot":"chest", "hero":"warrior", "base":{"def":7.0, "hp":15.0}, "sale":80, "desc":"背甲刻着一份褪色的值勤表。"},
 	"gloves": {"title":"缠丝护手", "slot":"hands", "hero":"warrior", "base":{"haste":0.12}, "sale":55, "desc":"握柄处缠着灯芯般的金线。"},

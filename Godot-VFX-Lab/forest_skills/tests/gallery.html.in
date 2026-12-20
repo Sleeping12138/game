@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>幽暗森林 · 38 招技能实录</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:dark;--base:#0e1b1e;--ink:#eee9d7;--dim:#9bb3ab;--green:#8ad9be;--accent:#eabd77}
+body{background:radial-gradient(ellipse at top left,#1a3434 0,transparent 52%),var(--base);color:var(--ink);margin:0;font:16px/1.6 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif}
+main{max-width:1520px;margin:auto;padding:26px 4vw}
+header,nav,.group,.transport{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+header{justify-content:space-between;margin-bottom:24px}
+strong{font:600 28px/1.45 "Songti SC","STSong",serif;letter-spacing:3px}
+small{letter-spacing:.08em;color:var(--dim)}a{color:var(--accent);text-decoration:none}
+button{border:1px solid transparent;cursor:pointer;background:none;color:var(--ink);font:inherit;padding:7px 14px;border-radius:6px}
+button:focus-visible,a:focus-visible{outline:2px solid var(--green)}
+section{display:grid;grid-template-columns:minmax(0,1fr) 298px;gap:26px;align-items:start}
+aside{border-left:1px solid #38504a;padding-left:16px}
+#list{height:min(64vh,820px);overflow:auto;scrollbar-width:thin;overscroll-behavior:contain}
+#list button{width:100%;display:flex;align-items:center;text-align:left;padding:8px 12px;gap:12px}
+#list i{font:13px ui-monospace,monospace;color:var(--dim)}
+#list h3{color:var(--accent);font-size:14px;margin:18px 0 5px 12px;font-weight:500}
+#list h3:first-child{margin-top:4px}
+nav{gap:4px;padding-bottom:15px}nav button{padding:6px 10px;font-size:14px}
+button:hover,.transport button:hover{background:#314a46}
+button[aria-pressed=true]{background:#265245;color:#b4ffdc}
+video{display:block;width:100%;aspect-ratio:16/9;background:#091414;border-radius:10px;box-shadow:0 16px 42px #05120b44}
+article{min-width:0}h1{margin:4px 0;font-size:clamp(24px,2.4vw,34px);line-height:1.4;font-weight:550}
+#sub{color:var(--accent);font-size:15px;font-variant-numeric:tabular-nums}
+#note{color:var(--dim);margin:6px 0 18px}
+.group{justify-content:space-between;margin-top:22px}
+.transport{gap:6px;margin-bottom:18px}
+.transport button{border-color:#39524f;padding:6px 13px}
+.transport a{margin-left:auto}
+footer{border-top:1px solid #304341;margin-top:26px;padding:15px 0;font-size:14px;color:var(--dim)}
+@media(max-width:900px){main{padding:15px}section{display:block}aside{border:0;padding:10px 0}#list{height:40vh}header{margin-bottom:12px}.group{margin-top:12px}small{display:none}.transport{font-size:14px;gap:4px}.transport button{padding:5px 9px}}
+</style>
+<main>
+<header><div class="group" style="margin:0"><strong>幽暗森林</strong><small>第一层　 /　15 种怪物　 ·　38 招技能</small></div>
+<a href="ForestSkills.mp4">播放完整合集　↗</a></header>
+<section>
+<article>
+<video id="player" controls muted playsinline loop preload="metadata" aria-label="技能播放"></video>
+<div class="group"><div id="sub"></div><small>GODOT　/　720P　 ·　30 FPS</small></div>
+<h1 id="title"></h1>
+<div id="note"></div>
+<div class="transport">
+<button id="prev">上一招</button><button id="next">下一招</button><button id="speed">1×</button><button id="cycle" aria-pressed="true">单招循环</button><a id="poster" target="_blank">查看关键帧　↗</a>
+</div>
+</article>
+<aside>
+<nav aria-label="筛选怪物"><button data-group="0">全部</button><button data-group="1">普通</button><button data-group="2">精英</button><button data-group="3">首领</button></nav>
+<div id="list"></div>
+</aside>
+</section>
+<footer>左右方向键切换技能，空格暂停或继续。视频为独立特效工坊的无声实录，展示尺寸按招式调整。</footer>
+</main>
+<script>
+const data=/*SKILLS*/;
+const $=id=>document.getElementById(id), player=$('player'), list=$('list');
+let group=0,items=data,current=null,rate=1;
+const family=d=>d.kind<=10?1:d.kind<=14?2:3;
+function filter(n){
+ group=n; items=data.filter(d=>!n||family(d)===n);
+ document.querySelectorAll('nav button').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.group===n));
+ list.replaceChildren(); let before=0;
+ items.forEach(d=>{
+   if(before!==d.kind){ const h=document.createElement('h3');h.textContent=d.name;list.append(h);before=d.kind }
+   const b=document.createElement('button');b.id='skill'+d.n;b.innerHTML='<i>'+d.n+'</i>'+d.title;b.onclick=()=>select(d);list.append(b);
+ });
+ select(items.includes(current)?current:items[0]);
+}
+function select(d){
+ current=d; $('title').textContent=d.title;$('note').textContent=d.hint;
+ $('sub').textContent=d.n+'　 /　'+d.name+'　 ·　'+d.duration.toFixed(2)+' 秒';
+ $('poster').href=player.poster='posters/'+d.n+'.png';
+ player.src='clips/'+d.n+'.mp4';player.playbackRate=rate;player.play().catch(()=>{});
+ const active=$('skill'+d.n);list.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b===active));
+ const top=active.getBoundingClientRect().top-list.getBoundingClientRect().top;
+ if(top<10||top>list.clientHeight-50)list.scrollTop+=top-72;
+}
+function move(step){select(items[(items.indexOf(current)+step+items.length)%items.length])}
+$('prev').onclick=()=>move(-1);$('next').onclick=()=>move(1);
+$('speed').onclick=()=>{rate=rate===2?.25:rate*2;player.playbackRate=rate;$('speed').textContent=rate+'×'};
+$('cycle').onclick=()=>{player.loop=!player.loop;$('cycle').textContent=player.loop?'单招循环':'顺序播放';$('cycle').setAttribute('aria-pressed',player.loop)};
+player.onended=()=>{if(!player.loop)move(1)};
+document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>filter(+b.dataset.group));
+document.addEventListener('keydown',e=>{
+ if(e.target===player)return;
+ if(e.key==='ArrowRight'||e.key==='ArrowLeft'){e.preventDefault();move(e.key==='ArrowRight'?1:-1)}
+ if(e.key===' '&&!e.repeat&&e.target.tagName!=='BUTTON'){e.preventDefault();player.paused?player.play():player.pause()}
+});
+filter(0);
+</script>
+</html>

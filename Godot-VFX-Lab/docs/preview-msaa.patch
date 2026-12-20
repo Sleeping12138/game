@@ -1,0 +1,13 @@
+--- a/addons/maneki_vfx/tools/preview.gd
++++ b/addons/maneki_vfx/tools/preview.gd
+@@ -127,7 +127,9 @@
+ 		player.set_loops(int(player.spec()["preview"].get("loops", 2)))
+ 	var vp := get_viewport()
+ 	vp.msaa_3d = Viewport.MSAA_4X
+-	vp.msaa_2d = Viewport.MSAA_4X
++	# Lab patch: GLES3 supports 3D MSAA only.
++	if RenderingServer.get_current_rendering_method() != "gl_compatibility":
++		vp.msaa_2d = Viewport.MSAA_4X
+ 	if spec["space"] == "3d":
+ 		vp.use_hdr_2d = false
+ 	if not keep and spec.get("preview", {}).get("live", false):

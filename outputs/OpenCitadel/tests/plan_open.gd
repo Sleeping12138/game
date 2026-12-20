@@ -6,7 +6,6 @@ func _initialize():
 	var n=0
 	var left=0
 	var right=0
-	var total=0
 	for i in range(1,502):
 		var plan=Plan.new()
 		var d=plan.generate(i)
@@ -23,7 +22,10 @@ func _initialize():
 		fallback+=int(d.fallback)
 		left+=d.tiles.size()
 		right+=d.links.size()
-		total+=d.spawns.size()
-		if i in [1,14,354]:print("Seed ",i," landmarks ",d.boss,plan.objects.shop.pos,plan.objects.forge.pos," ",d.tiles.size()," parcels ",d.links.size()," links ",d.spawns.size()," enemies ",d.retries)
-	print("SEEDS OK ",n," retries=",retry," fallback=",fallback," mean terrain grids=",left/float(n)," mean links=",right/float(n)," mean foes=",total/float(n))
+		if d.spawns.size()!=49 or d.spawns.back().kind!="morgas" or d.spawns.back().pos!=d.boss or not plan.objects.has("portal"):
+			printerr("Unexpected spawns or missing portal ",i)
+			quit(1)
+			return
+		if i in [1,14,354]:print("Seed ",i," landmarks ",d.boss,plan.objects.shop.pos,plan.objects.forge.pos," ",d.tiles.size()," parcels ",d.links.size()," links ",d.retries)
+	print("SEEDS OK ",n," retries=",retry," fallback=",fallback," mean terrain grids=",left/float(n)," mean links=",right/float(n))
 	quit()

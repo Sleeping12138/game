@@ -20,9 +20,9 @@ func _draw():
 		tx(x+columns[col],pos.y+206,["场景","帧数","平均 FPS","P95 ms","P99 ms","最大 ms","慢帧数","3D 分辨率"][col],18,GOLD)
 	draw_line(Vector2(x,pos.y+229),Vector2(x+1040,pos.y+229),EDGE,1)
 	for row in 3:
-		var v=results[["idle","group","boss"][row]]
+		var v=results[["idle","skills","portal"][row]]
 		var y=pos.y+266+row*57
-		var values=[["探索","群怪战斗","守门人"][row],str(v.n),"%.2f"%v.fps,"%.2f"%v.p95,"%.2f"%v.p99,"%.2f"%v.max,str(v.stalls),v.internal]
+		var values=[["探索","英雄技能","传送门"][row],str(v.n),"%.2f"%v.fps,"%.2f"%v.p95,"%.2f"%v.p99,"%.2f"%v.max,str(v.stalls),v.internal]
 		for col in 8:
 			tx(x+columns[col],y,values[col],19,GREEN if col==2 else PAPER)
 	draw_line(Vector2(x,pos.y+414),Vector2(x+1040,pos.y+414),EDGE,1)

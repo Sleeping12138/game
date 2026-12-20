@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1728" height="304" viewBox="0 0 864 152">
+ <defs>
+  <linearGradient id="edge" x2="0" y2="1">
+   <stop stop-color="#ad9d84"/><stop offset=".04" stop-color="#4e4952"/><stop offset=".15" stop-color="#262535"/><stop offset=".37" stop-color="#524d53"/><stop offset=".4" stop-color="#22202a"/><stop offset=".94" stop-color="#12111a"/><stop offset=".96" stop-color="#4f4b54"/><stop offset="1" stop-color="#121522"/>
+  </linearGradient>
+  <linearGradient id="rim" x2=".07" y2="1">
+   <stop stop-color="#b7ad93"/><stop offset=".18" stop-color="#474351"/><stop offset=".44" stop-color="#5a5352"/><stop offset=".7" stop-color="#242634"/><stop offset="1" stop-color="#796750"/>
+  </linearGradient>
+  <linearGradient id="well" x2=".28" y2="1">
+   <stop stop-color="#090c13"/><stop offset=".55" stop-color="#1d2028"/><stop offset=".94" stop-color="#14161d"/><stop offset="1" stop-color="#0e1018"/>
+  </linearGradient>
+  <radialGradient id="pool">
+   <stop stop-color="#366762"/><stop offset=".57" stop-color="#163638"/><stop offset="1" stop-color="#10141c"/>
+  </radialGradient>
+  <linearGradient id="gold" x2=".37" y2="1">
+   <stop stop-color="#ffe196"/><stop offset=".52" stop-color="#ac703a"/><stop offset="1" stop-color="#5c3525"/>
+  </linearGradient>
+  <g id="socket">
+   <path d="M2 9L10 1H98L106 9V73L98 81H10L2 73Z" fill="url(#rim)" stroke="#080a11" stroke-width="2"/>
+   <path d="M5 10L12 4H96L103 10V71L96 78H12L5 71Z" fill="url(#pool)" stroke="#090c12" stroke-width="2"/>
+   <path d="M7 36L39 6H58L7 54ZM7 60L66 6H70L7 65Z" fill="#d2ffed" opacity=".04"/>
+   <path d="M1 16L2 8L10 1H26L14 4L7 10ZM82 80H98L106 73V65L102 72L94 77Z" fill="url(#gold)"/>
+   <path d="M7 68L13 75H56" stroke="#477070" fill="none" stroke-width="1" opacity=".7"/>
+  </g>
+  <g id="stud">
+   <path d="M0-7L6 0L0 7L-6 0Z" stroke="#0b0910" stroke-width="2" fill="url(#gold)"/>
+   <path d="M0-5V2L-3 0Z" fill="#ffe7ab"/>
+  </g>
+  <g id="end">
+   <path d="M109 50H213V130H109Z" fill="url(#well)" stroke="#090a12" stroke-width="3"/>
+   <path d="M151 55L194 55L205 66M151 125L194 125L205 114" fill="none" stroke="#615444" stroke-width="2"/>
+   <path d="M148 110L173 125L197 110L202 75L173 60L147 75Z" fill="none" stroke="#423533" stroke-width="2"/>
+   <path d="M143 58L155 59L153 68L146 77ZM207 82L198 98L197 84Z" fill="#6c5032"/>
+  </g>
+ </defs>
+ <path d="M91 43L139 8H725L773 43L798 126L735 142H127L66 126Z" fill="#070910" stroke="#08080f" stroke-width="7" opacity=".75"/>
+ <path d="M92 42L137 7H349L359 11H505L515 7H727L772 42L791 127L730 141H134L73 127Z" fill="url(#edge)" stroke="#070911" stroke-width="3"/>
+ <path d="M115 32L141 10H348L356 13H508L516 10H723L749 32V49H115Z" fill="#151622" stroke="#151319" stroke-width="2"/>
+ <path d="M148 10H341M522 10H719M136 33H728M131 47H733M130 134H734" stroke="#946d44" stroke-width="1.4"/>
+ <path d="M140 12H219L217 14H156ZM581 12H726L719 14H604ZM231 134H408L393 136H249ZM465 134H612L602 136H482Z" fill="#e1c189" opacity=".5"/>
+ <path d="M138 34H726V46H138Z" fill="#0b0b14"/>
+ <path d="M214 16L219 21L214 26L209 21ZM556 16L561 21L556 26L551 21Z" fill="url(#gold)"/>
+ <path d="M111 50H753V131H111Z" fill="#0a0c14"/>
+ <use xlink:href="#end"/><use xlink:href="#end" transform="translate(864 0) scale(-1 1)"/>
+ <use xlink:href="#socket" x="216" y="49"/><use xlink:href="#socket" x="324" y="49"/>
+ <use xlink:href="#socket" x="432" y="49"/><use xlink:href="#socket" x="540" y="49"/>
+ <use xlink:href="#stud" x="216" y="90"/><use xlink:href="#stud" x="324" y="90"/>
+ <use xlink:href="#stud" x="432" y="90"/><use xlink:href="#stud" x="540" y="90"/>
+ <use xlink:href="#stud" x="648" y="90"/>
+ <path d="M370 135L411 134L432 130L453 134L494 135L448 140L432 148L416 140Z" fill="url(#edge)" stroke="#070c16" stroke-width="2"/>
+ <path d="M387 135L411 135L428 141L409 137ZM477 135L453 135L436 141L455 137Z" fill="#d4a568"/>
+ <use xlink:href="#stud" x="432" y="138"/>
+</svg>

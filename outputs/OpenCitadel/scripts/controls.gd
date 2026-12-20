@@ -61,11 +61,15 @@ func _tap(action:String,direction:=Vector2.ZERO):
 func running()->bool:
 	return run_key!="" and active(run_key) and move().length_squared()>.001
 
-func clear():
+# Keep the held direction and stick position, but never carry a double tap ashore.
+func cancel_sprint():
 	tap_left=0.
 	last_key=""
 	run_key=""
 	last_push=Vector2.ZERO
+
+func clear():
+	cancel_sprint()
 	stick_out=false
 	roll_vector=Vector3.ZERO
 	held.clear()

@@ -1,5 +1,5 @@
 extends Node3D
-## One vertex-colour mesh per physics tick for all ground telegraphs, ribbons and sparks.
+## One vertex-colour mesh per physics tick for hero ribbons and sparks.
 ## Visual particles never consume a combat roll. No autonomous tweens while a panel is open.
 class Spark:
 	var time:float
@@ -149,35 +149,7 @@ func arc(at:Vector3, radius:float, width:float, tint:Color, direction:Vector3=Ve
 			a = d
 		b = c
 
-func warning(at:Vector3, face:Vector3, radius:float, dist:float, fraction:float, style:String) -> void:
-	var tint = SPELL if style in ["orb","call","blink"] else FIRE
-	var pos = at+Vector3.UP*.045
-	var fill = Color(tint,.13+.19*fraction)
-	if style in ["charge","rush","orb"]:
-		var target = pos+face*dist
-		var right = face.cross(Vector3.UP)*radius
-		beam(pos,target,radius,fill)
-		beam(pos+right,target+right,.044,tint)
-		beam(pos-right,target-right,.044,tint)
-		beam(target-right,target+right,.044,tint)
-		beam(pos,pos.lerp(target,fraction),.069,tint)
-	else:
-		var angle = 1.95 if style=="sweep" else PI
-		arc(pos,radius,radius,fill,face,angle)
-		arc(pos,radius,.084,tint,face,angle)
-		arc(pos,radius*fraction,.085,Color(HEAT,.76),face,angle)
-		if angle<PI:
-			for s in [-1,1]:
-				beam(pos,pos+face.rotated(Vector3.UP,s*angle)*radius,.045,tint)
-
 func bolt(at:Vector3, face:Vector3, style:String) -> void:
-	if style=="arrow":
-		beam(at,at-face*.78,.048,HEAT)
-		beam(at,at-face*.18,.103,GOLD)
-	elif style=="orb":
-		arc(at,.36,.36,SPELL)
-		arc(at+Vector3.UP*.08,.21,.21,Color.WHITE)
-		beam(at,at-face*.95,.11,Color(SPELL,.7))
-	else:
+	if style=="wave":
 		arc(at-face*.44,1.12,.3,STEEL,face,1.23)
 		arc(at-face*.78,.92,.17,Color(STEEL,.49),face,1.23)

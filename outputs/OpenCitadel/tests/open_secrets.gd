@@ -4,7 +4,8 @@ extends "res://tests/open_walk.gd"
 func test():
 	temp=ProjectSettings.globalize_path("res://.godot/"+temp.get_file())
 	var checked={}
-	for value in range(1,100):
+	# Seed 55 used to route the approach through the cracked wall itself.
+	for value in [55]+range(1,100):
 		var plan=Plan.new()
 		plan.generate(value)
 		if not plan.objects.has("wall"):continue
@@ -12,9 +13,13 @@ func test():
 		if checked.has(orientation):continue
 		await start(value)
 		var wall=d.objects.wall
-		var target=wall.pos-orientation*4.
-		var data=scan(d.layout,d.objects,false)
-		for p in path_to(data.prev,approach(data.prev,target)):
+		var target=Hike.Nav.center(Hike.Nav.cell(d.objects.letter.pos-orientation*5.5))
+		target.y=world.ground(target)
+		print("checking ",value," wall=",wall.pos," approach=",target)
+		var path=path_to(target)
+		check(not path.is_empty() and path[-1].is_equal_approx(target),"exact walkable approach to hidden wall")
+		if faults:break
+		for p in path:
 			if not await march(p): break
 		if faults or not await march(target):break
 		for i in 60:await step(orientation)

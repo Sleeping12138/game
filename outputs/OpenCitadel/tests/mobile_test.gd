@@ -50,7 +50,7 @@ func verify():
 	app.pad.mobile=true
 	root.add_child(app)
 	await frames(12)
-	for track in ["battle","boss","explore"]:
+	for track in ["battle","explore"]:
 		app.sound.theme(track)
 		check(app.sound.music.stream==app.sound.clips[track] and app.sound.music.playing,"music "+track)
 	app.start(354)

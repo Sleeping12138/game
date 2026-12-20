@@ -3,6 +3,17 @@ extends Node3D
 const AVATAR=preload("res://assets/warrior/Warrior_Axe_Idle.glb")
 const HIT=preload("res://data/enemies.gd")
 const BLADE_BASIS=Basis(Vector3.BACK,Vector3.LEFT,Vector3.DOWN)
+# Set false to restore the original procedural walk, sprint and swing.
+const USE_KAYKIT := true
+const CLIP_FPS := 30.
+const BRACE_TIME := 4. / CLIP_FPS
+const MOTION = preload("res://assets/warrior/KayKit.res")
+var walk:Animation=MOTION.get_animation(&"Walking_B")
+var run_clip:Animation=MOTION.get_animation(&"Running_A")
+var slash:Animation=MOTION.get_animation(&"Melee_1H_Attack_Slice_Horizontal")
+var motion_bones:=PackedInt32Array()
+var lower_body:=PackedInt32Array()
+var sole_contacts:Dictionary[int,PackedVector3Array]={}
 var bones:Skeleton3D
 var idle:AnimationPlayer
 var socket:BoneAttachment3D
@@ -33,6 +44,13 @@ func _ready():
 		index[String(bones.get_bone_name(i))]=i
 		axes.append(bones.get_bone_global_rest(i).basis.get_rotation_quaternion())
 		rest.append(bones.get_bone_rest(i).basis.get_rotation_quaternion())
+	for i in walk.get_track_count():
+		motion_bones.append(index[walk.track_get_path(i).get_subname(0)])
+	for label in ["Hips","Thigh.L","Thigh.R","Shin.L","Shin.R","Foot.L","Foot.R"]:
+		lower_body.append(index[label])
+	var contacts:Dictionary=MOTION.get_meta("sole_contacts")
+	for label in contacts:
+		sole_contacts[index[label]]=contacts[label]
 	hip_height=bones.get_bone_rest(index.Hips).origin
 	var original:MeshInstance3D=bones.get_node("BattleAxe")
 	# This mesh was weighted 100% to Weapon.R. Reuse that same mesh as a rigid
@@ -163,17 +181,90 @@ func animate(dt:float,moving:bool,air:bool,vertical:float,swing:float,flash:floa
 	var curl=_curl(roll_phase)
 	var airborne=lift*(1.-curl)
 	var run=gait*(1.-lift)*(1.-curl)
+	var strike=0.
+	if swing>=0.:
+		strike=smoothstep(0.,HIT.SWING_BEGIN,swing)*(1.-smoothstep(HIT.SWING_END+.06,.74,swing))
+	impact=move_toward(impact,clampf(flash/.18,0.,1.),dt*18.)
+	var recoil=impact*(1.-curl)
+	if USE_KAYKIT:
+		if airborne>0.:
+			_offsets(0.,airborne,vertical,0.,0.,0.)
+		else:
+			for i in lower_body:bones.reset_bone_pose(i)
+		_locomotion(run)
+		_slash(swing,strike)
+		if recoil>0.:
+			_turn("Spine",Vector3(-.22*recoil,0,.10*recoil))
+			_turn("Head",Vector3(.10*recoil,0,0))
+			bones.set_bone_pose_position(index.Hips,bones.get_bone_pose_position(index.Hips)-Vector3.UP*.021*recoil)
+		if lift==0. and curl==0. and (run>0. or strike>0. or recoil>0.):_ground_feet()
+	else:
+		var sweep:=smoothstep(HIT.SWING_BEGIN-.04,HIT.SWING_END+.04,swing)
+		_offsets(run,airborne,vertical,recoil,strike,sweep)
+		if curl<=0. and strike>0.:_aim_weapon(lerpf(-1.21,1.23,sweep),lerpf(.51,-.22,sweep),strike)
+	if curl>0.:_roll_pose(curl)
+
+# The bake gives all three clips the same local tracks, with hip position first.
+# Sample by the controller's stride and combat clocks, including during hit stop.
+func _locomotion(weight:float):
+	if weight<=0.:return
+	var phase:=stride/TAU
+	var t:=phase*walk.length
+	var r:=phase*run_clip.length
+	var pos:=walk.position_track_interpolate(0,t).lerp(run_clip.position_track_interpolate(0,r),sprint)
+	bones.set_bone_pose_position(index.Hips,hip_height.lerp(pos,weight))
+	for i in range(1,motion_bones.size()):
+		var bone:=motion_bones[i]
+		var q:=walk.rotation_track_interpolate(i,t).slerp(run_clip.rotation_track_interpolate(i,r),sprint)
+		bones.set_bone_pose_rotation(bone,bones.get_bone_pose_rotation(bone).slerp(q,weight).normalized())
+
+# KayKit's backhand crosses the front on source frames 9..7 in reverse.
+# Fit those frames to the existing hit window and fade the recovery back to idle.
+func _slash(swing:float,weight:float):
+	if weight<=0.:return
+	var f:=inverse_lerp(HIT.SWING_BEGIN,HIT.SWING_END,swing)
+	var frame:float
+	if f<0.:
+		frame=lerpf(16.,9.03,swing/HIT.SWING_BEGIN)
+	elif f<.37:
+		frame=lerpf(9.03,8.0,f/.37)
+	elif f<=1.:
+		frame=lerpf(8.0,7.18,(f-.37)/.63)
+	else:
+		frame=lerpf(7.18,0.,inverse_lerp(HIT.SWING_END,.74,swing))
+	var t:=frame/CLIP_FPS
+	var plant:=weight*(1.-gait)*(1.-lift)
+	# Brace the feet for a stationary swing. A moving or jumping player
+	# keeps the current leg pose, including sprint transitions.
+	var pos:=slash.position_track_interpolate(0,BRACE_TIME)
+	bones.set_bone_pose_position(index.Hips,bones.get_bone_pose_position(index.Hips).lerp(pos,plant))
+	for i in range(1,motion_bones.size()):
+		var bone:=motion_bones[i]
+		var leg:=bone in lower_body
+		var blend:=plant if leg else weight
+		if blend<=0.:continue
+		var q:=slash.rotation_track_interpolate(i,BRACE_TIME if leg else t)
+		if bone==index.Spine:
+			# Keep the cut facing forward even when the pelvis follows a running stride.
+			q=bones.get_bone_pose_rotation(index.Hips).inverse()*slash.rotation_track_interpolate(1,t)*q
+		bones.set_bone_pose_rotation(bone,bones.get_bone_pose_rotation(bone).slerp(q,blend).normalized())
+
+# Interpolating rotations can arc a boot below both source keyframes.
+# Only raise the visual hips, preserving the airborne part of each stride.
+func _ground_feet():
+	var low:=0.
+	for foot in sole_contacts:
+		var pose:=bones.get_bone_global_pose(foot)
+		for point in sole_contacts[foot]:
+			low=minf(low,(pose*point).y)
+	if low<0.:
+		bones.set_bone_pose_position(index.Hips,bones.get_bone_pose_position(index.Hips)-Vector3.UP*low)
+
+func _offsets(run:float,airborne:float,vertical:float,recoil:float,strike:float,sweep:float):
 	var phase=sin(stride)*run
 	var step=phase*sprint
 	var lean=run*sprint
 	var tuck=clampf(.55+vertical*.05,.1,1.)*airborne
-	var strike=0.
-	var sweep=0.
-	if swing>=0.:
-		strike=smoothstep(0.,HIT.SWING_BEGIN,swing)*(1.-smoothstep(HIT.SWING_END+.06,.74,swing))
-		sweep=smoothstep(HIT.SWING_BEGIN-.04,HIT.SWING_END+.04,swing)
-	impact=move_toward(impact,clampf(flash/.18,0.,1.),dt*18.)
-	var recoil=impact*(1.-curl)
 	var yaw=(sweep-.5)*strike
 	var up=(absf(sin(stride))-.50)*.065*run+.029*lean-.034*strike-.021*recoil
 	bones.set_bone_pose_position(index.Hips,hip_height+Vector3(0,up,0))
@@ -192,8 +283,6 @@ func animate(dt:float,moving:bool,air:bool,vertical:float,swing:float,flash:floa
 	_turn("UpperArm.R",Vector3((-.36*phase-.18*step)*(1.-strike)-.94*strike-.23*airborne,(sweep-.42)*.94*strike,-.26*strike-.26*airborne))
 	_turn("Forearm.R",Vector3(-.1*run-.16*strike,.34*strike,0))
 	_turn("Hand.R",Vector3(-.12*run,0,0))
-	if curl>0.:_roll_pose(curl)
-	elif strike>0.:_aim_weapon(lerpf(-1.21,1.23,sweep),lerpf(.51,-.22,sweep),strike)
 
 func _roll_pose(curl:float):
 	_turn("Thigh.L",Vector3(-1.43,.12,.13)*curl)

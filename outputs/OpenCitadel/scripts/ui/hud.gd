@@ -7,6 +7,7 @@ func _process(dt):
 var _safe_size=Vector2.ZERO
 var _mobile=false
 var _play_state=[]
+var field_note=1
 
 func refresh_insets():
 	_safe_size=Vector2.ZERO
@@ -19,16 +20,19 @@ func refresh_play():
 	var controls=app.pad
 	var hero_pos=session.pos
 	var next=[session.run_id,session.revision,session.hp,session.mp,session.energy,
-		roundi(session.ult*10),session.xp,session.gold,session.level,session.locked,
-		session.boss_dead,session.angel,session.seen.size(),session.objects.size(),
+		roundi(session.ult*10),session.xp,session.gold,session.level,session.bag.size(),
+		session.angel,session.seen.size(),session.objects.size(),session.boss_dead,session.locked,session.flawless,
+		session.combat.get("poison",0),ceili(session.combat.get("web",0.)*10),ceili(session.combat.get("mark",0.)*10),
 		hero_pos.x,hero_pos.z,session.face,app.danger,app.current,app.nearby.size(),
 		controls.mobile,controls.origin,controls.stick,controls.fingers.hash(),controls.held.hash(),
-		app.player.sprinting,ceili(app.player.roll_cooldown*30),app.lasting>0]
-	if session.locked:
-		next.append(app.combat.boss.hp)
-		next.append(app.combat.boss.phase)
+		app.player.in_water(),app.player.sprinting,ceili(app.player.roll_cooldown*30),app.lasting>0]
+	if session.locked and session.enemies.has("morgas"):
+		var boss=session.enemies.morgas
+		next.append_array([boss.hp,boss.max_hp,boss.phase,boss.skill,boss.mode,ceili(boss.time*10)])
 	for skill in session.skills:
-		next.append(roundi(skill.cd*10) if skill.cd>0 else -1)
+		next.append(skill.id)
+		next.append(skill.level)
+		next.append(ceili(skill.cd*10))
 	if next!=_play_state:
 		_play_state=next
 		queue_redraw()
@@ -52,6 +56,7 @@ func _draw():
 			if vp.x>0 and safe.size.x>0: margin=maxf(22.,maxf(safe.position.x,vp.x-safe.end.x)*size.x/vp.x+10)
 	actions.clear()
 	var panel=app.page()
+	if panel=="result" and app.showing_defeat(): return
 	if panel=="": play_hud()
 	elif panel in ["menu","choose"]: title_page(panel=="choose")
 	else:
@@ -60,7 +65,8 @@ func _draw():
 			"pause":
 				window_box("冒险暂停",494,522,false)
 				centered_button(cy-159,"继续探索","back",true)
-				centered_button(cy-91,"操作指南","help")
+				btn(cx-178,cy-91,169,52,"操作指南","help")
+				btn(cx+9,cy-91,169,52,"怪物图鉴","bestiary")
 				btn(cx-178,cy-23,169,52,"设置","settings")
 				btn(cx+9,cy-23,169,52,"帧率统计","metrics")
 				centered_button(cy+45,"保存并回到主菜单","home")
@@ -68,13 +74,15 @@ func _draw():
 				center_line(cy+212,"地下一层   /   种子 %d   /   %02d:%02d"%[d.seed,int(d.elapsed/60),int(d.elapsed)%60],17,MUTED)
 			"level","stats": attributes(panel=="level")
 			"map":
-				var o=window_box(("原野地图" if d.layout.get("open_field",false) else "城堡地图")+"     /     种子 %d"%d.seed,1010,658)
+				var o=window_box(("幽暗森林" if d.layout.get("open_field",false) else "城堡地图")+"     /     种子 %d"%d.seed,1010,658)
 				map_draw(Rect2(o+Vector2(25,89),Vector2(960,489)),true)
-				center_line(cy+284,"白点  当前位置和朝向      红菱  守门人      青色  安全区或传送门      金色  事件和物品",18,MUTED)
+				var goal="青色菱形  传送门" if d.boss_dead else "红色鹿角  鹿神祭场"
+				center_line(cy+284,"白点  当前位置和朝向      "+goal+"      青字  安全区或赐福      金色  事件和物品",18,MUTED)
 			"settings": settings_page()
 			"metrics": frame_report()
 			"history": history()
 			"help": help_page()
+			"bestiary": Forest.bestiary(self,field_note)
 			"bag": pack.paint(self)
 			"shop","forge": inventory(panel)
 			"result": result()
@@ -135,7 +143,7 @@ func prompt(panel):
 			detail="传送门后是通往下一层的长阶。离开后本层将不可返回，原型在此结算。"
 			ok="离开并结算"
 		"tablet":
-			title="守门人的誓言"
+			title="誓言碑"
 			detail=app.Texts.STORY.tablet
 			ok="继续探索"
 			cmd="back"
@@ -161,21 +169,24 @@ func prompt(panel):
 		btn(cx+16,cy+79,261,56,ok,cmd,true)
 
 func help_page():
-	var o=window_box("骑士手册",885,552)
+	var o=window_box("骑士手册",885,588)
+	btn(o.x+619,o.y+14,135,43,"怪物图鉴","bestiary",false,true,18)
 	var y=o.y+111
 	var text="左手拖动摇杆移动。同向连推两次，第二次推住即可奔跑。\n右手长按攻击，轻点跳跃、翻滚或技能。点小地图查看全层。"
 	if not pad.mobile:
 		text="%s %s %s %s  移动转向    连按两次同一方向键，第二次按住即可奔跑。\n%s  挥剑（可长按）    %s  跳跃    %s  翻滚    %s  互动\n%s / %s / %s  主动技能    %s  战神降临    %s / %s  生命与魔法药水\n%s 背包    %s 全图    %s 属性    %s 暂停 / 返回"%[pad.key_title("up"),pad.key_title("left"),pad.key_title("down"),pad.key_title("right"),pad.key_title("attack"),pad.key_title("jump"),pad.key_title("roll"),pad.key_title("use"),pad.key_title("s1"),pad.key_title("s2"),pad.key_title("s3"),pad.key_title("ult"),pad.key_title("hp"),pad.key_title("mp"),pad.key_title("bag"),pad.key_title("map"),pad.key_title("stats"),pad.key_title("pause")]
 	y=para(o.x+39,y,text,807,19,GREEN)
-	y=para(o.x+39,y+8,"在地面上可沿移动方向翻滚，停步时向前滚。翻滚中段能短暂躲过攻击。",807,19,GOLD)
-	para(o.x+39,y+28,"朝正前方攻击，停下仍面向原方向。挥剑命中可充能。跳过低矮冲击波，避开地刺，留意地面的预警。\n\n金币自动入账。互动拾取最近一件，打开背包穿戴或学习。技能槽只有三个，学习后本局无法替换。商人和铁匠周围是安全区。\n\n红菱是守门人的位置。踏入守门人的战区后封锁，获胜后可继续探索。主动使用传送门结算。死亡会结束本局。",803,19,PAPER)
+	y=para(o.x+39,y+8,"沿移动方向翻滚，停步时向前滚。翻滚中段可躲过攻击。水中不可奔跑或翻滚。",807,19,GOLD)
+	y=para(o.x+39,y+10,"朝正前方挥剑，命中敌人可充能。跳过贴地的冲击波，避开地刺。\n金币自动入账。互动拾取最近一件，打开背包穿戴或学习。\n技能槽只有三个，学习后本局无法替换。商人和铁匠周围是安全区。",803,19,PAPER)
+	y=para(o.x+39,y+15,"红色鹿角标出鹿神祭场，可绕过沿途怪物直接挑战。踏入祭场后战区封锁。\n击败鹿神后可继续探索，主动使用青色传送门结算。死亡会结束本局。",803,19,GOLD)
+	para(o.x+39,y+15,"林毒会持续扣血，黏网可翻滚挣脱。中了鸦印就离开原地。\n打开怪物图鉴可查看每一招的起手动作和躲避方法。",803,18,MUTED)
 
 func result():
 	var won=app.outcome=="portal"
 	window_box("第一层结算",736,552,false)
 	center_line(cy-129,"钟声再起" if won else "守望终止",45,GOLD if won else RED)
 	var cause=app.combat.state.cause
-	var why=app.combat.Stats.TYPES.get(cause,{}).get("title","地刺" if cause=="spike" else "坠落" if cause=="fall" else "环境")
+	var why=Forest.cause_name(cause)
 	center_line(cy-67,app.Texts.STORY.story_end if won else "阵亡   /   最后受击来源  "+why,19,MUTED)
 	center_line(cy-6,"等级 %d       击杀 %d       技能 %d       用时 %02d:%02d"%[d.level,d.kills,d.skills.size(),int(d.elapsed/60),int(d.elapsed)%60],22)
 	center_line(cy+44,"金币收入 %d        支出 %d        余款 %d"%[d.earned,d.spent,d.gold],20,GREEN)
@@ -193,10 +204,10 @@ func frame_report():
 	for i in 4:
 		var y=o.y+224+47*i
 		var row=app.readings[i]
-		tx(o.x+35,y,["探索","普通战斗","守门人","群怪战斗"][i],19)
+		tx(o.x+35,y,["探索","普通战斗","鹿神祭场","群怪战斗"][i],19)
 		if row.is_empty(): tx(o.x+194,y,"未采样",18,MUTED)
 		else:
 			for j in 6: tx(o.x+widths[j+1],y,str(row[j]) if j in [0,5] else "%.2f"%row[j],18)
 	var res=app.viewport.size
 	tx(o.x+35,o.y+432,"入场首帧  %.1f ms     /     3D  %d × %d     /     分辨率调整  %d 次"%[app.metrics.entry_ms,res.x,res.y,app.budget.changes],19,GREEN,880)
-	para(o.x+35,o.y+485,"每类取最近 900 帧，排除暂停。慢帧超过 33.34 毫秒。目标 60 FPS，约 16.7 毫秒一帧。\n三只以上怪物同时追击计入群怪战斗。封锁期间单独计入守门人。",876,18)
+	para(o.x+35,o.y+485,"每类取最近 900 帧，排除暂停。慢帧超过 33.34 毫秒。目标 60 FPS，约 16.7 毫秒一帧。\n三只以上怪物同时追击计入群怪战斗。战区封锁期间单独计入鹿神祭场。",876,18)

@@ -1,10 +1,22 @@
 # 城堡原野试玩 · DuskKeep
 
-[OpenCitadel](outputs/OpenCitadel/project.godot) 是本项目唯一的开发、测试与打包工程。游戏采用 Godot 4.8 和 GDScript，在连续随机原野上探索、成长、收集装备并挑战守门人。
+[OpenCitadel](outputs/OpenCitadel/project.godot) 是本项目唯一的开发、测试与打包工程。游戏采用 Godot 4.8 和 GDScript，幽暗森林已接入 10 种普通怪物、4 种精英和三阶段首领幽林鹿神·莫尔加斯，战斗包含 [38 个招式](Docs/Monsters/第一层-幽暗森林-怪物技能设计.md)。
 
-[操作与打包](outputs/OpenCitadel/README.md) · [原野怪物图鉴与实拍](Docs/Monsters/README.md) · [开发进度](outputs/OpenCitadel/DEVELOPMENT_PROGRESS.md) · [测试记录](outputs/OpenCitadel/TEST_REPORT.md)
+[操作与打包](outputs/OpenCitadel/README.md) · [旧版怪物图鉴存档](Docs/Monsters/README.md) · [开发进度](outputs/OpenCitadel/DEVELOPMENT_PROGRESS.md) · [测试记录](outputs/OpenCitadel/TEST_REPORT.md)
 
-![城堡原野](Docs/Screenshots/OpenCitadel-entry.png)
+## 幽暗森林 · 当前工作区
+
+从主菜单选择「继续游戏」即可保留原野旧局。按 Esc 查看「怪物图鉴」，按 M 找到红色鹿角标记。击败鹿神后，青色菱形指向传送门。近处有战利品时，E 优先拾取，再按 E 与传送门互动。
+
+![第三阶段的鹿影沿银白蹄印折返](Docs/Screenshots/OpenCitadel-forest-return.png)
+
+## 0.4.0 阶梯山地
+
+![默认地形的山路、河谷和木桥](Docs/Screenshots/OpenCitadel-alpine.png)
+
+新局默认采用综合自然地形。角色可步行上盘山路、跳上石阶或从高处落回谷底。旧局继续使用原地图，选择新的冒险会替换当前进度。想在保留进度的同时看全图，可运行[独立地形场景](outputs/OpenCitadel/scenes/tests/terrain_lab.tscn)。[四套预设、调参和快捷键](outputs/OpenCitadel/TERRAIN.md) · [本次文件清单](outputs/OpenCitadel/TERRAIN_FILES.md)
+
+出生点旁可以过桥，也可以从浅水中走到对岸。陆地有草坡、河谷和分层岸坎。角色走到树木、柱子和高墙背后时，物体会自然遮住角色。按 M 查看沿途发现的河湖和木桥。[种子 354 全图预览](Docs/Screenshots/OpenCitadel-alpine-overview.png)在地形测试场景拍摄，正式游玩随探索揭开迷雾。
 
 ## 运行
 
@@ -29,7 +41,7 @@ WASD 移动，连按两次同一方向键并按住可奔跑。J 攻击，K 跳�
 
 ## 开发
 
-在 `outputs/OpenCitadel/` 中开发和测试。`scenes/`、`scripts/`、`data/` 和 `assets/` 分别保存场景、代码、玩法数据和运行资源。工程包含金发战士、八种 KayKit 怪物及装备、贴图、字体、音频和许可说明。
+在 `outputs/OpenCitadel/` 中开发和测试。`scenes/`、`scripts/`、`data/` 和 `assets/` 分别保存场景、代码、玩法数据和运行资源。工程包含金发战士、装备、贴图、字体、音频和许可说明。
 
 完成资源导入后，可在工程目录运行回归测试。
 
@@ -57,6 +69,9 @@ godot --headless --fixed-fps 60 -s tests/routes.gd
 - `Docs/Original/GAME_DESIGN.md` 保存调整前的设计稿。
 - `Art/GoldWarrior/` 保存金发战士的 Blender 文件、建模脚本、贴图和导出模型。替换角色时，把确认好的运行资源放进原野工程的 `assets/warrior/`。
 - `Art/References/` 和 `Art/MonsterGallery/` 保存参考图与怪物图鉴。美术工作区和 Blender 实验目录通过 `Art/` 下的链接指向 `outputs/` 中的原目录。
+- `outputs/Alpine/` 存放 0.4.0 Windows x86-64、Android ARM64、源码、截图、录像和测试日志。
+- `outputs/Ridges/OpenCitadel/` 存放 0.3.6 安装包和源码快照。实走录像和测试记录位于 `outputs/Ridges/`。
+- `outputs/RiverField/OpenCitadel/` 存放 0.3.5 河谷原野的 Windows、Android 与源码包。同级的 `Evidence/` 和 `河谷实走.mp4` 保存测试记录和实走录像。
 - `outputs/KayKit/OpenCitadel/` 存放已替换怪物的 Windows、Android 和源码包。`Art/monsters/kaykit_skeletons/v001/` 保留下载包、可编辑模型和原野实测录像。
 - `outputs/Inventory/OpenCitadel/` 保留替换前的 0.3.4 版 Windows、Android 和源码包。
 - `outputs/Random/` 存放 0.3.3 安装包、源码快照和测试证据。`outputs/Roll/`、`outputs/GoldWarrior/` 和 `outputs/OpenFieldPreview/` 保存较早的交付版本。

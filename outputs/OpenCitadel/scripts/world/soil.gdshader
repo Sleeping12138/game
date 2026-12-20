@@ -1,7 +1,17 @@
 shader_type spatial;
 render_mode diffuse_lambert, specular_disabled;
+#include "res://shaders/environment/grass_clouds.gdshaderinc"
 uniform float phase;
+uniform float elapsed;
+uniform int quality = 1;
+uniform vec3 player = vec3(0.,-1000.,0.);
+#include "res://shaders/environment/relief_window.gdshaderinc"
+varying vec3 player_delta;
+uniform bool clouds_enabled = false;
+uniform bool cloud_debug = false;
+varying float cloud;
 varying vec2 land;
+varying float elevation;
 float hash2(vec2 x) {
 	vec3 p=fract(vec3(x.xyx)*vec3(.1031,.11369,.13787));
 	p+=dot(p,p.yzx+19.19);
@@ -12,31 +22,126 @@ float wash(vec2 p) {
 	s=s*s*(3.0-2.0*s);
 	return mix(mix(hash2(i),hash2(i+vec2(1,0)),s.x),mix(hash2(i+vec2(0,1)),hash2(i+1.0),s.x),s.y);
 }
+// Stone beds span many cells and use true metre coordinates on both wall axes.
+// Their lines drift slowly, with finer vertical joints and a sunlit bevel.
+vec3 bedrock(vec2 side, float wall_y, float grain, float age) {
+	float fold = wash(side*.20 + vec2(wall_y*.083,-wall_y*.13) + phase);
+	float strata = (wall_y + (fold-.5)*.95) * 1.04;
+	float course = floor(strata);
+	float along = (side.x + side.y) * .41 + course*.37;
+	float joint = hash2(vec2(floor(along),course));
+	float coarse = quality==0 ? fold : wash(vec2(along*.73,wall_y*.51)+phase);
+	float foot = fract(strata);
+	float breakline = step(foot, .032+.063*joint) * smoothstep(.08,.42,coarse);
+	float seam = step(fract(along+.11*coarse), .022) * step(.28, joint);
+	vec3 stone = mix(vec3(.253,.283,.346), vec3(.512,.493,.47), .38*joint + .62*coarse);
+	stone += vec3(.039,.037,.029)*(floor(fold*5.)-2.) + .059*(grain-.5);
+	stone *= 1.-.30*breakline-.18*seam;
+	stone += step(.88,foot)*.063*joint;
+	// A pale mineral wash on exposed ridges and lichens in damp fissures.
+	float altitude=smoothstep(20.,56.,wall_y);
+	stone += vec3(.065,.091,.101) * altitude;
+	stone += vec3(.087,.073,.047) * step(.88,grain) * step(.56,coarse);
+	float moss = smoothstep(.59,.78,fold*.47 + .53*coarse + (grain-.5)*.24);
+	return mix(stone, vec3(.258,.397,.301), moss*(1.-.32*age)*(1.-altitude*.85));
+}
+
 void vertex(){
+	// PlaneMesh spans U=0..1. Reserve U=1 for vertical legacy soil faces
+	// before interpolation so the last 8 cm of every flat parcel stays turf.
+	if (NORMAL.y > .99 && UV.x > 0. && UV.x <= 1.) UV.x = 0.;
+	player_delta= (MODELVIEW_MATRIX*vec4(VERTEX,1.)-VIEW_MATRIX*vec4(player+vec3(0.,.91,0.),1.)).xyz;
+	elevation=(MODEL_MATRIX*vec4(VERTEX,1.)).y;
 	land=(MODEL_MATRIX*vec4(VERTEX,1.0)).xz;
+	// Interpolate clouds on budget devices. Larger merged rectangles use
+	// precise world-space shading at normal and high quality.
+	cloud=clouds_enabled && quality==0 ? cloud_light(land,elapsed,phase) : 1.0;
 }
 void fragment(){
 	vec2 p=floor(land*6.)/6.;
 	float a=phase;
 	float coarse=wash(p*.31+a);
-	float fleck=wash(p*1.27);
+	float fleck=quality==0 ? coarse : wash(p*1.27);
 	float g=hash2(p);
-	float variation=(coarse-.5)*.69+(fleck-.5)*.29+(g-.5)*.078;
+	float variation=(coarse-.5)*.69+(fleck-.5)*.29+(g-.5)*.088;
 	float v=sin(.058*p.x+a)+cos(.071*p.y-a)+.38*sin(.094*(p.x+p.y)+a)+variation;
 	float w=sin(.063*p.y+a*.72)+cos(.048*p.x+.061*p.y-a)+variation;
-	vec3 base=vec3(.244,.422,.374);
-	base=mix(base,vec3(.443,.331,.364),smoothstep(.6,.89,-v));
-	base=mix(base,vec3(.58,.484,.287),smoothstep(.83,1.1,v));
-	base=mix(base,vec3(.302,.375,.482),smoothstep(.94,1.23,w));
+	vec3 base=vec3(.257,.484,.367);
+	base=mix(base,vec3(.377,.37,.324),smoothstep(.6,.89,-v));
+	base=mix(base,vec3(.51,.505,.29),smoothstep(.83,1.1,v));
+	base=mix(base,vec3(.265,.422,.418),smoothstep(.94,1.23,w));
 	// Discontinuous worn traces, never used as a collision or navigation mask.
 	float road=abs(p.x-.51*p.y-4.2*sin(.167*p.y+a)+4.2*sin(a));
 	float track=abs(p.y+.79*p.x+4.6*sin(.145*p.x+.53*a)-4.6*sin(.53*a));
 	float worn=min(road,track)+(coarse-.5)*2.+.72*fleck;
 	float mud=(1.-smoothstep(.83,2.,worn))*(.35+.6*wash(p*.093+a));
-	base=mix(base,vec3(.53,.44,.329),mud);
+	base=mix(base,vec3(.53,.44,.329),mud*(UV.x< -1.5 ? .36 : 1.));
 	base=mix(base,vec3(.377,.419,.516),1.-smoothstep(2.4,4.5,length(p)+variation));
 	base+=.036*floor(variation*6.)+(g-.5)*.036;
 	base+=vec3(.06,.07,.032)*step(.945,g)*step(.52,coarse);
-	ALBEDO=base;
+	base=mix(base,vec3(.30,.535,.365)+.096*variation,.28*smoothstep(.4,2.7,elevation));
+	base+=.014*floor(clamp(elevation,-2.,4.6)*1.55);
+	if (UV.x >= -1.) base=mix(base,vec3(.51,.417,.289)+.10*variation,clamp(-UV.x,0.,1.)*.8);
+	if (UV.x < -1.5 || UV.x > 2.9) {
+		if (relief_window(player_delta,elevation-player.y,abs(VIEW_MATRIX[1].y),FRAGCOORD.xy)) { discard; }
+		float aspect = smoothstep(4.,34.,elevation);
+		float bare = smoothstep(.24,.88,COLOR.r+variation*.53);
+		float path = smoothstep(.15,.92,COLOR.g+variation*.44);
+		vec3 granite = mix(vec3(.435,.433,.424),vec3(.49,.543,.574),aspect);
+		granite += floor(variation*8.)*.026 + (g-.5)*.082;
+		granite += vec3(.093,.097,.109)*smoothstep(36.,57.,elevation+variation*10.);
+		granite *= .88+.12*step(.15,fleck);
+		vec3 earth = mix(vec3(.425,.309,.253),vec3(.621,.518,.37),coarse);
+		earth += floor((g-.5)*5.)*.019;
+		vec3 turf = mix(base,granite,bare);
+		if (UV.x<0.) {
+			float bank = clamp(-UV.x-2.,0.,1.);
+			vec3 pebbles = mix(earth*.70, vec3(.602,.507,.371)+variation*.08,smoothstep(.26,.76,coarse));
+			pebbles = mix(pebbles,granite*.86,smoothstep(.77,.93,g));
+			base = mix(mix(turf,earth,path*.84),pebbles,bank);
+			base *= 1.-.13*bank;
+		} else {
+			vec2 side = floor(land*8.)/8.;
+			float h = floor(elevation*8.)/8.;
+			float grit = hash2(vec2(side.x+side.y,h));
+			float depth = UV.y;
+			float lip = .052+.124*coarse+.064*(g-.5);
+			float age = smoothstep(0.,3.,depth);
+			vec3 stone = bedrock(side,h,grit,age);
+			float overburden = mix(.71+coarse*.85,.18,bare);
+			vec3 soil = vec3(.437,.319,.249) + .16*variation + .08*(grit-.5);
+			soil *= .86 + .085*floor(2.*fract(h*2.))+ .042*step(.88,grit);
+			float boundary = smoothstep(overburden-.12, overburden+.14, depth+.17*(grit-.5));
+			base = mix(soil, stone, boundary);
+			base = mix(turf*.81,base,smoothstep(lip-.035,lip+.02,depth));
+			base *= 1. - .21*(1.-smoothstep(.0,.19,abs(depth-lip-.055)));
+			base *= 1.-.14*age;
+		}
+		// Precomputed relief shadow and vertex contact occlusion. No shadowmap.
+		float contact = smoothstep(.06,.86,COLOR.a);
+		base *= vec3(1.) - vec3(.22,.201,.153)*COLOR.b;
+		base *= 1.-contact*(quality==0 ? .15 : .24);
+		if (UV.x< -3.5) {
+			// A far valley has no wave mesh. Retain its depth palette and
+			// shoreline in the terrain draw until full detail is streamed.
+			float deep=smoothstep(.03,.68,COLOR.g+.067*variation);
+			base=mix(vec3(.29,.81,.80),vec3(.14,.39,.666),deep);
+			base+=vec3(.065,.074,.077)*step(.78,g);
+		}
+	} else if (UV.x>1.5) {
+		float tip=UV.y;
+		vec3 green=mix(base*vec3(.96,1.2,.81),vec3(.26,.53,.29),.31);
+		base=mix(green*.53,green*1.29+vec3(.14,.075,.031),tip)+.06*variation;
+	} else if (UV.x>.99) {
+		float band=floor(UV.y*15.)*.026;
+		vec3 clay=vec3(.415,.327,.27)+.125*variation-band;
+		base=mix(clay,base*.93,1.-smoothstep(.058,.105,UV.y+variation*.055));
+	}
+	float light_factor = clouds_enabled && quality!=0 ? cloud_light(land,elapsed,phase) : cloud;
+	ALBEDO=base*light_factor;
+	if (cloud_debug) {
+		ALBEDO=vec3(0.);
+		EMISSION=vec3((light_factor-0.76)/0.24);
+	}
 	ROUGHNESS=1.;
 }

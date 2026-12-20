@@ -15,7 +15,6 @@ func _initialize():
 	var areas = {}
 	var plan = Plan.new()
 	var rooms_visited = 0
-	var foes = 0
 	for i in range(1,502):
 		var layout = plan.generate(i)
 		if layout.is_empty() or not Plan.valid(layout):
@@ -24,18 +23,14 @@ func _initialize():
 			return
 		retries.append_array(layout.retries)
 		if layout.fallback: fallbacks.append(i)
-		var enemies = {}
-		for e in layout.spawns:
-			enemies[e.kind] = true
-		if enemies.size() != 8:
-			printerr("FAIL monster coverage seed ",i)
+		if layout.spawns.size()!=49 or layout.spawns.back().id!="morgas" or not plan.objects.has("portal"):
+			printerr("FAIL spawns or portal seed ",i)
 			quit(1)
 			return
 		for t in layout.tiles:
 			areas[t.kind] = areas.get(t.kind,0)+1
-		foes += layout.spawns.size()
 		rooms_visited += layout.tiles.size()
-	print("Seeds 1..501: PASS, retries=",retries," fallbacks=",fallbacks," generation+validation ms=",Time.get_ticks_msec()-start," avg modules=",rooms_visited/501.0," avg enemies=",foes/501.0," areas=",areas)
+	print("Seeds 1..501: PASS, retries=",retries," fallbacks=",fallbacks," generation+validation ms=",Time.get_ticks_msec()-start," avg modules=",rooms_visited/501.0," areas=",areas)
 	var fallback = ForcedFailures.new().generate(14)
 	if not fallback.get("fallback",false) or fallback.retries.size()!=4 or not Plan.valid(fallback):
 		printerr("FAIL forced generation fallback")
@@ -77,18 +72,19 @@ func exercise():
 			w.tick(.1,hero)
 		hero.position = d.layout.boss
 		w.tick(.1,hero)
-		assert(d.locked and d.flawless)
+		# A world-only preview has no combat controller to initiate a fight.
+		assert(not d.locked and not d.boss_dead and d.enemies.is_empty())
+		assert(not w.active(d.objects.portal) and not run.can_exit_floor())
 		hero.position += Vector3(10,4,10)
 		w.tick(.1,hero)
-		assert(w.in_arena(hero.position))
+		assert(not w.in_arena(hero.position) and not d.locked)
 		hero.position.y = -6
 		w.tick(.1,hero)
-		assert(w.in_arena(hero.position) and not d.flawless and d.hp==88)
+		assert(hero.position.is_equal_approx(d.safe_pos+Vector3.UP*.08) and not d.locked and d.hp==88)
 		d.boss_dead = true
-		d.locked = false
 		d.angel = true
 		w.tick(.4,hero)
-		assert(w.active(d.objects.portal) and w.is_safe(d.objects.angel.pos))
+		assert(w.active(d.objects.portal) and run.can_exit_floor() and w.is_safe(d.objects.angel.pos))
 		print("World ",seed_value," all modules ms ",(Time.get_ticks_usec()-start)/1000.0)
 		if "--walk" in OS.get_cmdline_user_args():
 			await physical(w,hero,d)
@@ -156,7 +152,6 @@ func preview():
 		d.objects.letter.pos,d.layout.boss,d.objects.shop.pos,d.objects.forge.pos]
 	for i in pos.size():
 		if i==3: d.objects.wall.used=true
-		if i==5: d.boss_dead=true
 		view.player.position=pos[i]
 		view.world.tick(.6,view.player)
 		view.player.pose(.0167,false,-1,false)

@@ -1,22 +1,26 @@
 extends Node3D
 ## Owns the deterministic combat step. All mutable gameplay state is kept in run.d,
-## including hit sets, lingering bolts and enemy windups. Scene nodes are disposable.
+## including hit sets and lingering skill effects. Scene nodes are disposable.
 signal feedback(kind:String)
 const Motion=preload("res://data/movement.gd")
+const HitReaction = preload("res://data/hit_reaction.gd")
 const Stats = preload("res://data/enemies.gd")
-const Model = preload("res://scripts/combat/monster_model.gd")
+const Forest=preload("res://scripts/combat/forest.gd")
+const ForestDisplay=preload("res://forest_skills/display.gd")
+const Model=preload("res://forest_skills/model.gd")
+var rules=Forest.new()
+var forest_view=ForestDisplay.new()
 const Effects = preload("res://scripts/combat/effects.gd")
-const Brain = preload("res://scripts/combat/brain.gd")
+const Stepper = preload("res://scripts/world/stepper.gd")
+const TrailNav = preload("res://scripts/world/trail_nav.gd")
 const UP = Vector3.UP
 const PLAYER_H = 1.64
-const BODY_RADIUS = .33
 const WAKE_RADIUS = 19.0
 var run
 var world
 var player: CharacterBody3D
 var d: Dictionary
 var state: Dictionary
-var boss: Dictionary
 var swing = -1.0
 var fighting = false
 var aggro_count := 0
@@ -25,6 +29,7 @@ const MAX_IDLE_PER_KIND = 3
 var fx = Effects.new()
 var actors := {}
 var near := []
+var trails:TrailNav
 var _props := []
 var _sheet: Dictionary
 var _spikes: Array
@@ -36,44 +41,50 @@ func setup(session, map, hero:CharacterBody3D) -> void:
 	world = map
 	player = hero
 	d = run.d
+	Stats.discard_retired(d)
+	if d.layout.has("terrain"): trails = TrailNav.new(world,d)
 	add_child(fx)
 	if d.combat.is_empty():
 		d.combat = {
 			"next":0.0,"period":1.0,"swing":-1.0,"hit":{},"charged":false,
-			"bolts":[],"trap":0.0,"knock":Vector3.ZERO,"sequence":0,
+			"bolts":[],"trap":0.0,"knock":Vector3.ZERO,
 			"dash":0.0,"dir":Vector3.ZERO,"dazed":false,"contacts":{},
-			"spin":0.0,"spin_time":0.0,"spin_r":0.0,"shout":0.0,"cause":"","boss_cause":""
+			"spin":0.0,"spin_time":0.0,"spin_r":0.0,"shout":0.0,"cause":""
 		}
 	state = d.combat
 	swing = state.swing
-	if d.enemies.is_empty():
-		for spawn in d.layout.spawns:
-			spawn_enemy(spawn.id,spawn.kind,spawn.pos)
-	for e in d.enemies.values():
-		if e.kind=="boss":
-			boss = e
+	add_child(forest_view)
+	rules.attach(self)
+	for spawn in d.layout.spawns:
+		if d.enemies.has(spawn.id) or d.defeated.has(spawn.id) or (spawn.kind=="morgas" and d.boss_dead): continue
+		var mob:=spawn_enemy(spawn.id,spawn.kind,spawn.pos)
+		if not mob.is_empty(): mob.group=spawn.get("group",-1)
 	for id in d.objects:
 		if d.objects[id].kind in ["barrel","pot","crate","wall"]:
 			_props.append(id)
 	_wake()
+	forest_view.sync(self)
 
 static func flat(v:Vector3) -> Vector3:
 	return Vector3(v.x,0,v.z)
 
 func spawn_enemy(id:String, kind:String, at:Vector3, owner_id:String="") -> Dictionary:
+	if not Stats.TYPES.has(kind):
+		return {}
 	var t = Stats.TYPES[kind]
 	var hp = t.hp*(1+Stats.LEVEL_STEP*(d.floor-1))
 	var aim = flat(d.layout.spawn-at).normalized()
 	if aim.is_zero_approx():
 		aim = Vector3.BACK
 	var e = {
-		"id":id,"kind":kind,"rank":t.rank,"hp":hp,"max_hp":hp,"dead":false,"phase":1,
-		"pos":at,"home":at,"face":aim,"owner":owner_id,"last":at,"lift":1.95 if kind=="bat" else 0.0,
+		"id":id,"kind":kind,"rank":t.rank,"hp":hp,"max_hp":hp,"dead":false,
+		"pos":at,"home":at,"face":aim,"owner":owner_id,"last":at,"lift":t.get("lift",0.0),
 		"mode":"idle","time":0.0,"step":0.0,"mind":0.0,"aggro":false,"lost":0.0,
-		"action":"","prev":"","aim":at,"line":0.0,"strikes":0,"clock":0.0,"call_cd":0.0,
+		"action":"","prev":"","aim":at,"line":0.0,"strikes":0,"clock":0.0,
 		"stun":0.0,"weaken":0.0,"sunder":false,"recoil":Vector3.ZERO,"flash":0.0,"trap":0.0,
-		"new_phase":false,"stride":0.0,"wind":0.0,"strike":0.0
+		"stride":0.0,"wind":0.0,"strike":0.0
 	}
+	rules.init_actor(e)
 	d.enemies[id] = e
 	return e
 
@@ -113,7 +124,8 @@ func _wake() -> void:
 		if e.dead:
 			continue
 		var dist = e.pos.distance_squared_to(hero_pos)
-		if dist>WAKE_RADIUS*WAKE_RADIUS and (not e.aggro or dist>24*24):
+		if dist>24*24 and e.aggro and e.rank!=2: rules.disengage(e)
+		if dist>WAKE_RADIUS*WAKE_RADIUS and not e.aggro and not (d.locked and e.rank==2):
 			if actors.has(e.id):
 				_retire(e.id)
 			continue
@@ -126,6 +138,7 @@ func _retire(id:String) -> void:
 		return
 	var actor = actors[id]
 	actors.erase(id)
+	if trails: trails.forget(id)
 	var kind = actor.model.kind
 	if not _pool.has(kind):
 		_pool[kind] = []
@@ -139,22 +152,14 @@ func _retire(id:String) -> void:
 
 func _present(e:Dictionary) -> void:
 	var a = actors[e.id]
+	a.body.global_position=e.pos
 	a.body.visible = world.visible_at(e.pos)
 	if not a.body.visible:
 		return
 	var model = a.model
 	var t = Stats.TYPES[e.kind]
 	model.set_hp(e.hp/e.max_hp,t.rank==1)
-	if t.h>1.5:
-		var extent = 1.5 if d.ult>0 else 1.0
-		var center = player.global_position+UP*extent
-		var dv:Vector3 = e.pos+UP*(e.lift+t.h*.55)-center
-		var depth = dv.dot(Vector3(.5572,.6157,-.5572))
-		model.obscure(depth>0 and dv.length_squared()-depth*depth < (t.r+extent)*(t.r+extent),center,extent)
-	model.pose(e.face,e.clock,e.lift,e.stride,e.wind,e.strike,e.flash*6,e.phase,e)
-	if e.kind=="bat":
-		model.bar_bg.position.y = t.h+.4+e.lift
-		model.bar_fg.position.y = t.h+.4+e.lift
+	model.pose(e.face,e.clock,e.lift,e.stride,e.wind,e.strike,e.flash*6,e,rules.active(e))
 	if e.weaken>0:
 		fx.arc(e.pos+UP*(e.lift+.15),t.r+.12,.06,Effects.SPELL)
 	if e.stun>0:
@@ -163,22 +168,26 @@ func _present(e:Dictionary) -> void:
 func tick(dt:float, attack_held:bool, skill:int=-1, ult:bool=false) -> void:
 	if d.hp<=0 or dt<=0:
 		return
+	HitReaction.advance(state,dt)
+	if trails: trails.begin_step()
 	fx.begin()
 	_wake()
-	fighting = d.locked
+	fighting = false
 	aggro_count = 0
 	_hero_hit = false
 	_hero_safe = world.is_safe(player.global_position)
 	_spikes = world.spikes()
+	rules.begin(dt)
 	var remaining:float=d.get("roll_cd",0.)
 	var rolling:=Motion.phase(remaining)>=0.
-	if rolling:
+	var knocked_down:=HitReaction.locked(state)
+	if rolling or knocked_down:
 		# Cancel the swing, preserving its original cooldown and previous hits.
 		state.swing=-1.
 		attack_held=false
 		skill=-1
 		ult=false
-		if Motion.evading(remaining):
+		if Motion.evading(remaining) and not knocked_down:
 			var at=player.global_position+UP*.16
 			fx.arc(at,.52,.066,Color(Effects.STEEL,.62),-d.face,.84)
 	if ult and run.activate():
@@ -189,20 +198,28 @@ func tick(dt:float, attack_held:bool, skill:int=-1, ult:bool=false) -> void:
 		_cast(skill)
 	_skills(dt)
 	_hero_safe = world.is_safe(player.global_position)
+	rules.restrict_player()
 	_swing(dt,attack_held)
 	_traps(dt)
 	_bolts(dt)
+	rules.advance(dt)
 	for e in near:
 		if e.dead or d.hp<=0:
 			continue
-		Brain.step(self,e,dt)
-		if not e.dead:
-			_present(e)
-			if e.aggro:
-				aggro_count += 1
-				fighting = true
+		_present(e)
+		if e.aggro:
+			aggro_count += 1
+			fighting = true
 	if _hero_hit:
 		feedback.emit("hit")
+	var shield := HitReaction.protected_time(state)
+	if shield>0.:
+		var center := player.global_position
+		var swim = player.get("swim")
+		if swim and swim.in_water:
+			center.y = maxf(center.y,swim.water.calc_water_height(center))
+		fx.arc(center+UP*.105,.66,.06,Color(Effects.STEEL,.84),Vector3.FORWARD,PI*shield/HitReaction.PROTECTION)
+	forest_view.sync(self)
 	fx.end(dt)
 
 func clear_line(a:Vector3, b:Vector3) -> bool:
@@ -211,8 +228,11 @@ func clear_line(a:Vector3, b:Vector3) -> bool:
 	var query = PhysicsRayQueryParameters3D.create(a,b,1)
 	return get_world_3d().direct_space_state.intersect_ray(query).is_empty()
 
+func melee_line(a:Vector3,b:Vector3) -> bool:
+	return clear_line(a,b) and (not trails or trails.within_reach(a,b))
+
 func _target(e:Dictionary, lo:float, hi:float) -> bool:
-	if e.dead or _hero_safe or (e.kind=="boss")!=d.locked or world.is_safe(e.pos):
+	if e.dead or _hero_safe or world.is_safe(e.pos) or (e.rank==2)!=d.locked:
 		return false
 	var bottom = e.pos.y+e.lift
 	return lo <= bottom+Stats.TYPES[e.kind].h and hi>=bottom
@@ -245,15 +265,16 @@ func _swing(dt:float, pressed:bool) -> void:
 		if state.hit.has(e.id) or not _target(e,pos.y+Stats.SWORD_BASE,pos.y+Stats.SWORD_HEIGHT):
 			continue
 		var offset = flat(e.pos-pos)
-		if offset.length()>reach+Stats.TYPES[e.kind].r*.5 or face.dot(offset.normalized())<Stats.SWORD_DOT:
+		if offset.length()>reach+Stats.TYPES[e.kind].r*.5 or (offset.length_squared()>.001 and face.dot(offset.normalized())<Stats.SWORD_DOT):
 			continue
-		if not clear_line(origin,e.pos+UP*(e.lift+Stats.TYPES[e.kind].h*.54)):
+		if not melee_line(origin,e.pos+UP*(e.lift+Stats.TYPES[e.kind].h*.54)):
 			continue
 		state.hit[e.id] = true
-		_hit(e,1.0,face)
-		if not state.charged:
+		_hit(e,1.0,face,true)
+		if not state.charged and e.owner=="":
 			state.charged = true
 			run.charge()
+	rules.hit_objects(reach,face,origin)
 	for id in _props:
 		var o = d.objects[id]
 		if o.used or pos.distance_squared_to(o.pos)>81:
@@ -263,13 +284,13 @@ func _swing(dt:float, pressed:bool) -> void:
 			var axis:Vector3 = o.normal.cross(UP)
 			point += axis*clampf((pos-o.pos).dot(axis),-3.2,3.2)
 		var offset = flat(point-pos)
-		if offset.length()>reach+.5 or face.dot(offset.normalized())<Stats.SWORD_DOT:
+		if offset.length()>reach+.5 or (offset.length_squared()>.001 and face.dot(offset.normalized())<Stats.SWORD_DOT):
 			continue
 		var h = 3.8 if o.kind=="wall" else 1.06
 		if point.y+h<pos.y+Stats.SWORD_BASE or point.y>pos.y+Stats.SWORD_HEIGHT:
 			continue
 		var check = point+UP*clampf(origin.y-point.y,.15,h-.1)
-		if not clear_line(origin,check.move_toward(origin,.76)):
+		if not melee_line(origin,check.move_toward(origin,.76)):
 			continue
 		run.broken(id)
 		fx.burst(check,Effects.HEAT,14)
@@ -312,7 +333,7 @@ func _skills(dt:float) -> void:
 	if state.dash>0:
 		var step = minf(dt*Stats.DASH_SPEED,state.dash)
 		state.dash -= step
-		if not _displace(state.dir*step):
+		if not _displace(state.dir*step,true):
 			state.dash = 0
 		var at = player.global_position
 		_hero_safe = world.is_safe(at)
@@ -320,12 +341,12 @@ func _skills(dt:float) -> void:
 		for e in near:
 			if state.contacts.has(e.id) or not _target(e,at.y+.02,at.y+PLAYER_H):
 				continue
-			if flat(e.pos-at).length()>1+Stats.TYPES[e.kind].r or not clear_line(at+UP,e.pos+UP):
+			if flat(e.pos-at).length()>1+Stats.TYPES[e.kind].r or not melee_line(at+UP,e.pos+UP):
 				continue
 			state.contacts[e.id] = true
-			_hit(e,Stats.DASH_DAMAGE,state.dir,"dash")
-			if state.dazed:
-				e.stun = Stats.STUN
+			_hit(e,Stats.DASH_DAMAGE,state.dir)
+			if state.dazed and not e.dead:
+				rules.interrupt(e,Stats.STUN)
 	if state.shout>0:
 		state.shout -= dt
 		fx.arc(player.global_position+UP*.25,Stats.ROAR_RANGE*(1-state.shout/.44),.23,Effects.SPELL)
@@ -342,27 +363,26 @@ func _skills(dt:float) -> void:
 		for e in near:
 			if not _target(e,center.y+.04,center.y+Stats.SWORD_HEIGHT):
 				continue
-			if flat(e.pos-center).length()<=state.spin_r and clear_line(center+UP,e.pos+UP):
-				_hit(e,Stats.SPIN_DAMAGE,flat(e.pos-center).normalized(),"spin")
+			if flat(e.pos-center).length()<=state.spin_r and melee_line(center+UP,e.pos+UP):
+				_hit(e,Stats.SPIN_DAMAGE,flat(e.pos-center).normalized())
 
-func _displace(v:Vector3) -> bool:
-	if d.locked and not world.in_arena(player.global_position+v):
-		return false
+func _displace(v:Vector3, allow_step:=false) -> bool:
+	if trails and allow_step: Stepper.try_step(player,v,trails.max_step)
 	return player.move_and_collide(v)==null
 
-func _hit(e:Dictionary, factor:float, direction:Vector3, source:String="basic") -> void:
+func _hit(e:Dictionary, factor:float, direction:Vector3,ordinary:=false) -> void:
 	var crit = run.randf_combat()<_sheet.crit
-	var armor = Stats.TYPES[e.kind].armor
+	var armor:float=0. if e.exposed>0. else Stats.TYPES[e.kind].armor
 	if e.sunder and e.weaken>0:
 		armor *= Stats.ROAR_ARMOR
 	var raw = _sheet.atk*factor*(_sheet.mult if crit else 1.0)
-	_damage_enemy(e,raw*100.0/(100+armor),crit,true,source)
+	_damage_enemy(e,rules.defend(e,raw*100.0/(100+armor),ordinary),crit,true)
 	if e.rank<2 and not e.dead and e.mode not in ["wind","act"]:
 		e.recoil = direction*(1.42 if e.rank else 3.45)
 	_hero_hit = true
 
-func _damage_enemy(e:Dictionary, amount:float, crit:bool=false, provoked:bool=false, source:String="spike") -> void:
-	if e.dead or amount<=0 or d.hp<=0:
+func _damage_enemy(e:Dictionary, amount:float, crit:bool=false, provoked:bool=false) -> void:
+	if e.dead or amount<=0 or d.hp<=0 or (e.rank==2)!=d.locked:
 		return
 	e.hp = maxf(0,e.hp-amount)
 	e.flash = .15
@@ -374,16 +394,7 @@ func _damage_enemy(e:Dictionary, amount:float, crit:bool=false, provoked:bool=fa
 	if world.visible_at(e.pos):
 		fx.damage(e.pos+UP*(e.lift+h),amount,Effects.GOLD if crit else Color.WHITE,crit)
 		fx.burst(e.pos+UP*(e.lift+h*.5),Effects.GOLD if crit else Effects.FIRE)
-	if e.rank==2:
-		var ratio = e.hp/e.max_hp
-		var phase = 3 if ratio<=Stats.PHASES[1] else 2 if ratio<=Stats.PHASES[0] else 1
-		if phase>e.phase:
-			e.phase = phase
-			e.new_phase = true
-			fx.burst(e.pos+UP*1.4,Effects.FIRE,27)
 	if e.hp<=0:
-		if e.rank==2:
-			state.boss_cause = source
 		_die(e)
 
 func _die(e:Dictionary) -> void:
@@ -392,17 +403,12 @@ func _die(e:Dictionary) -> void:
 	e.dead = true
 	e.hp = 0.0
 	e.aggro = false
+	rules.on_death(e)
 	_retire(e.id)
 	if world.visible_at(e.pos):
-		fx.burst(e.pos+UP*(e.lift+.5),Effects.SPELL if e.kind=="mage" else Effects.GOLD,18)
+		fx.burst(e.pos+UP*(e.lift+.5),Effects.GOLD,18)
 	if e.owner!="":
 		return
-	if e.kind=="mage":
-		for child in d.enemies.values():
-			if child.owner==e.id and not child.dead:
-				_die(child)
-	if e.rank==2:
-		state.bolts.clear()
 	var at = e.pos
 	var floor_y = world.ground(at)
 	if floor_y < -5 or absf(floor_y-at.y)>1.85:
@@ -410,13 +416,23 @@ func _die(e:Dictionary) -> void:
 	else:
 		at.y = floor_y
 	run.kill(e.id,e.kind,e.rank,at)
+	if e.rank==2: run.message="击败幽林鹿神·莫尔加斯，青色传送门已开启"
 
-func hurt(amount:float, direction:Vector3, source:String) -> void:
-	if d.hp<=0 or _hero_safe:
+func hurt(amount:float, direction:Vector3, source:String, force_down:bool=false) -> void:
+	if d.hp<=0 or _hero_safe or HitReaction.immune(state):
 		return
 	var dealt = run.hurt(amount)
 	if dealt<=0:
 		return
+	if d.hp<=0:
+		state.erase("reaction")
+	elif HitReaction.receive(state,force_down):
+		# Keep spent resources, cooldowns and projectiles already in flight.
+		state.swing = -1.
+		swing = -1.
+		state.dash = 0.
+		state.spin = 0.
+		state.shout = 0.
 	state.cause = source
 	state.knock = direction.normalized()*minf(5,amount*.34)
 	var at = player.global_position+UP
@@ -433,7 +449,7 @@ func _traps(dt:float) -> void:
 			state.trap = Stats.SPIKE_COOLDOWN
 			hurt(Stats.SPIKE_DAMAGE,Vector3.ZERO,"spike")
 		for e in near:
-			if e.trap>0 or e.dead or (e.kind=="boss" and not d.locked):
+			if e.trap>0 or e.dead:
 				continue
 			if _on_spike(e.pos+UP*e.lift,Stats.TYPES[e.kind].h,spike) and not world.is_safe(e.pos):
 				e.trap = Stats.SPIKE_COOLDOWN
@@ -443,8 +459,10 @@ func _on_spike(p:Vector3, h:float, point:Vector3) -> bool:
 	return p.y<point.y+Stats.SPIKE_HEIGHT and p.y+h>point.y and flat(p-point).length()<Stats.SPIKE_RADIUS
 
 func project(kind:String, at:Vector3, direction:Vector3, speed:float, distance:float, power:float, source:String) -> void:
+	if kind != "wave":
+		return
 	state.bolts.append({"kind":kind,"pos":at,"dir":direction.normalized(),"speed":speed,"left":distance,
-		"power":power,"source":source,"hit":{},"arena":d.locked})
+		"power":power,"source":source,"hit":{}})
 
 func _bolts(dt:float) -> void:
 	var pending:Array = state.bolts
@@ -453,22 +471,14 @@ func _bolts(dt:float) -> void:
 		var old:Vector3 = b.pos
 		b.pos += b.dir*dt*b.speed
 		b.left -= dt*b.speed
-		if b.arena!=d.locked or b.left<=0 or world.is_safe(b.pos) or not clear_line(old,b.pos):
+		if b.left<=0 or world.is_safe(b.pos) or not clear_line(old,b.pos):
 			continue
 		if world.visible_at(b.pos):
 			fx.bolt(b.pos,b.dir,b.kind)
-		if b.kind=="wave":
-			for e in near:
-				if b.hit.has(e.id) or not _target(e,b.pos.y-.48,b.pos.y+.49):
-					continue
-				if flat(e.pos-b.pos).length()<.72+Stats.TYPES[e.kind].r and clear_line(b.pos,e.pos+UP*(e.lift+.5)):
-					b.hit[e.id] = true
-					_hit(e,b.power,b.dir,"wave")
-		else:
-			var p = player.global_position
-			var r = Stats.ATTACKS[b.kind].radius
-			if flat(p-b.pos).length()<BODY_RADIUS+r and b.pos.y+r>p.y and b.pos.y-r<p.y+PLAYER_H:
-				hurt(b.power,flat(b.dir),b.source)
+		for e in near:
+			if b.hit.has(e.id) or not _target(e,b.pos.y-.48,b.pos.y+.49):
 				continue
-		if b.arena==d.locked:
-			state.bolts.append(b)
+			if flat(e.pos-b.pos).length()<.72+Stats.TYPES[e.kind].r and clear_line(b.pos,e.pos+UP*(e.lift+.5)):
+				b.hit[e.id] = true
+				_hit(e,b.power,b.dir)
+		state.bolts.append(b)

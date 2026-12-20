@@ -7,6 +7,27 @@ const MAX_BYTES = 64 * 1024 * 1024
 
 var folder: String
 
+# Only the v7 terrain plan is immutable. Keep its compressed bytes in every
+# revision, so either backup is self-contained even after a power loss.
+var _terrain_layout:Dictionary
+var _terrain_blob:Dictionary
+const MAP_CODEC:=FileAccess.COMPRESSION_FASTLZ
+
+func _record_bytes(slot:String,record:Dictionary) -> PackedByteArray:
+	var layout=record.get("layout")
+	if slot!="run" or not layout is Dictionary or not layout.has("terrain") or layout.get("version")!=7:
+		return var_to_bytes(record)
+	if not is_same(_terrain_layout,layout):
+		var raw:=var_to_bytes(layout)
+		if raw.is_empty() or raw.size()>MAX_BYTES:return PackedByteArray()
+		var encoded:=raw.compress(MAP_CODEC)
+		if encoded.is_empty():return var_to_bytes(record)
+		_terrain_layout=layout
+		_terrain_blob={"packed_v7":encoded,"length":raw.size()}
+	var snapshot:=record.duplicate()
+	snapshot.layout=_terrain_blob
+	return var_to_bytes(snapshot)
+
 func _init(root: String) -> void:
 	folder = root
 	DirAccess.make_dir_recursive_absolute(folder)
@@ -40,6 +61,15 @@ func _decode(data: PackedByteArray) -> Dictionary:
 		return {}
 	var decoded = bytes_to_var(data)
 	if decoded is Dictionary and decoded.get("revision") is int:
+		var blob=decoded.get("layout")
+		if blob is Dictionary and blob.has("packed_v7"):
+			if not blob.packed_v7 is PackedByteArray or not blob.get("length") is int:return {}
+			if blob.length<1 or blob.length>MAX_BYTES or blob.packed_v7.is_empty():return {}
+			var raw:PackedByteArray=blob.packed_v7.decompress(blob.length,MAP_CODEC)
+			if raw.size()!=blob.length:return {}
+			var plan=bytes_to_var(raw)
+			if not plan is Dictionary or plan.get("version")!=7 or not plan.has("terrain"):return {}
+			decoded.layout=plan
 		return decoded
 	return {}
 
@@ -57,8 +87,8 @@ func write(slot: String, record: Dictionary) -> bool:
 	var current := _path(slot)
 	var temp := _path(slot, ".tmp")
 	var backup := _path(slot, ".bak")
-	var data := var_to_bytes(record)
-	if data.size() + 40 > MAX_BYTES:
+	var data := _record_bytes(slot,record)
+	if data.is_empty() or data.size() + 40 > MAX_BYTES:
 		return false
 	# 从中断的事务恢复时，先保证即将被覆盖的临时文件已落入正式槽。
 	var old := _payload(current)
@@ -86,6 +116,9 @@ func write(slot: String, record: Dictionary) -> bool:
 	return DirAccess.rename_absolute(temp, current) == OK
 
 func clear(slot: String) -> void:
+	if slot=="run":
+		_terrain_layout={}
+		_terrain_blob={}
 	for suffix in ["", ".tmp", ".bak"]:
 		var path := _path(slot, suffix)
 		if FileAccess.file_exists(path):

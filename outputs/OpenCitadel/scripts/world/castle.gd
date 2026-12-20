@@ -160,10 +160,7 @@ static func _road(b: Batch,t: Dictionary,draw: bool):
 
 static func _room(parent: Node3D, b: Batch, t: Dictionary, rng: RandomNumberGenerator, draw: bool):
 	var half = t.size.x*.5
-	if t.kind == "boss" and draw:
-		seal(b,Vector3.ZERO,4.65,"#be6c59")
-		seal(b,Vector3.ZERO,3.7,"#aa4b51")
-	elif t.kind == "entry" and draw:
+	if t.kind == "entry" and draw:
 		seal(b,Vector3.ZERO,2.24)
 		seal(b,Vector3.ZERO,1.72,TRIM)
 		for i in 8:
@@ -185,8 +182,6 @@ static func _room(parent: Node3D, b: Batch, t: Dictionary, rng: RandomNumberGene
 				for j in [-1,1]:
 					b.box(UP*.026+X*1.68*j,Vector3(.07,.015,10.8),BRASS)
 				seal(b,UP*.022+Z*3.6,1.14)
-	var occluders: Array = parent.get_meta("occluders",[])
-	var next_part := 0
 	for i in 4:
 		var d = [Vector2i.RIGHT,Vector2i.DOWN,Vector2i.LEFT,Vector2i.UP][i]
 		var v = Vector3(d.x,0,d.y)
@@ -215,36 +210,22 @@ static func _room(parent: Node3D, b: Batch, t: Dictionary, rng: RandomNumberGene
 			if not arch and t.kind=="hall" and j==2: continue
 			var rows = base_height+rng.randi_range(-1,1)
 			var p = start+n*u
-			# Low parapets in front keep the silhouette legible; tall pieces hide
-			# individually when the camera ray overlaps the player.
 			if rows<=0: continue
-			var a = b
-			var origin = p
-			if front and rows>=3:
-				var tower := _part(parent,occluders,next_part,p+UP*rows*.30,3.5)
-				next_part += 1
-				a = Batch.new(tower,b.with_collision)
-				origin = -UP*rows*.30
 			for k in rows:
 				var tint = WALL[rng.randi_range(0,4)]
 				if k%2 == 0:
-					if draw: a.box(origin+UP*(.595*k+.28),Vector3(.81,.57,1.47),tint,UP*theta)
+					if draw: b.box(p+UP*(.595*k+.28),Vector3(.81,.57,1.47),tint,UP*theta)
 				else:
 					var other = WALL[rng.randi_range(0,4)]
 					if draw:
-						var brick = origin+UP*(.595*k+.28)
-						a.box(brick-n*.376,Vector3(.81,.57,.725),tint,UP*theta)
-						a.box(brick+n*.376,Vector3(.81,.57,.725),other,UP*theta)
-			if draw: a.box(origin+UP*(rows*.595+.045),Vector3(.94,.15,1.45),SLATE[1],UP*theta)
-			a.solid(origin+UP*(rows*.3),Vector3(.82,rows*.6+.2,1.5),UP*theta)
-			if a!=b: a.finish()
+						var brick = p+UP*(.595*k+.28)
+						b.box(brick-n*.376,Vector3(.81,.57,.725),tint,UP*theta)
+						b.box(brick+n*.376,Vector3(.81,.57,.725),other,UP*theta)
+			if draw: b.box(p+UP*(rows*.595+.045),Vector3(.94,.15,1.45),SLATE[1],UP*theta)
+			b.solid(p+UP*(rows*.3),Vector3(.82,rows*.6+.2,1.5),UP*theta)
 		var corner = start+n*(half-.49)-v*.11
 		var h = rng.randf_range(2.0,4.7) if high else 1.45
-		var pillar := _part(parent,occluders,next_part,corner+UP*h*.5,h*.81)
-		next_part += 1
-		var pillar_batch = Batch.new(pillar,b.with_collision)
-		pilaster(pillar_batch,-UP*h*.5,h,draw)
-		pillar_batch.finish()
+		pilaster(b,corner,h,draw)
 		if not draw: continue
 		if arch:
 			# Paired guiding stripes and a copper threshold.
@@ -263,38 +244,27 @@ static func _room(parent: Node3D, b: Batch, t: Dictionary, rng: RandomNumberGene
 						b.box(post+UP*2.91-v*.61,Vector3(.08,.32,.32),GOLD,Vector3(.7854,theta,0))
 						b.box(post+UP*3.03-n*.61*s,Vector3(.67,.55,.56),WALL[3],UP*theta)
 						b.box(post+UP*3.48-n*.84*s,Vector3(.92,.52,1.03),WALL[3],UP*theta)
-					brazier(parent,b,start-v*.92+n*s*3.71, t.kind=="boss")
+					brazier(parent,b,start-v*.92+n*s*3.71)
 		elif high:
 			var p = start-v*.48
 			b.box(p+UP*1.29,Vector3(.08,1.9,1.10),RED,UP*theta)
 			b.box(p+UP*2.23,Vector3(.12,.13,1.47),BRASS,UP*theta)
 			b.box(p-v*.055+UP*1.36,Vector3(.06,.62,.62),BRASS,Vector3(.785,theta,0))
-			brazier(parent,b,p-v*.53+n*1.9,t.kind=="boss")
-	parent.set_meta("occluders",occluders)
+			brazier(parent,b,p-v*.53+n*1.9)
 
-# Reuse the exact same occluder/collider nodes when their visual pass runs.
-static func _part(parent: Node3D, parts: Array, index: int, pos: Vector3, radius2: float) -> Node3D:
-	if index < parts.size(): return parts[index]
-	var node := Node3D.new()
-	node.position = pos
-	node.set_meta("radius2",radius2)
-	parent.add_child(node)
-	parts.append(node)
-	return node
-
-static func brazier(parent, b, p: Vector3, hostile: bool):
+static func brazier(parent, b, p: Vector3):
 	b.box(p+UP*.37,Vector3(.38,.74,.38),WALL[1])
 	b.box(p+UP*.15,Vector3(.53,.25,.53),DARK)
 	b.add("oct",p+UP*.8,Vector3(.71,.21,.71),BRASS)
 	b.add("oct",p+UP*.95,Vector3(.83,.13,.83),MORTAR)
-	b.add("*cone",p+UP*1.39,Vector3(.57,.89,.57),"#ff583b" if hostile else "#ff913d",F*.165)
+	b.add("*cone",p+UP*1.39,Vector3(.57,.89,.57),"#ff913d",F*.165)
 	b.add("*cone",p+UP*1.32+Vector3(.13,0,-.09),Vector3(.38,.67,.38),"#ffefa6",F*-.11)
 	b.add("*box",p+UP*1.99,Vector3.ONE*.09,"#ffbd5c",UP*.5)
 	b.add("*box",p+UP*2.17+X*.19,Vector3.ONE*.05,"#ffcaaa")
 	var light = OmniLight3D.new()
 	light.omni_range = 5.1
 	light.light_energy = 2.7
-	light.light_color = Color("#ff5641" if hostile else "#ffb063")
+	light.light_color = Color("#ffb063")
 	light.position = p+UP*1.53
 	light.shadow_enabled = false
 	parent.add_child(light)

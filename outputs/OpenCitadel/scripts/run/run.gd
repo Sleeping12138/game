@@ -1,6 +1,7 @@
 extends "res://scripts/run/hero.gd"
 ## 本局边界。调用方负责世界快照同步和交互距离，运行时不持有任何节点引用。
 const Storage = preload("res://scripts/run/store.gd")
+const EnemyData = preload("res://data/enemies.gd")
 const VERSION = 1
 
 var settings := {"revision":0, "keys":{}, "volume":0.65, "shake":true, "fullscreen":false, "language":"zh_CN"}
@@ -43,8 +44,13 @@ func _next_floor() -> void:
 	}, true)
 	_stock()
 
-func advance_floor() -> bool:
+func can_exit_floor() -> bool:
 	if d.is_empty() or not d.boss_dead or d.locked or d.pending > 0 or d.hp <= 0.0:
+		return false
+	return _available("portal", "portal")
+
+func advance_floor() -> bool:
+	if not can_exit_floor():
 		return false
 	_next_floor()
 	return true
@@ -115,6 +121,7 @@ func restore() -> bool:
 	if saved.is_empty():
 		return false
 	d = saved
+	EnemyData.discard_retired(d)
 	_loot.state = d.rng[0]
 	_combat.state = d.rng[1]
 	_world.state = d.rng[2]
@@ -149,7 +156,7 @@ func _record(marker: Dictionary) -> bool:
 func end_run(reason: String) -> bool:
 	if d.is_empty() or d.run_id in profile.ended or reason not in ["death", "portal", "restart"]:
 		return false
-	if reason == "portal" and (not d.boss_dead or d.hp <= 0.0 or d.pending > 0):
+	if reason == "portal" and not can_exit_floor():
 		return false
 	var row := {
 		"reason":reason, "run_id":d.run_id, "level":d.level, "kills":d.kills,
@@ -281,8 +288,6 @@ func kill(id: String, kind: String, rank: int, pos: Vector3, angel_chance: float
 			d.angel = angel_chance >= 1.0 or (angel_chance > 0.0 and _loot.randf() < angel_chance)
 			if "无伤守望" not in profile.achievements:
 				profile.achievements.append("无伤守望")
-		_unlock("royal", "换岗之时")
-		message = tr("守门人已倒下 · 传送门开启 · 解锁王城遗刃")
 	if _loot.randf() < Def.DROP_GEAR[rank]:
 		drop(_random_gear(), pos)
 	if _loot.randf() < Def.DROP_POTION[rank]:

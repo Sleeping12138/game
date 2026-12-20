@@ -5,6 +5,7 @@ const HUD = preload("res://scripts/ui/hud.gd")
 const Music = preload("res://scripts/music.gd")
 const Texts=preload("res://i18n/zh_cn.gd")
 const OBJECTS=Texts.OBJECTS
+const EnvironmentQuality = preload("res://scripts/environment/quality.gd")
 const Meter=preload("res://scripts/metrics.gd")
 var metrics=Meter.new()
 var readings=[]
@@ -57,6 +58,9 @@ func _ready():
 	menu(true)
 	ready_for_input=true
 	warm_materials()
+	# Opt-in desktop shortcut. A missing save always leaves the menu open.
+	if resumable and not test_mode and "--continue" in OS.get_cmdline_user_args():
+		action.call_deferred("continue")
 
 func settings():
 	AudioServer.set_bus_volume_db(0,linear_to_db(run.settings.volume))
@@ -64,6 +68,7 @@ func settings():
 		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN if run.settings.fullscreen else DisplayServer.WINDOW_MODE_WINDOWED)
 
 func menu(initial=false):
+	sound.reset_cues()
 	live=false
 	resumable=run.can_continue()
 	if not initial: reset_stage()
@@ -121,24 +126,33 @@ func start(seed_value:int,resume=false):
 			return
 	else:
 		if resumable and run.restore() and not run.end_run("restart"): return
-		run.new_game(seed_value)
+		var locked_seed=World.Plan.Settings.preset(int(ProjectSettings.get_setting("terrain/preset",4))).world_seed
+		run.new_game(locked_seed if locked_seed>0 else seed_value)
 	resumable=false
+	sound.reset_cues()
 	scene_lights.clear()
 	reset_stage()
 	world.setup(run)
+	if world._landscape: player.bind_water(world._landscape.water)
+	player.auto_step_height=world.relief.get("auto_step_height",.38)
+	player.floor_snap_length=player.auto_step_height+.025
 	player.position=run.d.pos
 	player.face=run.d.face
 	player.velocity=run.d.get("motion",Vector3.ZERO)
 	player.jumps=run.d.get("jumps",0)
 	player.roll_cooldown=run.d.get("roll_cd",0.)
+	if player.in_water():
+		player.stop_land_actions(pad)
+		run.d.roll_cd=player.roll_cooldown
 	player.outfit(run.d.gear)
-	player.pose(0,false,-1,run.d.ult>0)
 	camera.size=16 if run.d.layout.get("open_field",false) else 14
 	follow(0,true)
 	combat=Combat.new()
 	arena.add_child(combat)
 	combat.feedback.connect(feedback)
 	combat.setup(run,world,player)
+	player.bind_combat(combat.state)
+	player.pose(0,false,combat.swing,run.d.ult>0)
 	live=true
 	metrics=Meter.new()
 	pages.clear()
@@ -152,8 +166,8 @@ func start(seed_value:int,resume=false):
 	if resume: push("pause")
 	else:
 		save()
-		notify("城堡原野  ·  自由探索，红菱标记守门人")
-	sound.theme("boss" if run.d.locked else "explore")
+		notify("幽暗森林  ·  红色鹿角标出鹿神祭场，可直接挑战")
+	sound.theme("explore")
 	if DisplayServer.get_name()!="headless":
 		measure_entry(started,metrics)
 
@@ -209,7 +223,11 @@ func finish(reason):
 		push("pause")
 		return
 	live=false
+	sound.reset_cues()
 	outcome=reason
+	if reason=="death" and player.reaction:
+		# Commit the result immediately, then finish only the visual animation.
+		player.reaction.death_time=0.
 	pages=["result"]
 	clear_actions()
 	sound.theme("explore")
@@ -291,7 +309,6 @@ func find_nearby():
 	for id in d.objects:
 		var o=d.objects[id]
 		if o.kind in OBJECTS and world.active(o) and player.position.distance_squared_to(o.pos)<5.75 and world.visible_at(o.pos) and absf(player.position.y-o.pos.y)<1.7:
-			if d.locked and not world.in_arena(o.pos): continue
 			nearby.append(id)
 	nearby.sort_custom(func(a,b): return d.objects[a].pos.distance_squared_to(player.position)<d.objects[b].pos.distance_squared_to(player.position))
 	# Preserve the target of an open shop, altar or replacement prompt.
@@ -350,7 +367,9 @@ func action(cmd):
 		"metrics":
 			readings=metrics.report()
 			push("metrics")
-		"choose","settings","history","map","stats","help": push(a)
+		"choose","settings","history","map","stats","help","bestiary": push(a)
+		"field_note":
+			if was=="bestiary": ui.field_note=clampi(int(arg),1,15)
 		"new":
 			launch_seed=randi_range(1000,2147483646)
 			if resumable: push("overwrite")
@@ -374,6 +393,13 @@ func action(cmd):
 			run.settings.keys={}
 			if not run.save_settings(): notify("设置写入失败，请检查存储空间")
 			pad.bind({})
+		"environment_quality":
+			if was!="settings": return
+			var tier:=(EnvironmentQuality.read(run.settings)+1)%EnvironmentQuality.LABELS.size()
+			run.settings.environment_quality=tier
+			world.set_environment_quality(tier)
+			if live: draw_once()
+			if not run.save_settings(): notify("设置写入失败，请检查存储空间")
 		"shake","fullscreen","vol":
 			if a=="vol": run.settings.volume=clampf(run.settings.volume+float(arg),0,1)
 			else: run.settings[a]=not run.settings[a]
@@ -461,7 +487,7 @@ func action(cmd):
 		find_nearby()
 		save()
 		sound.fx("pickup")
-	if was=="bag" or was!=page() or a in ["refresh","buy","sell","forge","source","select","equip","learn","key","swap","paginate","hp","mp"]: ui.actions.clear()
+	if was=="bag" or was!=page() or a in ["refresh","buy","sell","forge","source","select","equip","learn","key","swap","paginate","hp","mp","field_note"]: ui.actions.clear()
 	ui.queue_redraw()
 
 func back_level():
@@ -483,12 +509,13 @@ func feedback(kind):
 		if run.settings.shake: shake=.09 if kind=="hit" else .14
 
 func _process(dt):
+	sound.pause_cues(not pages.is_empty() or not live)
 	var group=-1
 	if live and pages.is_empty():
 		group=2 if run.d.locked else 3 if combat.aggro_count>=3 else 1 if combat.fighting else 0
 	metrics.track(group)
 	if pad.mobile: adjust_resolution(metrics.last_ms,group>=0)
-	var animated=group>=0 or (not live and page()!="result")
+	var animated=group>=0 or (not live and page()!="result") or showing_defeat()
 	var updating=viewport.render_target_update_mode==SubViewport.UPDATE_ALWAYS
 	if animated and not updating:
 		viewport.render_target_update_mode=SubViewport.UPDATE_ALWAYS
@@ -512,8 +539,23 @@ func _process(dt):
 	if page() in ["menu","choose"]: ui.queue_redraw()
 	elif group>=0: ui.refresh_play()
 
+func showing_defeat() -> bool:
+	return page()=="result" and outcome=="death" and player.reaction!=null and player.reaction.death_time < Hero.HurtMotion.DEFEAT_END
+
 func _physics_process(dt):
-	if leaving or not live or not pages.is_empty(): return
+	if leaving: return
+	if showing_defeat():
+		player.reaction.death_time+=dt
+		# An airborne fatal hit must still land after the simulation has stopped.
+		if not player.is_on_floor():
+			player.velocity.y=minf(0.,player.velocity.y)
+			player.move_step(dt,Vector3.ZERO,false,0.,false)
+		player.pose(dt,false,-1.,run.d.ult>0.)
+		combat.fx.begin()
+		combat.fx.end(dt)
+		if not showing_defeat(): ui.queue_redraw()
+		return
+	if not live or not pages.is_empty(): return
 	pad.advance(dt)
 	if stop>0:
 		stop-=dt
@@ -521,15 +563,14 @@ func _physics_process(dt):
 	var d=run.d
 	var kills=d.kills
 	var gold=d.gold
-	var locked=d.locked
-	var dead=d.boss_dead
 	var pending=d.pending
 	var object_count=d.objects.size()
 	var energy=d.energy
 	danger=maxf(0,danger-dt)
 	var v=pad.move()
 	var sheet=run.tick(dt)
-	if player.drive(dt,pad,sheet.speed,run.double_jump(),combat.state.dash<=0.):
+	var move_speed:float=sheet.speed*(.75 if combat.state.get("web",0.)>0. else 1.)
+	if player.drive(dt,pad,move_speed,run.double_jump(),combat.state.dash<=0.):
 		sound.fx("roll")
 	d.roll_cd=player.roll_cooldown
 	var prev_hp=d.hp
@@ -543,8 +584,6 @@ func _physics_process(dt):
 	if d.hp>0:
 		combat.tick(dt,pad.active("attack") or pad.presses.has("attack"),slot,pad.presses.has("ult"))
 	pad.presses.clear()
-	if d.locked and not world.in_arena(player.position):
-		world.tick(0,player)
 	d.pos=player.position
 	if d.hp<=0:
 		finish("death")
@@ -556,9 +595,7 @@ func _physics_process(dt):
 		sound.fx("charged")
 		notify("能量已满  ·  战神降临可用")
 	if d.pending>0: push("level"); sound.fx("level")
-	elif d.boss_dead and not dead: notify("守门人倒下了  ·  可探索或进入传送门")
-	elif d.locked and not locked: notify("守门人战区已封锁" if d.layout.get("open_field",false) else "王座厅已封锁")
-	sound.theme("boss" if d.locked else "battle" if combat.fighting else "explore")
+	sound.theme("battle" if combat.fighting else "explore")
 	player.pose(dt,v.length_squared()>.01,combat.swing,d.ult>0)
 	follow(dt)
 	timeout+=dt
@@ -566,10 +603,9 @@ func _physics_process(dt):
 	if controller_time>.1 or d.objects.size()!=object_count:
 		controller_time=0
 		find_nearby()
-	if timeout>=12 or kills!=d.kills or gold!=d.gold or locked!=d.locked or dead!=d.boss_dead or pending!=d.pending or object_count!=d.objects.size(): save()
+	if timeout>=12 or kills!=d.kills or gold!=d.gold or pending!=d.pending or object_count!=d.objects.size(): save()
 
-## Force compilation of the first damage label and the screen-door material while
-## the left menu panel is opaque. These draw-only nodes have no combat state.
+## Warm up shared prop and damage effects behind the opaque title panel.
 func warm_materials():
 	if DisplayServer.get_name()=="headless": return
 	# Prepare both passes in the first draw. The first menu tap must not wait
@@ -581,15 +617,6 @@ func warm_materials():
 	var props=preload("res://scripts/world/masonry.gd").new(warm)
 	props.add("*box",Vector3.UP,Vector3.ONE,"ff913d")
 	props.finish()
-	var model=Combat.Model.new()
-	warm.add_child(model)
-	model.setup("knight",2.75,.65,true)
-	model.obscure(true,Vector3.ZERO,1.)
-	var solid=Combat.Model.new()
-	warm.add_child(solid)
-	solid.setup("boss",3.58,.88,false)
-	solid.position=Vector3.RIGHT*2.
-	solid.pose(Vector3.BACK,0.,0.,0.,0.,0.,0.,3)
 	var sample=Combat.Effects.new()
 	warm.add_child(sample)
 	sample.damage(Vector3.ZERO,1234567890,Color.WHITE,true)
@@ -598,7 +625,3 @@ func warm_materials():
 	sample.end(1./60.)
 	await RenderingServer.frame_post_draw
 	if is_instance_valid(warm): warm.queue_free()
-	for id in ["guard","slime","archer","bat","mage","mushroom"]:
-		if live or leaving: return
-		Combat.Model.warm_rig(id)
-		await RenderingServer.frame_post_draw

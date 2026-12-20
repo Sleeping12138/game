@@ -1,0 +1,26 @@
+DuskKeep / OpenCitadel - environment code and adaptation credits
+
+Dylearn - 3D Pixel Art Grass Demo. Copyright (c) 2026 Dylearn.
+https://github.com/DylearnDev/Dylearn-3D-Pixel-Art-Grass-Demo/tree/7486b9b99834d95c4287cc917971b3d74ba37d8c
+Adapted grass interaction, stepped wind and cloud projection to the local world
+clock, procedural geometry and noise. MIT code. See Dylearn.txt.
+
+riverfjs - stylized-tree. Copyright (c) 2026 riverfjs.
+https://github.com/riverfjs/stylized-tree/tree/2f5241611d8ac9c47ea049581821300dcd576c54
+Adapted procedural crown generation, leaf distribution and pivot animation
+for original two-LOD pines. MIT code. See stylized-tree.txt and tree-Dylearn.txt.
+Earlier lighting inspiration credited by upstream: atzuk4451, Flexible Toon
+Shader, https://godotshaders.com/shader/flexible-toon-shader-godot-4/
+The three-step lighting in this game is independently implemented.
+
+Taillight Games - Godot 4 Pixelated Water Shader.
+Copyright (c) 2024 BlueHouseSkip.
+https://github.com/taillight-games/godot-4-pixelated-water-shader/tree/e7caa575f448895215191198712d6e2cf7b992a7
+Adapted displacement, noise parameters and height sampling. Rebuilt shore
+foam and buoyancy for the procedural map. MIT code. See taillight-water.txt.
+
+The three demo projects' art is excluded. Background credits for unbundled
+reference assets only: Grass assets by Dylearn, Cast Away Beach Diorama by
+Neil B (https://skfb.ly/opDrN), and specimen TEX LL00038242, University of
+Texas at Austin, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/).
+No logos, reference photos, specimen cutouts or demo scenes are distributed.

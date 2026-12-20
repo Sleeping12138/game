@@ -1,0 +1,21 @@
+[gd_resource type="Resource" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/world/terrain_settings.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+preset_id = 1
+terrain_amplitude = 0.53
+max_height = 6.0
+mountain_height = 0.0
+mountain_density = 0.0
+cliff_density = 0.04
+cliff_height = 0.6
+canyon_depth = 0.0
+plateau_density = 0.07
+terrain_roughness = 0.22
+flat_area_ratio = 0.64
+lake_density = 0.3
+tree_density = 0.42
+grass_density = 1.24
+river_width = 4.4

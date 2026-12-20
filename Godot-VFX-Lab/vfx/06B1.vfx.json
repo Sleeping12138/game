@@ -1,0 +1,376 @@
+{
+  "format": "maneki-vfx/0",
+  "name": "dusk_06_b_1",
+  "space": "3d",
+  "duration": 1.16,
+  "preview": {
+    "extent": 1.66,
+    "center": [
+      0,
+      0.42,
+      0
+    ],
+    "ground": -0.07
+  },
+  "layers": [
+    {
+      "id": "rot",
+      "type": "burst",
+      "role": "smoke",
+      "shape": "smoke",
+      "seed": 17,
+      "emit_shape": "ring",
+      "emit_size": [
+        0.23,
+        0,
+        0
+      ],
+      "radial": 1,
+      "color": [
+        [
+          0.0,
+          "$core"
+        ],
+        [
+          0.5,
+          "$primary"
+        ],
+        [
+          1.0,
+          "$tone2"
+        ]
+      ],
+      "speed": [
+        0.6,
+        1.4
+      ],
+      "lifetime": [
+        0.41,
+        0.74
+      ],
+      "size": [
+        0.5785,
+        0.89
+      ],
+      "stretch": 0,
+      "emission": 0.78,
+      "size_over_life": [
+        [
+          0,
+          0.4
+        ],
+        [
+          0.4,
+          1
+        ],
+        [
+          1,
+          1.5
+        ]
+      ],
+      "alpha_over_life": [
+        [
+          0,
+          0
+        ],
+        [
+          0.19,
+          0.68
+        ],
+        [
+          0.56,
+          0.45
+        ],
+        [
+          1,
+          0
+        ]
+      ],
+      "start": 0.08,
+      "count": 13,
+      "life": 0.12,
+      "gravity": 1.6,
+      "drag": 1.5,
+      "blend": "mix",
+      "position": [
+        0,
+        0.11,
+        0
+      ]
+    },
+    {
+      "id": "cinders",
+      "type": "burst",
+      "role": "sparks",
+      "shape": "diamond",
+      "seed": 20,
+      "emit_shape": "sphere",
+      "emit_size": [
+        0.33,
+        0,
+        0
+      ],
+      "radial": 1,
+      "color": [
+        [
+          0.0,
+          "$tone3"
+        ],
+        [
+          1.0,
+          "$tone4"
+        ]
+      ],
+      "speed": [
+        0.67,
+        2.4
+      ],
+      "lifetime": [
+        0.34,
+        0.81
+      ],
+      "size": [
+        0.11,
+        0.2
+      ],
+      "stretch": 0,
+      "emission": 0.45,
+      "size_over_life": [
+        [
+          0,
+          0.56
+        ],
+        [
+          0.13,
+          1
+        ],
+        [
+          0.78,
+          0.68
+        ],
+        [
+          1,
+          0.04
+        ]
+      ],
+      "alpha_over_life": [
+        [
+          0,
+          0.1
+        ],
+        [
+          0.1,
+          1
+        ],
+        [
+          0.64,
+          1
+        ],
+        [
+          1,
+          0
+        ]
+      ],
+      "start": 0.13,
+      "count": 15,
+      "life": 0.19,
+      "gravity": -3,
+      "blend": "mix",
+      "position": [
+        0,
+        0.23,
+        0
+      ]
+    },
+    {
+      "id": "souls",
+      "type": "burst",
+      "role": "sparks",
+      "shape": "dot",
+      "seed": 23,
+      "emit_shape": "sphere",
+      "emit_size": [
+        0.38,
+        0,
+        0
+      ],
+      "radial": 0,
+      "color": [
+        [
+          0.0,
+          "$tone5"
+        ],
+        [
+          0.5,
+          "$tone6"
+        ],
+        [
+          1.0,
+          "$tone7"
+        ]
+      ],
+      "speed": [
+        0.64,
+        2.3
+      ],
+      "lifetime": [
+        0.42,
+        0.78
+      ],
+      "size": [
+        0.058,
+        0.105
+      ],
+      "stretch": 0,
+      "emission": 1.9,
+      "size_over_life": [
+        [
+          0,
+          0.56
+        ],
+        [
+          0.13,
+          1
+        ],
+        [
+          0.78,
+          0.68
+        ],
+        [
+          1,
+          0.04
+        ]
+      ],
+      "alpha_over_life": [
+        [
+          0,
+          0.1
+        ],
+        [
+          0.1,
+          1
+        ],
+        [
+          0.64,
+          1
+        ],
+        [
+          1,
+          0
+        ]
+      ],
+      "start": 0.15,
+      "count": 19,
+      "life": 0.18,
+      "direction": [
+        0,
+        1,
+        0
+      ],
+      "spread": 0.28,
+      "gravity": 0.21,
+      "turbulence": 0.29,
+      "flicker": 0.45
+    },
+    {
+      "id": "wisp",
+      "type": "burst",
+      "role": "sparks",
+      "shape": "diamond",
+      "seed": 26,
+      "emit_shape": "ring",
+      "emit_size": [
+        0.58,
+        0,
+        0
+      ],
+      "radial": 0,
+      "color": [
+        [
+          0.0,
+          "$tone5"
+        ],
+        [
+          0.5,
+          "$tone6"
+        ],
+        [
+          1.0,
+          "$tone7"
+        ]
+      ],
+      "speed": [
+        0.5,
+        1.8
+      ],
+      "lifetime": [
+        0.41,
+        0.72
+      ],
+      "size": [
+        0.03,
+        0.054
+      ],
+      "emission": 1.9,
+      "size_over_life": [
+        [
+          0,
+          0.56
+        ],
+        [
+          0.13,
+          1
+        ],
+        [
+          0.78,
+          0.68
+        ],
+        [
+          1,
+          0.04
+        ]
+      ],
+      "alpha_over_life": [
+        [
+          0,
+          0.1
+        ],
+        [
+          0.1,
+          1
+        ],
+        [
+          0.64,
+          1
+        ],
+        [
+          1,
+          0
+        ]
+      ],
+      "start": 0.21,
+      "count": 7,
+      "life": 0.016,
+      "direction": [
+        0,
+        1,
+        0
+      ],
+      "orbit": [
+        120,
+        220
+      ],
+      "ribbon": 0.16
+    }
+  ],
+  "palette": {
+    "core": "#a054c2",
+    "primary": "#713899",
+    "tone2": "#391653",
+    "tone3": "#211331",
+    "tone4": "#0a0510",
+    "tone5": "#fff0ff",
+    "tone6": "#cd80ff",
+    "tone7": "#672cad"
+  }
+}

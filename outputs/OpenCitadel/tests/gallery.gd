@@ -43,10 +43,10 @@ func gallery():
 	app.player.position=app.run.d.objects.get("oath_1",app.run.d.objects.shop).pos+Vector3.UP*.05
 	app.follow(0,true)
 	await snap("field")
-	app.player.position=app.run.d.layout.boss+Vector3(2,0,-2)
+	app.player.position=app.run.d.objects.portal.pos+Vector3(2,0,-2)
 	app.follow(0,true)
 	for i in 42: await physics_frame
-	await snap("boss")
+	await snap("portal")
 	app.finish("death")
 	await snap("result")
 	app.menu()

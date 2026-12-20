@@ -1,4 +1,6 @@
 config_version=5
+[terrain]
+preset=4
 [application]
 config/name="暮堡换岗 · 原野试玩"
 config/features=PackedStringArray("4.8", "GL Compatibility")

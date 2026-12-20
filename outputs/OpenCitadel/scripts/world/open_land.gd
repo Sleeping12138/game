@@ -12,7 +12,6 @@ var rng
 var land={}
 var protected={}
 var phase:float
-var camps=[]
 var branch=[]
 var fringe=[]
 var ridge_cells=[]
@@ -68,9 +67,11 @@ func _shape():
 	var b=rng.randf_range(0,TAU)
 	var c=rng.randf_range(0,TAU)
 	var candidates={ORIGIN:true}
-	for x in range(-15,16):
-		for y in range(-15,16):
-			var r=Vector2(x,y)
+	var sx:float=plan.config.map_width/240.
+	var sz:float=plan.config.map_depth/240.
+	for x in range(-20,21):
+		for y in range(-20,21):
+			var r=Vector2(x/sx,y/sz)
 			var d=r.angle()
 			var edge=11.25+1.27*sin(3*d+a)+1.01*sin(5*d+b)+.67*sin(8*d+c)+.4*sin(13*d+b)
 			if r.length()<=edge:candidates[Vector2i(x,y)]=true
@@ -102,7 +103,7 @@ func _shape():
 	return cells
 
 func _features(cells):
-	# A broad, flat 3x3 clearing around the boss. Players may approach from any side.
+	# A broad, flat 3x3 clearing around the exit. Players may approach from any side.
 	var far=[]
 	for c in cells:
 		if Vector2(c).length()>=8.3 and _free(c,1): far.append(c)
@@ -231,36 +232,27 @@ func _populate(cells):
 		var t=land[c]
 		if t.kind=="field":order.append(t)
 	_mix(order)
-	# Sample camps with a minimum spacing. Enemy positions need not coincide with grid centres.
+	# Space the glades apart. Every third glade has a spike trap.
+	var clearings=[]
 	for t in order:
 		var p=t.pos+Vector3(rng.randf_range(-2.5,2.5),0,rng.randf_range(-2.5,2.5))
 		if p.length()<21:continue
 		var available=true
-		for q in camps:
+		for q in clearings:
 			if p.distance_squared_to(q)<14.0*14.0:
 				available=false
 				break
 		if not available:continue
-		camps.append(p)
+		clearings.append(p)
 		protected[t.cell]=true
-		if camps.size()==37:break
-	if camps.size()<37:return false
-	var pool=[]
-	for i in camps.size():
-		var p=camps[i]
-		if pool.is_empty():pool=plan.FOES.duplicate()
-		if i%8==5: plan._enemy(plan.ELITES[(i>>3)%2],p)
-		else:
-			plan._enemy(plan._pop(pool),p)
-			if i%3==1:
-				var q=p+Vector3(2.25,0,-2.45)
-				var center=Vector3(roundf(p.x/STEP)*STEP,0,roundf(p.z/STEP)*STEP)
-				q=center-(p-center)*.57+Vector3(1.9,0,-1.8)
-				if q.distance_squared_to(p)<3.2:q=center-Vector3(2.1,0,-1.9)
-				plan._enemy(_pick(plan.FOES),q)
-		if i%3==0:
-			var center=Vector3(roundf(p.x/STEP)*STEP,0,roundf(p.z/STEP)*STEP)
-			plan._object("spike",center+Vector3(-1.7,0,2.35))
+		if clearings.size()==37:break
+	if clearings.size()<37:return false
+	for i in range(0,clearings.size(),3):
+		var p:Vector3=clearings[i]
+		var center=Vector3(roundf(p.x/STEP)*STEP,0,roundf(p.z/STEP)*STEP)
+		plan._object("spike",center+Vector3(-1.7,0,2.35))
+	# v7 consumed 38 draws here. Preserve seeded breakables and terrain decorations.
+	for _i in 38: rng.randi()
 	# Single trees, fallen stone and breakables sit clear of the axes through each parcel.
 	var debris=0
 	for t in order:

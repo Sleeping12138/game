@@ -196,7 +196,7 @@ func _rewards() -> void:
 	var d = r.d
 	var p = Vector3.ZERO
 	for id in ["mob_a", "mob_b"]:
-		check(r.kill(id,"slime",0,p) and not r.kill(id,"slime",0,p), "enemy dedupe " + id)
+		check(r.kill(id,"reward_fixture",0,p) and not r.kill(id,"reward_fixture",0,p), "enemy dedupe " + id)
 	check(d.level==2 and d.kills==2 and d.pending==1, "test route xp")
 	for id in ["a","b","c"]:
 		d.objects[id] = obj("chest")
@@ -216,7 +216,7 @@ func _rewards() -> void:
 	check(r.read_letter("letter") and not r.read_letter("letter") and "wings" not in d.pool, "hidden unlock delayed")
 	var base = fresh(810)
 	for i in 100:
-		base.kill(str(i),"guard",0,p)
+		base.kill(str(i),"reward_fixture",0,p)
 	var normal_book := false
 	for o in base.d.objects.values():
 		normal_book = normal_book or o.item.kind=="book"
@@ -269,9 +269,9 @@ func _angel() -> void:
 			r.hurt(1)
 			d.hp=100
 		d.objects.angel=obj("angel")
-		check(r.kill("boss","boss",2,Vector3.ZERO, 0.0 if scenario=="never" else 1.0), "boss " + scenario)
+		check(r.kill("leader1","rank_fixture",2,Vector3.ZERO, 0.0 if scenario=="never" else 1.0), "rank 2 ledger " + scenario)
 		check(d.boss_dead and not d.locked and d.angel_rolled==(scenario in ["unhurt","never"]) and d.angel==(scenario=="unhurt"), "no damage " + scenario)
-		check(not r.kill("boss2","boss",2,Vector3.ZERO,1.0) and r.bless("angel")== (scenario=="unhurt") and not r.bless("angel"), "unique angel " + scenario)
+		check(not r.kill("leader2","rank_fixture",2,Vector3.ZERO,1.0) and r.bless("angel")== (scenario=="unhurt") and not r.bless("angel"), "unique angel " + scenario)
 	groups += 1
 
 func _persistence() -> void:
@@ -284,9 +284,6 @@ func _persistence() -> void:
 	r.learn(0)
 	r.cast(0)
 	r.give_xp(95)
-	d.locked = true
-	d.flawless = true
-	d.enemies["boss"]={"phase":3,"hp":15,"pos":d.pos}
 	d.combat={"swing":0.4,"timers":[2.5]}
 	r.earn(100)
 	r.refresh()
@@ -298,7 +295,7 @@ func _persistence() -> void:
 	var backup = d.duplicate(true)
 	var rng_next = [r.randf_combat(),r.roll_world(),r.make_gear("sword")]
 	var other = Run.new(root_dir)
-	check(other.can_continue() and other.restore() and other.d==backup and other.d.pending==3, "snapshot restore pending, boss, layout, shop, skills")
+	check(other.can_continue() and other.restore() and other.d==backup and other.d.pending==3, "snapshot restore pending, layout, shop, skills")
 	check([other.randf_combat(),other.roll_world(),other.make_gear("sword")]==rng_next, "three rng streams")
 	check(other.settings.keys.jump==KEY_T and other.refresh_cost()==50, "bindings + paid refresh persisted")
 	var previous = other.d.run_id
@@ -347,7 +344,7 @@ func _transfer() -> void:
 	root.add_child(next)
 	var r = fresh()
 	var d = r.d
-	check(not next.enter(r), "boss gates transfer")
+	check(not next.enter(r), "missing portal prevents transfer")
 	d.objects.chest=obj("chest")
 	d.objects.chest.group="oath"
 	r.open_chest("chest")
@@ -359,7 +356,10 @@ func _transfer() -> void:
 	d.bag.append(r.book("wave"))
 	r.learn(0)
 	d.bag.append(r.potion("mp"))
-	r.kill("boss", "boss",2,Vector3.ZERO,1.0)
+	d.objects.portal=obj("portal")
+	check(not next.enter(r), "live guardian prevents transfer")
+	d.boss_dead=true
+	r.give_xp(r.need_xp())
 	check(not next.enter(r), "must resolve pending levels")
 	while d.pending>0:
 		r.choose("atk")
@@ -377,8 +377,11 @@ func _transfer() -> void:
 	check(FileAccess.file_exists(root_dir+"/run.sav.bak") and not Run.new(root_dir).can_continue(), "stale previous-floor backup rejected")
 	next.free()
 	var final_run = fresh()
-	final_run.kill("boss","boss",2,Vector3.ZERO)
+	final_run.d.objects.portal=obj("portal")
 	while final_run.d.pending>0:
 		final_run.choose("def")
-	check(final_run.end_run("portal") and not final_run.can_continue() and final_run.profile.difficulty==1 and "royal" in fresh().d.pool, "first floor result no final difficulty")
+	check(not final_run.end_run("portal") and not final_run.profile.ended.has(final_run.d.run_id), "no free exit")
+	final_run.kill("morgas","morgas",2,Vector3.ZERO)
+	while final_run.d.pending>0: final_run.choose("def")
+	check(final_run.end_run("portal") and not final_run.can_continue() and final_run.profile.history.front().kills==1 and final_run.profile.history.front().boss_dead, "exit after guardian defeated")
 	groups += 1

@@ -1,0 +1,14 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://shaders/environment/water.gdshader" id="1_water"]
+
+[resource]
+shader = ExtResource("1_water")
+shader_parameter/shallow_color = Color(0.255, 0.662, 0.632, 1)
+shader_parameter/deep_color = Color(0.134, 0.355, 0.522, 1)
+shader_parameter/foam_color = Color(0.769, 0.961, 0.904, 1)
+shader_parameter/opacity = 0.93
+shader_parameter/height_scale = 0.088
+shader_parameter/wave_speed = 0.071
+shader_parameter/v_noise_tile = 12.0
+shader_parameter/foam_width = 0.18

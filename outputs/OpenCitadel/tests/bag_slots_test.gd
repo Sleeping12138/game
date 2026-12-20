@@ -67,6 +67,7 @@ func _move_and_restore():
 	check(r.sell(r.bag_grid()[0]) and at(r,0)=="" and at(r,1)==pot.uid and at(r,SIZE-1)==book.uid, "sale preserves positions")
 	r.earn(2000)
 	check(r.buy(0) and at(r,0)!="" and at(r,1)==pot.uid and at(r,SIZE-1)==book.uid and valid(r), "purchase fills hole")
+	r.d.objects.portal = {"kind":"portal","used":false,"pos":Vector3.ZERO}
 	r.d.boss_dead = true
 	check(r.advance_floor() and at(r,1)==pot.uid and at(r,SIZE-1)==book.uid and valid(r), "floor transition preserves slots")
 	return true

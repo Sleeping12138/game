@@ -1,0 +1,372 @@
+{
+  "format": "maneki-vfx/0",
+  "name": "dusk_05_b_1",
+  "space": "3d",
+  "duration": 3.2,
+  "preview": {
+    "extent": 1.38,
+    "center": [
+      0,
+      0.87,
+      0
+    ],
+    "ground": -0.07
+  },
+  "layers": [
+    {
+      "id": "mantle",
+      "type": "mesh_shell",
+      "role": "core",
+      "start": 0,
+      "life": 3.2,
+      "mesh": {
+        "shape": "cylinder",
+        "radius_bottom": 0.56,
+        "radius_top": 0.6888000000000001,
+        "height": 1.46
+      },
+      "material": {
+        "nodes": [
+          {
+            "id": "tongues",
+            "op": "noise",
+            "scale": [
+              11,
+              2
+            ],
+            "speed": [
+              0.12,
+              -0.94
+            ],
+            "octaves": 2,
+            "seed": 4
+          },
+          {
+            "id": "lift",
+            "op": "mask",
+            "axis": "v",
+            "start": 0,
+            "end": 1,
+            "feather_start": 0.06,
+            "feather_end": 0.95
+          },
+          {
+            "id": "breaks",
+            "op": "math",
+            "fn": "multiply",
+            "a": "lift",
+            "b": "tongues"
+          },
+          {
+            "id": "edge",
+            "op": "erode",
+            "in": "breaks",
+            "amount": 0.31,
+            "softness": 0.054
+          }
+        ],
+        "color": "$core",
+        "alpha": "edge",
+        "emission": 1.1,
+        "backing": 0.86,
+        "keep_hue": true
+      },
+      "opacity": 0.18
+    },
+    {
+      "id": "oath",
+      "type": "mesh_shell",
+      "role": "ground",
+      "start": 0,
+      "life": 3.2,
+      "mesh": {
+        "shape": "ring",
+        "inner": 0.54,
+        "outer": 0.65
+      },
+      "position": [
+        0,
+        0.045,
+        0
+      ],
+      "scale": 1,
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "opacity": 0.78,
+      "material": {
+        "nodes": [
+          {
+            "id": "rim",
+            "op": "mask",
+            "axis": "v",
+            "start": 0,
+            "end": 1,
+            "feather_start": 0.68,
+            "feather_end": 0.09
+          }
+        ],
+        "color": "$primary",
+        "alpha": "rim",
+        "emission": 1.5,
+        "backing": 0.86,
+        "keep_hue": true
+      }
+    },
+    {
+      "id": "fury",
+      "type": "mesh_shell",
+      "role": "core",
+      "start": 0,
+      "life": 3.2,
+      "mesh": {
+        "shape": "cylinder",
+        "radius_bottom": 0.48,
+        "radius_top": 0.5903999999999999,
+        "height": 0.78
+      },
+      "material": {
+        "nodes": [
+          {
+            "id": "tongues",
+            "op": "noise",
+            "scale": [
+              11,
+              2
+            ],
+            "speed": [
+              0.12,
+              -0.94
+            ],
+            "octaves": 2,
+            "seed": 4
+          },
+          {
+            "id": "lift",
+            "op": "mask",
+            "axis": "v",
+            "start": 0,
+            "end": 1,
+            "feather_start": 0.06,
+            "feather_end": 0.95
+          },
+          {
+            "id": "breaks",
+            "op": "math",
+            "fn": "multiply",
+            "a": "lift",
+            "b": "tongues"
+          },
+          {
+            "id": "edge",
+            "op": "erode",
+            "in": "breaks",
+            "amount": 0.31,
+            "softness": 0.054
+          }
+        ],
+        "color": "$tone2",
+        "alpha": "edge",
+        "emission": 1.1,
+        "backing": 0.86,
+        "keep_hue": true
+      },
+      "opacity": 0.16
+    },
+    {
+      "id": "blood",
+      "type": "burst",
+      "role": "sparks",
+      "shape": "diamond",
+      "seed": 26,
+      "emit_shape": "ring",
+      "emit_size": [
+        0.55,
+        0,
+        0
+      ],
+      "radial": 0,
+      "color": [
+        [
+          0.0,
+          "$tone3"
+        ],
+        [
+          0.5,
+          "$tone4"
+        ],
+        [
+          1.0,
+          "$tone5"
+        ]
+      ],
+      "speed": [
+        0.78,
+        1.7
+      ],
+      "lifetime": [
+        0.47,
+        1.14
+      ],
+      "size": [
+        0.065,
+        0.138
+      ],
+      "stretch": 0,
+      "emission": 1.9,
+      "size_over_life": [
+        [
+          0,
+          0.56
+        ],
+        [
+          0.13,
+          1
+        ],
+        [
+          0.78,
+          0.68
+        ],
+        [
+          1,
+          0.04
+        ]
+      ],
+      "alpha_over_life": [
+        [
+          0,
+          0.1
+        ],
+        [
+          0.1,
+          1
+        ],
+        [
+          0.64,
+          1
+        ],
+        [
+          1,
+          0
+        ]
+      ],
+      "rate": 25,
+      "prewarm": true,
+      "direction": [
+        0,
+        1,
+        0
+      ],
+      "spread": 0.083,
+      "gravity": 0.54,
+      "turbulence": 0.26,
+      "orbit": [
+        34,
+        85
+      ]
+    },
+    {
+      "id": "coil",
+      "type": "burst",
+      "role": "sparks",
+      "shape": "spark",
+      "seed": 29,
+      "emit_shape": "ring",
+      "emit_size": [
+        0.68,
+        0,
+        0
+      ],
+      "radial": 0,
+      "color": [
+        [
+          0.0,
+          "$tone6"
+        ],
+        [
+          0.5,
+          "$tone7"
+        ],
+        [
+          1.0,
+          "$tone8"
+        ]
+      ],
+      "speed": [
+        1,
+        1.42
+      ],
+      "lifetime": [
+        0.61,
+        1.15
+      ],
+      "size": [
+        0.05,
+        0.1
+      ],
+      "emission": 1.9,
+      "size_over_life": [
+        [
+          0,
+          0.56
+        ],
+        [
+          0.13,
+          1
+        ],
+        [
+          0.78,
+          0.68
+        ],
+        [
+          1,
+          0.04
+        ]
+      ],
+      "alpha_over_life": [
+        [
+          0,
+          0.1
+        ],
+        [
+          0.1,
+          1
+        ],
+        [
+          0.64,
+          1
+        ],
+        [
+          1,
+          0
+        ]
+      ],
+      "rate": 5,
+      "prewarm": true,
+      "direction": [
+        0,
+        1,
+        0
+      ],
+      "orbit": [
+        112,
+        154
+      ],
+      "ribbon": 0.23
+    }
+  ],
+  "loop": true,
+  "palette": {
+    "core": "#bd0e25",
+    "primary": "#d40c20",
+    "tone2": "#f3130a",
+    "tone3": "#ff7525",
+    "tone4": "#f91625",
+    "tone5": "#990627",
+    "tone6": "#ff9c3f",
+    "tone7": "#ff311a",
+    "tone8": "#9c001c"
+  }
+}

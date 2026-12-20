@@ -166,11 +166,21 @@ static func _trader(b,forge: bool):
 			b.add("oct",U*1.26+X*(i-1)*.55-Z*.61,Vector3(.28,.31,.28),[RED,GOLD,TEAL][i])
 			b.box(U*1.47+X*(i-1)*.55-Z*.61,Vector3(.14,.13,.14),WHITE)
 
-static func barrier(node):
-	var b = Batch.new(node)
-	if b.reuse("barrier"): return
-	for angle in 4:
-		var dir = Z.rotated(U,PI*angle*.5)
-		for i in 3:
-			b.add("*box",dir*8.91+U*(i*.58+.31),Vector3(17.84,.066,.06),RED,U*PI*angle*.5)
+# A low, continuous line with raised leaf pairs. The combat controller clips
+# movement to this square, so there is no extra physics body to block aiming.
+static func boundary(node:Node3D, half:float):
+	var b:=Batch.new(node,false)
+	if b.reuse(["shrine",half]): return
+	for j in 4:
+		var angle:=j*PI*.5
+		var normal:=Z.rotated(U,angle)
+		var tangent:=X.rotated(U,angle)
+		var midpoint:=normal*half
+		b.add("*box",midpoint+U*.079,Vector3(half*2.,.055,.104),"#ffe79b",U*angle)
+		for k in range(-5,5):
+			var root:=midpoint+tangent*(k+.5)*half/5.
+			for side in [-1.,1.]:
+				var tip:Vector3=root+tangent*side*.097+U*.197
+				b.add("*box",tip,Vector3(.088,.334,.082),"#98efb4",Vector3(0.,angle,-side*.76))
+			b.add("*box",root+U*.33,Vector3(.072,.162,.072),"#fff3be",U*angle)
 	b.finish()

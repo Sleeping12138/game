@@ -1,0 +1,236 @@
+{
+  "format": "maneki-vfx/0",
+  "name": "dusk_02_a_2",
+  "space": "3d",
+  "duration": 0.88,
+  "preview": {
+    "extent": 2.3,
+    "center": [
+      0,
+      0.25,
+      0
+    ],
+    "ground": -0.07
+  },
+  "layers": [
+    {
+      "id": "seismic_front",
+      "type": "mesh_shell",
+      "role": "ground",
+      "start": 0,
+      "life": 0.53,
+      "mesh": {
+        "shape": "ring",
+        "inner": 1.885,
+        "outer": 1.95
+      },
+      "position": [
+        0,
+        0.045,
+        0
+      ],
+      "scale": {
+        "curve": [
+          [
+            0,
+            0.08
+          ],
+          [
+            0.68,
+            0.89
+          ],
+          [
+            1,
+            1
+          ]
+        ],
+        "ease": "out"
+      },
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "opacity": {
+        "curve": [
+          [
+            0,
+            1
+          ],
+          [
+            0.28,
+            0.92
+          ],
+          [
+            1,
+            0
+          ]
+        ],
+        "ease": "linear"
+      },
+      "material": {
+        "nodes": [
+          {
+            "id": "rim",
+            "op": "mask",
+            "axis": "v",
+            "start": 0,
+            "end": 1,
+            "feather_start": 0.68,
+            "feather_end": 0.09
+          }
+        ],
+        "color": "$core",
+        "alpha": "rim",
+        "emission": 1.5,
+        "backing": 0.86,
+        "keep_hue": true
+      }
+    },
+    {
+      "id": "anvil",
+      "type": "sprite",
+      "role": "core",
+      "start": 0,
+      "life": 0.22,
+      "position": [
+        0,
+        0.19,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        21
+      ],
+      "size": 0.96,
+      "opacity": {
+        "curve": [
+          [
+            0,
+            1
+          ],
+          [
+            0.28,
+            0.92
+          ],
+          [
+            1,
+            0
+          ]
+        ],
+        "ease": "linear"
+      },
+      "material": {
+        "nodes": [
+          {
+            "id": "silhouette",
+            "op": "shape",
+            "shape": "star",
+            "points": 6,
+            "thickness": 0.14
+          }
+        ],
+        "color": "$primary",
+        "alpha": "silhouette",
+        "emission": 1.7
+      }
+    },
+    {
+      "id": "stone_fire",
+      "type": "burst",
+      "role": "sparks",
+      "shape": "spark",
+      "seed": 23,
+      "emit_shape": "ring",
+      "emit_size": [
+        0.14,
+        0,
+        0
+      ],
+      "radial": 0.61,
+      "color": [
+        [
+          0.0,
+          "$tone2"
+        ],
+        [
+          0.5,
+          "$tone3"
+        ],
+        [
+          1.0,
+          "$tone4"
+        ]
+      ],
+      "speed": [
+        2.3,
+        5.4
+      ],
+      "lifetime": [
+        0.19,
+        0.48
+      ],
+      "size": [
+        0.036,
+        0.069
+      ],
+      "stretch": 0.036,
+      "emission": 1.9,
+      "size_over_life": [
+        [
+          0,
+          0.56
+        ],
+        [
+          0.13,
+          1
+        ],
+        [
+          0.78,
+          0.68
+        ],
+        [
+          1,
+          0.04
+        ]
+      ],
+      "alpha_over_life": [
+        [
+          0,
+          0.1
+        ],
+        [
+          0.1,
+          1
+        ],
+        [
+          0.64,
+          1
+        ],
+        [
+          1,
+          0
+        ]
+      ],
+      "start": 0,
+      "count": 12,
+      "life": 0.016,
+      "direction": [
+        0,
+        1,
+        0
+      ],
+      "spread": 0.25,
+      "gravity": -8,
+      "drag": 1.3
+    }
+  ],
+  "palette": {
+    "core": "#ffb751",
+    "primary": "#ffedac",
+    "tone2": "#fffce5",
+    "tone3": "#ffce58",
+    "tone4": "#f45a1b"
+  }
+}

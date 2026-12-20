@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="240" height="240" viewBox="0 0 120 120">
+ <defs>
+  <radialGradient id="life" cx=".43" cy=".54" r=".57">
+   <stop stop-color="#ff976b"/><stop offset=".36" stop-color="#fa4946"/><stop offset=".72" stop-color="#d61c38"/><stop offset=".88" stop-color="#8e0a29"/><stop offset="1" stop-color="#410a22"/>
+  </radialGradient>
+  <radialGradient id="mana" cx=".52" cy=".65" r=".56">
+   <stop stop-color="#21edff"/><stop offset=".44" stop-color="#118bff"/><stop offset=".74" stop-color="#184fdb"/><stop offset=".92" stop-color="#122878"/><stop offset="1" stop-color="#101035"/>
+  </radialGradient>
+ </defs>
+ <path d="M0 0H120L0 120Z" fill="url(#life)"/>
+ <path d="M120 0V120H0Z" fill="url(#mana)"/>
+ <path d="M6 56Q10 27 38 16Q25 27 26 37L18 37L18 45L12 51L14 61L12 73Z" fill="#ff7655" opacity=".5"/>
+ <path d="M35 106L54 102L61 94L69 99L83 98L97 89L108 71L103 91L87 107L63 115L49 113Z" fill="#5bdfff" opacity=".48"/>
+ <path d="M25 83L39 72L48 71L60 57L69 55L51 77L42 77Z" fill="#ff967a" opacity=".32"/>
+ <path d="M88 46L101 26L101 48L95 51L92 65L86 57L90 54Z" fill="#60cbff" opacity=".28"/>
+</svg>

@@ -1,0 +1,154 @@
+{
+  "format": "maneki-vfx/0",
+  "name": "dusk_01_a_1",
+  "space": "3d",
+  "duration": 0.33,
+  "preview": {
+    "extent": 0.85,
+    "center": [
+      0,
+      0,
+      0
+    ],
+    "ground": -0.07
+  },
+  "layers": [
+    {
+      "id": "edge_flash",
+      "type": "sprite",
+      "role": "core",
+      "start": 0.039,
+      "life": 0.218,
+      "position": [
+        0,
+        0,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        21
+      ],
+      "size": 0.37,
+      "opacity": {
+        "curve": [
+          [
+            0,
+            1
+          ],
+          [
+            0.28,
+            0.92
+          ],
+          [
+            1,
+            0
+          ]
+        ],
+        "ease": "linear"
+      },
+      "material": {
+        "nodes": [
+          {
+            "id": "silhouette",
+            "op": "shape",
+            "shape": "star",
+            "points": 4,
+            "thickness": 0.12
+          }
+        ],
+        "color": "$core",
+        "alpha": "silhouette",
+        "emission": 1.7
+      }
+    },
+    {
+      "id": "blade_filings",
+      "type": "burst",
+      "role": "sparks",
+      "shape": "spark",
+      "seed": 20,
+      "emit_shape": "sphere",
+      "emit_size": [
+        0.11,
+        0,
+        0
+      ],
+      "radial": 1,
+      "color": [
+        [
+          0.0,
+          "$primary"
+        ],
+        [
+          0.5,
+          "$tone2"
+        ],
+        [
+          1.0,
+          "$tone3"
+        ]
+      ],
+      "speed": [
+        1,
+        3.7
+      ],
+      "lifetime": [
+        0.09,
+        0.16
+      ],
+      "size": [
+        0.033,
+        0.064
+      ],
+      "stretch": 0.036,
+      "emission": 1.9,
+      "size_over_life": [
+        [
+          0,
+          0.56
+        ],
+        [
+          0.13,
+          1
+        ],
+        [
+          0.78,
+          0.68
+        ],
+        [
+          1,
+          0.04
+        ]
+      ],
+      "alpha_over_life": [
+        [
+          0,
+          0.1
+        ],
+        [
+          0.1,
+          1
+        ],
+        [
+          0.64,
+          1
+        ],
+        [
+          1,
+          0
+        ]
+      ],
+      "start": 0.058,
+      "count": 4,
+      "life": 0.105,
+      "gravity": -4
+    }
+  ],
+  "palette": {
+    "core": "#fff4c5",
+    "primary": "#fffce5",
+    "tone2": "#ffce58",
+    "tone3": "#f45a1b"
+  }
+}

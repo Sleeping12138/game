@@ -26,7 +26,7 @@ func title_page(choose):
 		tx(x,y+166,"战士    /    初始武器  ·  生锈铁剑",19,GREEN)
 		tx(x,y+215,"不屈     生命越低，攻击越高",19,PAPER)
 		para(x,y+257,"战神降临     满能量变身 10 秒，提升攻击、攻速、速度和攻击范围，受到的伤害降低 30%。",338,18)
-		btn(x,y+362,324,60,"进入随机原野","new",true)
+		btn(x,y+362,324,60,"进入幽暗森林","new",true)
 		btn(x,y+437,324,48,"返回","back",false,true,18)
 		btn(cx+169,cy+224,157,48,"转身查看","turn",false,true,18)
 
@@ -97,12 +97,14 @@ func settings_page():
 	btn(x+140,y,51,43,"−","vol/-0.1")
 	btn(x+202,y,51,43,"+","vol/0.1")
 	btn(x,y+67,253,48,"屏幕震动   "+("开" if s.shake else "关"),"shake")
+	var tier=app.EnvironmentQuality.read(s)
+	btn(x,y+(131 if pad.mobile else 195),253,48,"环境品质   "+app.EnvironmentQuality.LABELS[tier],"environment_quality")
 	if pad.mobile:
 		para(x+315,y+15,"固定横屏\n左侧摇杆同向连推两次，第二次推住即可奔跑。右侧轻点翻滚或跳跃。攻击可长按，同时用第三指跳跃。点小地图查看全层，点背包换装，点属性查看技能。",497,21)
 	else:
 		btn(x,y+131,253,48,"全屏   "+("开" if s.fullscreen else "关"),"fullscreen")
-		btn(x,y+225,253,48,"恢复默认键位","defaults")
-		para(x,y+315,"点击右侧动作后按下新键。遇到冲突可交换。\n按 Esc 取消改键。\n\n同一方向键连按两次，第二次按住即可奔跑。",245,18)
+		btn(x,y+259,253,48,"恢复默认键位","defaults")
+		para(x,y+332,"点击右侧动作后按下新键。遇到冲突可交换。\n按 Esc 取消改键。\n\n同一方向键连按两次，第二次按住即可奔跑。",245,18)
 		var i=0
 		for a in pad.keys:
 			var xx=x+305+(i%2)*292

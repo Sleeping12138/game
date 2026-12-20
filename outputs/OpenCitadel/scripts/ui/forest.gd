@@ -1,0 +1,149 @@
+extends RefCounted
+## The guide, map and boss strip share the VFX book's one-based numbering.
+const Book=preload("res://forest_skills/book.gd")
+const Skills=preload("res://data/forest_actions.gd").SKILLS
+const Enemies=preload("res://data/enemies.gd")
+const Texts=preload("res://i18n/zh_cn.gd")
+
+static func cause_name(cause:String) -> String:
+	return Enemies.TYPES.get(cause,{}).get("name",Texts.CAUSES.get(cause,"环境"))
+
+static func destination(d:Dictionary) -> Vector3:
+	return d.objects.portal.pos if d.boss_dead else d.layout.boss
+
+static func marker(h,p:Vector2,big:bool):
+	if h.d.boss_dead:
+		h.diamond(p,14 if big else 7,h.INK)
+		h.diamond(p,12 if big else 6,h.GREEN)
+		h.diamond(p,6 if big else 3,h.INK)
+		return
+	var r:=13. if big else 8.
+	h.draw_circle(p,r+1.,h.INK)
+	h.draw_arc(p,r,0.,TAU,24,h.RED,1.5,true)
+	for side in [-1.,1.]:
+		var joint:=p+Vector2(.53*side,-.09)*r
+		h.draw_line(p+Vector2.DOWN*.37*r,joint,h.RED,2.2,true)
+		h.draw_line(joint,p+Vector2(.69*side,-.56)*r,h.RED,2.2,true)
+		h.draw_line(p+Vector2(.30*side,.14)*r,p+Vector2(.24*side,-.56)*r,h.RED,1.8,true)
+	h.diamond(p+Vector2.DOWN*.38*r,r*.31,h.PAPER)
+
+static func compass(h):
+	var d:Dictionary=h.d
+	var p:=Vector2(h.margin+24,42)
+	var tint:Color=h.GREEN if d.boss_dead else h.RED
+	h.frame(Rect2(h.margin,20,211,44))
+	if d.locked:
+		marker(h,p,true)
+		h.tx(p.x+24,p.y,"祭场封锁  ·  "+("无伤" if d.flawless else "已受伤"),17,h.GOLD if d.flawless else h.PAPER)
+		return
+	var delta:Vector2=h.map_xy(destination(d)-d.pos)
+	var v:=delta.normalized()
+	h.draw_arc(p,14,0.,TAU,32,h.EDGE,1.4,true)
+	if delta.length()>.5:
+		var a:=p-v*6.
+		var b:=v.orthogonal()*6.
+		h.draw_colored_polygon(PackedVector2Array([p+v*11.,a+b,p-v*3.,a-b]),tint)
+	else:
+		h.diamond(p,5,tint)
+	h.tx(p.x+23,p.y,"传送门" if d.boss_dead else "鹿神祭场",18,tint)
+	h.tx(p.x+101,p.y,"%d 米"%roundi(delta.length()),17,h.PAPER,78,true)
+
+static func effects(h):
+	var state:Dictionary=h.d.combat
+	var y:=72.
+	var count:int=state.get("poison",0)
+	if count>0:
+		var tint:=Color("c1fa77")
+		h.frame(Rect2(h.margin,y,211,35))
+		h.tx(h.margin+13,y+17,"林毒   剩余 %d 次"%count,16,tint)
+		for i in count:
+			var p:=Vector2(h.margin+147+20*i,y+17)
+			h.draw_colored_polygon(PackedVector2Array([p+Vector2(-5,7),p+Vector2(-4,-3),p+Vector2(5,-7),p+Vector2(4,3)]),tint)
+			h.draw_line(p+Vector2(-5,7),p+Vector2(1,-2),h.INK,1.,true)
+		y+=40.
+	for effect in ["web","mark"]:
+		var left:float=state.get(effect,0.)
+		if left<=0.: continue
+		var web:bool=effect=="web"
+		h.frame(Rect2(h.margin,y,211,35))
+		h.tx(h.margin+13,y+17,"黏网   翻滚挣脱" if web else "鸦印   离开原地",16,h.PAPER if web else Color("dcbaff"))
+		h.tx(h.margin+136,y+17,"%.1f 秒"%(ceilf(left*10.)*.1),16,h.PAPER,67,true)
+		y+=40.
+
+static func boss_cue(e:Dictionary,casts:Array) -> String:
+	if e.mode=="phase": return "鹿铃响起   ·   仍可攻击"
+	# The root wave outlives the hoof strike. Keep its jump cue until the
+	# moving hitbox ends, and count the two follow-ups from the saved cast.
+	if e.mode in ["act","recover"] and e.skill in [35,37,38]:
+		for a in casts:
+			if a.uid!=e.cast or a.done: continue
+			var elapsed:float=a.t-a.wind
+			if a.id==35: return "万根潮生   /   "+Texts.BOSS_TIPS[35]
+			if a.id==37 and elapsed<1.10:
+				return "枯荣双角    第二击 %.1f 秒   /   绕到背后"%(ceilf((1.10-elapsed)*10.)*.1)
+			if a.id==38 and elapsed>=a.flight:
+				var delay:float=a.flight+Skills[38].wind-elapsed
+				if delay>0.:
+					return "鹿影归途    折返 %.1f 秒   /   留在蹄印侧面"%(ceilf(delay*10.)*.1)
+				return "鹿影归途   /   等鹿影经过，攻击终点的真身"
+	if e.mode=="recover": return "收招中    %.1f 秒"%(ceilf(e.time*10.)*.1)
+	if e.mode not in ["wind","act"] or not Texts.BOSS_TIPS.has(e.skill): return ""
+	var name:String=Skills[e.skill].name
+	var cue:String=Texts.BOSS_TIPS[e.skill]
+	var stage:="起手 %.1f 秒"%(ceilf(e.time*10.)*.1) if e.mode=="wind" else "出招"
+	return "%s    %s   /   %s"%[name,stage,cue]
+
+static func boss(h,e:Dictionary):
+	# Keep the right-side pause and portrait controls and the toast at y=126 clear.
+	var right:float=h.size.x-h.margin-280.
+	var w:=minf(548.,right-h.margin-223.)
+	var x:=minf(h.cx-w*.5,right-w)
+	var phase:int=clampi(e.phase,1,3)
+	var fraction:=clampf(float(e.hp)/maxf(1.,e.max_hp),0.,1.)
+	var cue:=boss_cue(e,h.d.combat.get("casts",[]))
+	h.frame(Rect2(x,15,w,81 if cue!="" else 57),h.GHOST,Color("977750"))
+	h.tx(x+15,35,Enemies.TYPES.morgas.name,20,h.GOLD)
+	h.tx(x+w*.43,35,Texts.PHASES[phase],17,h.PAPER)
+	h.tx(x+w-122,35,"%d / %d"%[ceili(e.hp),e.max_hp],17,h.PAPER,116,true)
+	var width:=w-32.
+	h.draw_rect(Rect2(x+16,52,width,10),Color("40252c"))
+	h.draw_rect(Rect2(x+16,52,width*fraction,10),Color("bd3843"))
+	h.draw_rect(Rect2(x+16,52,width*fraction,3),h.RED)
+	for threshold in [.30,.60]:
+		h.draw_rect(Rect2(x+15+width*threshold,50,2,14),h.GOLD)
+	if cue!="":
+		h.tx(x,78,cue,17,h.GREEN if e.mode=="recover" and e.skill!=35 else h.PAPER,w,true)
+
+static func bestiary(h,index:int):
+	var o:Vector2=h.window_box("幽暗森林   /   怪物图鉴",1080,640)
+	var x:=o.x+27.
+	h.tx(x,o.y+100,"林间怪物",17,h.MUTED)
+	h.tx(x,o.y+393,"精英",17,h.MUTED)
+	for i in range(1,16):
+		var at:=x+((i-1)%2)*181.
+		var y:=o.y+120.+floori((i-1)*.5)*52.
+		if i>10: y+=34.
+		if i==15: y+=12.
+		h.btn(at,y,351 if i==15 else 170,44,Book.NAMES[i],"field_note/%d"%i,index==i,true,18)
+	h.draw_line(o+Vector2(408,100),o+Vector2(408,588),h.EDGE,1.)
+	x=o.x+436.
+	var kind:String=Book.MODELS[index]
+	var info:Dictionary=Enemies.TYPES[kind]
+	h.tx(x,o.y+117,info.name,26,h.GOLD)
+	h.tx(x+301,o.y+117,["普通","精英","首领"][info.rank]+"    生命 %d    护甲 %d"%[info.hp,info.armor],18,h.GREEN)
+	h.draw_line(Vector2(x,o.y+156),o+Vector2(1048,156),h.EDGE,1.)
+	var first:int=Book.FIRST[index]
+	for id in range(first,Book.FIRST[index+1]):
+		var action:Dictionary=Skills[id]
+		var y:=o.y+191.+(id-first)*(64. if index==15 else 90.)
+		h.tx(x,y,action.name,20,h.GOLD)
+		h.tx(x,y+26,("折返 %.2f 秒" if id==38 else "起手 %.2f 秒")%action.wind,15,h.MUTED)
+		h.tx(x+123,y,Book.ROWS[id][7],16,h.MUTED,500)
+		h.tx(x+123,y+26,Texts.COUNTERS[id],18,h.PAPER,500)
+	if index==15:
+		h.tx(x,o.y+589,"鹿铃在开战时、生命降至 60% 和 30% 时响起。",17,h.GREEN)
+	else:
+		h.draw_line(Vector2(x,o.y+448),o+Vector2(1048,448),h.EDGE,1.)
+		h.tx(x,o.y+481,"林毒    每秒凋落一枚绿叶并扣血。再次中毒只补足三枚。",17,Color("c1fa77"))
+		h.tx(x,o.y+523,"黏网    移速降低 25%，翻滚结束时挣脱。",17,h.PAPER)
+		h.tx(x,o.y+565,"鸦印    黑羽记下旧位置。离开后，等乌鸦回掠结束。",17,Color("dcbaff"))

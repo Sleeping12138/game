@@ -1,0 +1,7 @@
+[gd_resource type="FastNoiseLite" format=3]
+
+[resource]
+noise_type = 0
+seed = -40
+frequency = 0.0912
+fractal_octaves = 3

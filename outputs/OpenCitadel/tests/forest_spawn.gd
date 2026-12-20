@@ -1,0 +1,178 @@
+extends SceneTree
+## Godot --headless --fixed-fps 60 -s tests/forest_spawn.gd
+## Sample real world queries and movement obstacles, independent of the sampler.
+const Plan=preload("res://scripts/world/layout.gd")
+const Nav=preload("res://scripts/world/trail_nav.gd")
+const World=preload("res://scripts/world/world.gd")
+const Run=preload("res://scripts/run/run.gd")
+const Data=preload("res://data/enemies.gd")
+const FLAT:=Vector3(1,0,1)
+var checks:=0
+var failures:=0
+var sample:=""
+var folder:String
+var run
+
+func _initialize():
+	verify.call_deferred()
+
+func check(ok:bool, label:String):
+	checks+=1
+	if ok: return
+	failures+=1
+	if failures<20: printerr("FAIL ",sample," ",label)
+
+func routes(world, nav) -> Dictionary:
+	var start:=Nav.cell(world.d.layout.spawn)
+	var distances:={start:0}
+	var queue:=[start]
+	var at:=0
+	var reached_arena:=false
+	while at<queue.size():
+		var cell:Vector2i=queue[at]
+		at+=1
+		for dir in Nav.DIRECTIONS:
+			var q:Vector2i=cell+dir
+			if distances.has(q) or nav._solid.has(q): continue
+			if absf(nav.floor_y(cell)-nav.floor_y(q))>nav.max_step+.001: continue
+			if world.in_arena(Nav.center(q)):
+				reached_arena=true
+				continue
+			distances[q]=distances[cell]+1
+			queue.append(q)
+	check(reached_arena,"shrine approach")
+	return distances
+
+func inspect_world(preset:int, key:int):
+	sample="preset=%d seed=%d"%[preset,key]
+	run.new_game(key)
+	var d:Dictionary=run.d
+	var plan:=Plan.new()
+	var cfg=Plan.Settings.preset(preset)
+	d.layout=plan.generate(key,cfg)
+	d.objects=plan.objects
+	if key==354:
+		cfg.tree_density=0.
+		cfg.grass_density=0.
+		var sparse:=Plan.new()
+		check(sparse.generate(key,cfg).spawns==d.layout.spawns and sparse.objects==d.objects,"vegetation stream")
+	var world:=World.new()
+	root.add_child(world)
+	world.setup(run)
+	var nav:=Nav.new(world,d)
+	var hops:=routes(world,nav)
+	var ranks:=[0,0,0]
+	var kinds:={}
+	var groups:={}
+	var ids:={}
+	var tiles:={}
+	for t in d.layout.tiles:
+		if t.has("cell"): tiles[t.cell]=t
+	var spawns:Array=d.layout.spawns
+	check(spawns.size()==49,"population")
+	for s in spawns:
+		var stats:Dictionary=Data.TYPES[s.kind]
+		ranks[stats.rank]+=1
+		kinds[s.kind]=true
+		check(not ids.has(s.id),"duplicate "+s.id)
+		ids[s.id]=true
+		if not groups.has(s.group): groups[s.group]=[]
+		groups[s.group].append(s.kind)
+		var cell:=Nav.cell(s.pos)
+		check(absf(world.ground(s.pos)-s.pos.y)<.001 and nav.passable(cell,true),s.id+" ground")
+		if stats.rank==2:
+			check(s.id=="morgas" and s.pos==d.layout.boss,"boss address")
+			continue
+		check(hops.has(cell),s.id+" reachable before sealing")
+		var tile:Dictionary=tiles[Plan.Watershed._cell(s.pos)]
+		var i:=floori(s.pos.x-tile.pos.x)+5+10*(floori(s.pos.z-tile.pos.z)+5)
+		check(tile.kind=="field" and tile.has("depth") and tile.depth[i]<=0. and not world.is_safe(s.pos),s.id+" dry field")
+		for other in spawns:
+			if other==s: continue
+			var gap:=Vector3((s.pos-other.pos)*FLAT).length()
+			if s.group!=other.group:
+				check(gap>=10.,s.id+" overlaps "+other.id)
+			else:
+				check(gap>=3. and gap<=8.01 and nav.direct(s.pos,other.pos),s.id+" pair")
+	check(ranks==[44,4,1] and kinds.size()==15,"population mix")
+	check(groups.values().all(func(g):return g.size()<=2),"one or two per encounter")
+	for pairing in [["fen_frog","goblin_archer"],["goblin_matron","goblin_guard"],["venom_spider","toxic_mushroom"],["forest_wolf","cursed_raven"]]:
+		check(pairing in groups.values(),"missing "+str(pairing))
+	check(spawns[0].kind=="moss_slime" and spawns[1].kind=="goblin_guard","tutorial order")
+	for s in spawns.slice(0,2):
+		check(groups[s.group].size()==1 and s.pos.length()>Data.TYPES[s.kind].sense and hops.get(Nav.cell(s.pos),99)<=24,"starter fork "+s.kind)
+	for z in range(-9,9):
+		for x in range(-9,9):
+			var q:=Nav.cell(d.layout.boss)+Vector2i(x,z)
+			check(nav.passable(q,true) and nav.floor_y(q)==d.layout.boss.y,"level empty arena")
+	check(not world.active(d.objects.portal) and not run.can_exit_floor() and not run.advance_floor(),"closed portal")
+	world.free()
+	return true
+
+func migration():
+	sample="migration"
+	run.new_game(354)
+	var d:Dictionary=run.d
+	var plan:=Plan.new()
+	d.layout=plan.generate(354)
+	d.objects=plan.objects
+	d.pos=d.layout.spawns[0].pos
+	d.safe_pos=d.pos
+	d.layout.spawns=[]
+	run.earn(52)
+	var before:=[d.pos,d.safe_pos,d.gold,d.hp,d.kills,d.layout.tiles.duplicate(true),d.objects.duplicate(true)]
+	check(run.save() and run.restore(),"read unpopulated snapshot")
+	d=run.d
+	var world:=World.new()
+	root.add_child(world)
+	world.setup(run)
+	check([d.pos,d.safe_pos,d.gold,d.hp,d.kills,d.layout.tiles,d.objects]==before,"retain map, position and progress")
+	check(d.layout.spawns.size()==49 and d.layout.spawns.all(func(s):return s.pos.distance_to(d.pos)>8.),"seat away from return position")
+	var seated:Array=d.layout.spawns.duplicate(true)
+	check(run.save() and run.restore() and run.d.layout.spawns==seated,"persist migrated roster")
+	world.free()
+	d=run.d
+	world=World.new()
+	root.add_child(world)
+	world.setup(run)
+	check(d.layout.spawns==seated,"no second seating")
+	var player:=CharacterBody3D.new()
+	world.add_child(player)
+	player.position=d.layout.boss
+	d.locked=true
+	world.tick(.01,player)
+	check(world.get_node("ShrineBoundary").visible and not world._props.has("portal"),"locking line")
+	await physics_frame
+	await physics_frame
+	for z in [-8.79,-4.,0.,4.,8.79]:
+		for x in [-8.79,-4.,0.,4.,8.79]:
+			var p:Vector3=d.layout.boss+Vector3(x,0,z)
+			var query:=PhysicsRayQueryParameters3D.create(p+Vector3.UP*4.,p-Vector3.UP)
+			var hit:=player.get_world_3d().direct_space_state.intersect_ray(query)
+			check(not hit.is_empty() and hit.position.distance_to(p)<.005,"physical floor "+str(p))
+	d.boss_dead=true
+	d.locked=false
+	world.tick(.01,player)
+	check(not world.get_node("ShrineBoundary").visible and world._props.has("portal") and run.can_exit_floor(),"open immediately on victory")
+	world.free()
+	d.layout.spawns=[]
+	d.flawless=true
+	d.angel=true
+	world=World.new()
+	root.add_child(world)
+	world.setup(run)
+	check(d.layout.spawns.is_empty() and d.flawless and d.angel and world.active(d.objects.portal),"keep previous victory")
+	world.free()
+	return true
+
+func verify():
+	folder=ProjectSettings.globalize_path("user://forest_spawn_%d_%d"%[OS.get_process_id(),Time.get_ticks_usec()])
+	run=Run.new(folder)
+	for preset in range(1,5):
+		for key in [1,14,354,888]:
+			check(inspect_world(preset,key)==true,"survey completed")
+	check(await migration()==true,"migration completed")
+	for slot in ["run","profile"]: run._store.clear(slot)
+	DirAccess.remove_absolute(folder)
+	print("Forest spawns checks=",checks," failures=",failures)
+	quit(int(failures>0))

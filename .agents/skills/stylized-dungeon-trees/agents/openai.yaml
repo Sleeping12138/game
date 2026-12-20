@@ -1,0 +1,4 @@
+interface:
+  display_name: "暮堡山松"
+  short_description: "用 Blender 生成低面数树木并验证 Godot 原野镜头、风摆和远近模型"
+  default_prompt: "请使用 $stylized-dungeon-trees 制作一株地牢原野松树，并拍摄游戏镜头和正侧背预览。"

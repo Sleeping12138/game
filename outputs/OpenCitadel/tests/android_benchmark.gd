@@ -24,7 +24,7 @@ func _ready():
 	await RenderingServer.frame_post_draw
 	mark("menu",{"ready_ms":(Time.get_ticks_usec()-begin)/1000.,"gpu":RenderingServer.get_video_adapter_name(),"size":str(get_viewport().get_texture().get_size())})
 	await get_tree().create_timer(1.).timeout
-	for label in ["idle","group","boss"]:
+	for label in ["idle","skills","portal"]:
 		await get_tree().process_frame
 		var start=Time.get_ticks_usec()
 		app.start(354)
@@ -32,19 +32,10 @@ func _ready():
 		var d=app.run.d
 		if label!="idle":
 			d.skills=[{"id":"spin","level":3,"cd":0.0},{"id":"wave","level":3,"cd":0.0}]
-			d.base.hp=5000.
-			d.hp=5000.
 			d.energy=100
-			if label=="group":
-				for i in 12:
-					var pos=(Vector3.FORWARD*4.5).rotated(Vector3.UP,i*TAU/12)
-					var e=app.combat.spawn_enemy("stress"+str(i),["guard","slime","archer","knight","bat","mage"][i%6],pos)
-					e.max_hp=5000.
-					e.hp=5000.
-			else:
-				app.player.position=d.layout.boss+Vector3(2,0,-2)
-				app.combat.boss.max_hp=20000.
-				app.combat.boss.hp=4500.
+			if label=="portal":
+				app.player.position=d.objects.portal.pos+Vector3(2,0,-2)
+				app.world._refresh(app.player.position)
 			app.follow(0,true)
 		await RenderingServer.frame_post_draw
 		var ready=Time.get_ticks_usec()
@@ -59,7 +50,7 @@ func _ready():
 		var stalls=0
 		var max_draw=0
 		var max_tri=0
-		var active=0
+		var waves=0
 		while Engine.get_physics_frames()-first_tick<480:
 			await RenderingServer.frame_post_draw
 			var now=Time.get_ticks_usec()
@@ -69,11 +60,11 @@ func _ready():
 			previous=now
 			max_draw=maxi(max_draw,int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)))
 			max_tri=maxi(max_tri,int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)))
-			active=maxi(active,app.combat.near.size())
+			waves=maxi(waves,app.combat.state.bolts.size())
 		step=-1
 		values.sort()
 		var n=values.size()
-		mark(label,{"n":n,"ticks":Engine.get_physics_frames()-first_tick,"fps":1000000.*n/(previous-ready),"p50":values[ceili(n*.5)-1],"p95":values[ceili(n*.95)-1],"p99":values[ceili(n*.99)-1],"max":values.back(),"stalls":stalls,"calls":max_draw,"prims":max_tri,"active":active,"elapsed":d.elapsed,"locked":d.locked,"page":app.page(),"internal":str(app.viewport.size)})
+		mark(label,{"n":n,"ticks":Engine.get_physics_frames()-first_tick,"fps":1000000.*n/(previous-ready),"p50":values[ceili(n*.5)-1],"p95":values[ceili(n*.95)-1],"p99":values[ceili(n*.99)-1],"max":values.back(),"stalls":stalls,"calls":max_draw,"prims":max_tri,"waves":waves,"elapsed":d.elapsed,"locked":d.locked,"page":app.page(),"internal":str(app.viewport.size)})
 	app.sound.stop_all()
 	app.set_physics_process(false)
 	mark("done",{})

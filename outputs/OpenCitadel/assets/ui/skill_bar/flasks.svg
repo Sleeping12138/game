@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="256" height="128" viewBox="0 0 128 64">
+ <defs>
+  <linearGradient id="glass" x2=".76" y2="1"><stop stop-color="#eff5e7"/><stop offset=".24" stop-color="#81999d"/><stop offset=".46" stop-color="#29314a"/><stop offset=".88" stop-color="#516581"/><stop offset="1" stop-color="#d3f1f5"/></linearGradient>
+  <linearGradient id="brass" x2=".72" y2=".64"><stop stop-color="#9d4e21"/><stop offset=".32" stop-color="#ffed9f"/><stop offset=".8" stop-color="#c46829"/><stop offset="1" stop-color="#ffcb5d"/></linearGradient>
+  <radialGradient id="red" cx=".45" cy=".78" r=".77"><stop stop-color="#ff9750"/><stop offset=".44" stop-color="#fd3246"/><stop offset=".87" stop-color="#a90f27"/><stop offset="1" stop-color="#fa6261"/></radialGradient>
+  <radialGradient id="blue" cx=".45" cy=".78" r=".77"><stop stop-color="#5bfaff"/><stop offset=".44" stop-color="#138eff"/><stop offset=".87" stop-color="#1c35a1"/><stop offset="1" stop-color="#42c8ed"/></radialGradient>
+  <g id="bottle" stroke-linejoin="round">
+   <path d="M24 2L40 3L38 13H26Z" fill="#b86330" stroke="#200f17" stroke-width="2"/>
+   <path d="M22 12H42L40 21Q60 34 50 51L41 60H23L14 51Q4 34 24 21Z" fill="url(#glass)" stroke="#0e0c18" stroke-width="3"/>
+   <path d="M25 14L24 25Q4 43 25 57H39Q61 42 40 25L39 14Z" fill="#1c2033"/>
+   <path d="M22 10H42L44 15L41 20H23L20 15Z" fill="url(#brass)" stroke="#421e24" stroke-width="2"/>
+   <path d="M24 12H35L28 15H22ZM26 4H35L27 7Z" fill="#ffe4a0"/>
+  </g>
+  <g id="shine">
+   <path d="M18 33Q20 28 26 27L23 34L18 38ZM18 40L21 42L19 46L17 43ZM39 52L45 46L43 51L36 55Z" fill="#fff7ee"/>
+   <path d="M34 18L41 21L34 26L28 21Z" fill="#ffcd60" stroke="#722f22" stroke-width="1.5"/>
+  </g>
+ </defs>
+ <use xlink:href="#bottle"/><use xlink:href="#bottle" x="64"/>
+ <path d="M17 34Q25 27 33 33Q41 38 47 32Q56 47 39 56H25Q12 49 17 34Z" fill="url(#red)"/>
+ <path d="M81 34Q89 27 97 33Q105 38 111 32Q120 47 103 56H89Q76 49 81 34Z" fill="url(#blue)"/>
+ <use xlink:href="#shine"/><use xlink:href="#shine" x="64"/>
+</svg>

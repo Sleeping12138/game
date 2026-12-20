@@ -2,7 +2,6 @@ extends SceneTree
 ## Independent local benchmark. Supply -- --samples=N to change repetitions.
 const Run = preload("res://scripts/run/run.gd")
 const Plan = preload("res://scripts/world/layout.gd")
-const Combat = preload("res://scripts/combat/combat.gd")
 const ITERATIONS = 100
 
 func _initialize() -> void:
@@ -15,22 +14,15 @@ func _initialize() -> void:
 	d.objects = layout.objects
 	for tile in d.layout.tiles:
 		d.seen[tile.id]=true
-	var engine = Combat.new()
-	engine.d = d
-	for spawn in d.layout.spawns:
-		var foe = engine.spawn_enemy(spawn.id,spawn.kind,spawn.pos)
-		if spawn.kind != "boss":
-			r.kill(foe.id,foe.kind,foe.rank,foe.home)
-			foe.dead=true
-			foe.hp=0
-	engine.fx.free()
-	engine.free()
 	for id in d.objects.keys():
 		var item = d.objects[id]
-		if item.kind=="loot" and d.bag.size()<20:
-			r.pickup(id)
 		if item.kind in ["pot","barrel","crate"]:
 			r.broken(id)
+		if item.kind=="chest" and not item.used:
+			r.open_chest(id)
+	for id in d.objects.keys():
+		if d.objects[id].kind=="loot" and d.bag.size()<20:
+			r.pickup(id)
 	var samples := ITERATIONS
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--samples="):

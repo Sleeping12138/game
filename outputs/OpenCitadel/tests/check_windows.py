@@ -36,6 +36,8 @@ import re
 assert any(n.endswith('-main.scn') for n in assets)
 for k in ['scripts/main.gdc','project.binary','scenes/main.tscn.remap','scripts/world/world.gdc','scripts/combat/combat.gdc','scripts/run/run.gdc']:
  assert k in assets and len(assets[k])>0
+for name in assets:
+ assert not name.startswith(("assets/monsters/", "assets/audio/boss.wav", "scripts/combat/brain.", "scripts/combat/monster_model.", "scripts/combat/kaykit_rig.")), name
 remaps=0
 for k,v in assets.items():
  if not k.endswith(('.remap','.import')):continue

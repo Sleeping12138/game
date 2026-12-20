@@ -1,22 +1,21 @@
 extends RefCounted
 ## Deterministic ground plan. The complete module list is persisted, including heights,
 ## walkable footprints, object identities and decoration seeds. Loot uses another stream.
-const VERSION = 4
+const Watershed = preload("res://scripts/world/watershed.gd")
+const Settings=preload("res://scripts/world/terrain_settings.gd")
+const Highlands=preload("res://scripts/world/highlands.gd")
+const Forest = preload("res://scripts/world/forest_spawns.gd")
+const VERSION = 7
+var config:Dictionary
 const OpenLand = preload("res://scripts/world/open_land.gd")
-const FOES = ["slime", "guard", "archer", "bat", "mushroom"]
-const ELITES = ["knight", "mage"]
 const X = Vector3.RIGHT
 const Z = Vector3.BACK
 var rng = RandomNumberGenerator.new()
 var tiles: Array
 var rooms: Dictionary
 var objects: Dictionary
-var spawns: Array
 var links: Array
 var failed: Array
-
-func _pop(pool: Array):
-	return pool.pop_at(rng.randi_range(0,pool.size()-1))
 
 func _tile(p: Vector3, s: Vector2, kind: String) -> Dictionary:
 	var t = {"pos":p, "size":s, "kind":kind, "id":tiles.size(), "seed":rng.randi(), "exits":[], "grade":Vector2.ZERO}
@@ -30,9 +29,6 @@ func _object(kind: String, p: Vector3, id = "", attrs = {}):
 	o.merge(attrs)
 	objects[id] = o
 
-func _enemy(kind, p, id = ""):
-	spawns.append({"kind":kind, "pos":p, "id":id if id!="" else "foe_"+str(spawns.size())})
-
 func _random_floor(flat = false):
 	return OpenLand.new().build(self,flat)
 
@@ -43,7 +39,6 @@ func _dress():
 			"entry":
 				_object("tablet",p+Vector3(2.7,0,1.35),"tablet")
 			"boss":
-				_enemy("boss",p,"boss")
 				_object("portal",p+Z*3.4,"portal")
 				_object("angel",p+Vector3(-4.2,0,-4.2),"angel")
 				continue
@@ -56,12 +51,15 @@ func _dress():
 				_object("letter",p,"letter")
 				_object("chest",p+t.normal*2.4,"vault",{"group":"vault"})
 
-func generate(seed_value: int) -> Dictionary:
+func generate(seed_value: int, options=null) -> Dictionary:
+	var resource=options if options!=null else Settings.preset(int(ProjectSettings.get_setting("terrain/preset",4)))
+	config=resource.values()
+	if config.world_seed>0:seed_value=config.world_seed
+	config.world_seed=seed_value
 	failed = []
 	for attempt in 5:
 		rng.seed = seed_value+attempt*5791
 		tiles = []
-		spawns = []
 		rooms = {}
 		objects = {}
 		links = []
@@ -73,14 +71,20 @@ func generate(seed_value: int) -> Dictionary:
 			continue
 		_dress()
 		var boss = objects.portal.pos-Z*3.4
-		var layout = {"version":VERSION, "open_field":true, "tiles":tiles, "links":links, "spawns":spawns, "spawn":Vector3.ZERO, "boss":boss, "retries":failed.duplicate(), "fallback":attempt==4, "rng_state":rng.state}
+		var layout = {"version":VERSION, "open_field":true, "tiles":tiles, "links":links, "spawns":[], "spawn":Vector3.ZERO, "boss":boss, "retries":failed.duplicate(), "fallback":attempt==4, "rng_state":rng.state}
 		if valid(layout):
-			return layout
+			var basin=Watershed.new()
+			basin.river_width=config.river_width
+			basin.lake_density=config.lake_density
+			basin.apply(layout,objects)
+			if Highlands.new().build(layout,objects,config) and Forest.new().populate(layout,objects):
+				return layout
 		failed.append(rng.seed)
 	push_error("Invalid fallback "+str(seed_value))
 	return {}
 
 static func valid(layout: Dictionary, speed = 5.0, jump = 8.0, gravity = 20.0) -> bool:
+	if layout.has("terrain"):return layout.validation.ok
 	var graph = {}
 	var needed = ["entry","boss","shop","forge","platform","stairs","ramp"]
 	for t in layout.tiles:
@@ -113,4 +117,7 @@ static func valid(layout: Dictionary, speed = 5.0, jump = 8.0, gravity = 20.0) -
 	return seen.size()==layout.tiles.size()
 
 static func height(tile, p: Vector3) -> float:
+	if tile.has("ground"):
+		return tile.ground[clampi(floori(p.z-tile.pos.z)+5,0,9)*10+clampi(floori(p.x-tile.pos.x)+5,0,9)]
+	if tile.has("heights"): return Watershed.floor_at(tile,p)
 	return tile.pos.y + (p.x-tile.pos.x)*tile.grade.x + (p.z-tile.pos.z)*tile.grade.y

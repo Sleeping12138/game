@@ -1,0 +1,210 @@
+{
+  "format": "maneki-vfx/0",
+  "name": "dusk_03_b_1",
+  "space": "3d",
+  "duration": 0.23,
+  "preview": {
+    "extent": 1.1,
+    "center": [
+      0,
+      0,
+      0
+    ],
+    "ground": -0.07
+  },
+  "layers": [
+    {
+      "id": "ivory",
+      "type": "sprite",
+      "role": "core",
+      "start": 0,
+      "life": 0.13,
+      "position": [
+        0,
+        0,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        21
+      ],
+      "size": 1.15,
+      "opacity": {
+        "curve": [
+          [
+            0,
+            1
+          ],
+          [
+            0.28,
+            0.92
+          ],
+          [
+            1,
+            0
+          ]
+        ],
+        "ease": "linear"
+      },
+      "material": {
+        "nodes": [
+          {
+            "id": "silhouette",
+            "op": "shape",
+            "shape": "star",
+            "points": 4,
+            "thickness": 0.112
+          }
+        ],
+        "color": "$core",
+        "alpha": "silhouette",
+        "emission": 1.7
+      }
+    },
+    {
+      "id": "filling",
+      "type": "sprite",
+      "role": "glow",
+      "start": 0,
+      "life": 0.16,
+      "position": [
+        0,
+        0,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        21
+      ],
+      "size": 0.67,
+      "opacity": {
+        "curve": [
+          [
+            0,
+            1
+          ],
+          [
+            0.28,
+            0.92
+          ],
+          [
+            1,
+            0
+          ]
+        ],
+        "ease": "linear"
+      },
+      "material": {
+        "nodes": [
+          {
+            "id": "silhouette",
+            "op": "shape",
+            "shape": "glow",
+            "thickness": 0.63
+          }
+        ],
+        "color": "$primary",
+        "alpha": "silhouette",
+        "emission": 1.8
+      }
+    },
+    {
+      "id": "chips",
+      "type": "burst",
+      "role": "sparks",
+      "shape": "spark",
+      "seed": 23,
+      "emit_shape": "sphere",
+      "emit_size": [
+        0.11,
+        0,
+        0
+      ],
+      "radial": 0,
+      "color": [
+        [
+          0.0,
+          "$tone2"
+        ],
+        [
+          0.5,
+          "$tone3"
+        ],
+        [
+          1.0,
+          "$tone4"
+        ]
+      ],
+      "speed": [
+        2.4,
+        6.5
+      ],
+      "lifetime": [
+        0.1,
+        0.204
+      ],
+      "size": [
+        0.045,
+        0.073
+      ],
+      "stretch": 0.036,
+      "emission": 1.9,
+      "size_over_life": [
+        [
+          0,
+          0.56
+        ],
+        [
+          0.13,
+          1
+        ],
+        [
+          0.78,
+          0.68
+        ],
+        [
+          1,
+          0.04
+        ]
+      ],
+      "alpha_over_life": [
+        [
+          0,
+          0.1
+        ],
+        [
+          0.1,
+          1
+        ],
+        [
+          0.64,
+          1
+        ],
+        [
+          1,
+          0
+        ]
+      ],
+      "start": 0,
+      "count": 14,
+      "life": 0.016,
+      "direction": [
+        -0.707,
+        0.21,
+        -0.707
+      ],
+      "spread": 0.29,
+      "drag": 2.1,
+      "gravity": -4
+    }
+  ],
+  "palette": {
+    "core": "#fffce4",
+    "primary": "#ffbd43",
+    "tone2": "#fffdda",
+    "tone3": "#ffe551",
+    "tone4": "#f69d1f"
+  }
+}

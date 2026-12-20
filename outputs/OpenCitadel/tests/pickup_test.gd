@@ -107,10 +107,7 @@ func test():
 	tap(KEY_E)
 	check(app.nearby.is_empty() and not d.objects[near].used,"fog guard")
 	d.seen=seen
-	d.locked=true
-	tap(KEY_E)
-	check(app.nearby.is_empty() and not d.objects[near].used,"arena guard")
-	d.locked=false
+	check(not d.locked,"free exploration")
 	app.find_nearby()
 	check(high not in app.nearby and far not in app.nearby and near in app.nearby,"height and distance guards")
 	app.pad.bind({"use":KEY_F})

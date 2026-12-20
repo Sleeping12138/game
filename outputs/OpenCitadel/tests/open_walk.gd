@@ -2,12 +2,16 @@ extends "res://tests/routes.gd"
 ## godot --headless --fixed-fps 60 -s res://tests/open_walk.gd
 ## Append -- --survey, -- --physical 14 or -- --direct 354 for individual checks.
 ## Inherits the existing test input driver with an isolated save folder under .godot.
-## A 2 m raster is sampled from the ground itself. No generator edges are read.
+## A 1 m raster is sampled from the ground itself. No generator edges are read.
 const Plan = preload("res://scripts/world/layout.gd")
-const DIRS = [Vector2i(2,0), Vector2i(0,2), Vector2i(-2,0), Vector2i(0,-2)]
-const FIRST = Vector2i(1,1)
+const Hike = preload("res://tests/alpine_path.gd")
+const DIRS = Hike.DIRECTIONS
+const FIRST = Vector2i.ZERO
 const FLAT = Vector3(1,0,1)
 const WALK_SEEDS = [1,14,354]
+var all_ground := 0
+var all_reached := 0
+var all_broad := 0
 var reached := 0
 var tested := 0
 var open_samples := 0
@@ -15,95 +19,92 @@ var total_checks := 0
 var fallbacks := 0
 var walks := 0
 var walk_frames := 0
+var metres_xz := 0.
 
-# Include the hero radius plus a steering margin. Breakables remain intact.
+# Sample actual tread centres independently of the generation flood.
 func occupy(land: Dictionary,p: Vector3,rx: float,rz: float):
-	var start=Vector2i(floori((p.x-rx-1)/2)*2+1,floori((p.z-rz-1)/2)*2+1)
-	for x in range(start.x,ceili(p.x+rx)+1,2):
-		for z in range(start.y,ceili(p.z+rz)+1,2):
-			if absf(x-p.x)<=rx and absf(z-p.z)<=rz:
+	for x in range(floori(p.x-rx),ceili(p.x+rx)):
+		for z in range(floori(p.z-rz),ceili(p.z+rz)):
+			if absf(x+.5-p.x)<=rx and absf(z+.5-p.z)<=rz:
 				land.erase(Vector2i(x,z))
 
-func ground_grid(layout: Dictionary, objects: Dictionary) -> Dictionary:
+func ground_grid(layout: Dictionary, objects: Dictionary, uplands:Dictionary) -> Dictionary:
 	var land={}
 	for t in layout.tiles:
-		# The auxiliary jumping course and the sealed cache are optional.
 		if t.kind in ["platform","secret","hidden"]: continue
 		var x0=roundi(t.pos.x-t.size.x*.5)
 		var z0=roundi(t.pos.z-t.size.y*.5)
-		for x in range(x0+1,x0+roundi(t.size.x),2):
-			for z in range(z0+1,z0+roundi(t.size.y),2):
-				land[Vector2i(x,z)]=t
+		for x in range(x0,x0+roundi(t.size.x)):
+			for z in range(z0,z0+roundi(t.size.y)):
+				var q:=Vector2i(x,z)
+				land[q]=Plan.height(t,Vector3(x+.5,0,z+.5))
+				if t.has("rock") and t.rock[(z-z0+1)*10+x-x0+1]>0:uplands[q]=true
 	for t in layout.tiles:
-		var offset=t.get("block",V)
 		for q in t.get("remnants",[]): occupy(land,t.pos+q,.95,.95)
-		if offset!=V: occupy(land,t.pos+offset,1.16,1.16)
+		for q in t.get("forest",[]): occupy(land,t.pos+q,.75,.75)
+		if t.has("block"): occupy(land,t.pos+t.block,.96,.96)
 	for o in objects.values():
 		if o.kind in ["crate","pot","barrel"] and not o.used:
-			occupy(land,o.pos,1.1,1.1)
+			occupy(land,o.pos,.94,.94)
 		if o.kind=="wall" and not o.used:
 			occupy(land,o.pos,1.1 if o.normal.x else 4.6,1.1 if o.normal.z else 4.6)
 	return land
 
-func passable(a: Dictionary,b: Dictionary,point: Vector2i) -> bool:
-	if a.id==b.id: return true
-	if a.grade==Vector2.ZERO and b.grade==Vector2.ZERO: return absf(a.pos.y-b.pos.y)<.05
-	var at=Vector3(point.x,0,point.y)
-	return absf(Plan.height(a,at)-Plan.height(b,at))<.05
+func inside_exit(p: Vector2i,center: Vector3) -> bool:
+	return maxf(absf(p.x+.5-center.x),absf(p.y+.5-center.z))<8.15
 
-func inside_boss(p: Vector2i,center: Vector3) -> bool:
-	return maxf(absf(p.x-center.x),absf(p.y-center.z))<8.15
-
-func scan(plan: Dictionary,objects: Dictionary,measure: bool) -> Dictionary:
-	var land=ground_grid(plan,objects)
+func scan(plan: Dictionary,objects: Dictionary) -> Dictionary:
+	var uplands:={}
+	var land=ground_grid(plan,objects,uplands)
 	if not land.has(FIRST): return {}
 	var queue=[FIRST]
-	var prev={FIRST:FIRST}
-	var i=0
+	var seen={FIRST:true}
+	var i:=0
 	var entry=null
-	var broad=0
+	var plains:=0
+	var limit:float=plan.terrain.auto_step_height+.001
 	while i<queue.size():
 		var here: Vector2i=queue[i]
 		i+=1
-		var exits=0
+		var exits:=0
 		for delta in DIRS:
 			var adj: Vector2i=here+delta
-			if not land.has(adj) or not passable(land[here],land[adj],here+delta/2): continue
-			if inside_boss(adj,plan.boss):
-				# Do not allow the route to a merchant to depend on defeating the boss.
-				if entry==null:
-					entry=adj
-					prev[entry]=here
+			if not land.has(adj) or absf(land[here]-land[adj])>limit: continue
+			if inside_exit(adj,plan.boss):
+				entry=adj
 				continue
-			if not prev.has(adj):
-				prev[adj]=here
+			if not seen.has(adj):
+				seen[adj]=true
 				queue.append(adj)
-			if measure:
-				var far=adj+delta
-				if land.has(far) and not inside_boss(far,plan.boss) and passable(land[adj],land[far],adj+delta/2):
-					exits+=1
-		if exits>=3: broad+=1
-	var available=land.size()
+			var clear:=true
+			for j in 3:
+				var far:Vector2i=adj+delta
+				if not land.has(far) or inside_exit(far,plan.boss) or absf(land[adj]-land[far])>limit:
+					clear=false
+					break
+				adj=far
+			if clear: exits+=1
+		if exits>=3:all_broad+=1
+		if not uplands.has(here):
+			plains+=1
+			if exits>=3:open_samples+=1
+	var available:=0
 	for p in land:
-		if inside_boss(p,plan.boss): available-=1
-	if measure:
-		reached+=queue.size()
-		tested+=available
-		open_samples+=broad
-	return {"prev":prev,"entry":entry,"ratio":float(queue.size())/maxi(1,available)}
+		if inside_exit(p,plan.boss):continue
+		all_ground+=1
+		if not uplands.has(p):available+=1
+	all_reached+=queue.size()
+	reached+=plains
+	tested+=available
+	return {"seen":seen,"entry":entry,"ratio":float(plains)/maxi(1,available)}
 
-func approach(prev: Dictionary,p: Vector3):
-	var center=Vector2i(floori(p.x/2)*2+1,floori(p.z/2)*2+1)
-	var chosen=null
-	var best=2.2
-	for dx in [-2,0,2]:
-		for dz in [-2,0,2]:
+func approach(seen: Dictionary,p: Vector3):
+	var center=Hike.Nav.cell(p)
+	for dx in range(-2,3):
+		for dz in range(-2,3):
 			var q=center+Vector2i(dx,dz)
-			var dist=Vector2(q).distance_to(Vector2(p.x,p.z))
-			if dist<best and prev.has(q):
-				chosen=q
-				best=dist
-	return chosen
+			if seen.has(q) and Hike.Nav.center(q).distance_to(p*FLAT)<2.2:return q
+	return null
 
 func validate_seed(value: int) -> float:
 	var gen=Plan.new()
@@ -113,54 +114,54 @@ func validate_seed(value: int) -> float:
 		faults+=1
 		return 0
 	if layout.fallback: fallbacks+=1
-	var result=scan(layout,gen.objects,true)
+	var result=scan(layout,gen.objects)
 	if result.is_empty() or result.entry==null:
-		printerr("FAIL no walkable boss approach ",value)
+		printerr("FAIL no walkable exit approach ",value)
 		faults+=1
 		return 0
+	for s in layout.spawns:
+		if s.kind!="morgas" and not result.seen.has(Hike.Nav.cell(s.pos)):
+			printerr("FAIL seed ",value," unreachable encounter ",s.id)
+			faults+=1
+	for goal in layout.objectives:
+		if not result.seen.has(Hike.Nav.cell(goal)):
+			printerr("FAIL seed ",value," unreachable target ",goal)
+			faults+=1
 	for key in ["shop","forge","altar","oath_1"]:
 		if key not in gen.objects and key not in ["shop","forge"]: continue
 		total_checks+=1
-		if not gen.objects.has(key) or approach(result.prev,gen.objects[key].pos)==null:
+		if not gen.objects.has(key) or approach(result.seen,gen.objects[key].pos)==null:
 			printerr("FAIL seed ",value," unreachable ",key)
 			faults+=1
 	if result.ratio<.95:
-		printerr("FAIL less than 95% main ground reachable seed ",value," ",result.ratio)
+		printerr("FAIL less than 95% non-mountain ground reachable seed ",value," ",result.ratio)
 		faults+=1
 	return result.ratio
 
-# Consecutive cardinal segments are combined, without smoothing through corners.
-func path_to(prev: Dictionary,dest) -> Array:
-	if dest==null: return []
-	var points=[]
-	var p: Vector2i=dest
-	var old=Vector2i.ZERO
-	while p!=FIRST:
-		var delta=p-prev[p]
-		if old!=delta: points.push_front(Vector3(p.x,0,p.y))
-		old=delta
-		p=prev[p]
-	points.push_front(Vector3(FIRST.x,0,FIRST.y))
-	return points
+func path_to(dest:Vector3,arena:=false) -> PackedVector3Array:
+	return Hike.route(world,d,player.position,dest,arena)
 
-func crossing(prev: Dictionary, kind: String):
-	# Measure both directions, including the two transitions at the summit.
-	# The route to the foot of the feature is computed on the raster.
-	var route=[]
+func crossing(kind: String):
+	var route:=[]
 	var tiles=d.layout.tiles
 	for t in tiles:
 		if t.kind!=kind: continue
-		route=[tiles[t.src].pos,t.pos,tiles[t.dst].pos]
+		var axis=Vector3(t.axis.x,0,t.axis.y)
+		# End at the first tread on either bank. The centre of the
+		# neighbouring 8 m parcel may now be on an unrelated bluff.
+		route=[t.pos-axis*4.5,t.pos,t.pos+axis*4.5]
 		if kind=="ramp":
+			route[2]=tiles[t.dst].pos
 			for other in tiles:
 				if other.kind=="stairs" and other.dst==t.dst:
 					route.append(other.pos)
-					route.append(tiles[other.src].pos)
+					route.append(other.pos-Vector3(other.axis.x,0,other.axis.y)*4.5)
 					break
 		break
 	check(route.size()==(5 if kind=="ramp" else 3),"feature present "+kind)
 	if faults: return
-	var path=path_to(prev,approach(prev,route[0]))
+	for i in [0,route.size()-1]:route[i].y=world.ground(route[i])
+	var path=path_to(route[0])
 	check(not path.is_empty(),"approach "+kind)
 	if faults: return
 	for p in path:
@@ -177,30 +178,34 @@ func crossing(prev: Dictionary, kind: String):
 	print("  crossed ",kind," and returned via ",route)
 
 # Terrain checks use the actual capsule and stream the live collision bodies.
-# Do not tick enemy AI while isolating terrain. No teleports and no jumps.
+# No teleports and no jumps.
 func march(to: Vector3) -> bool:
 	var initial_hp=d.hp
-	var limit=ceili(((to-player.position)*FLAT).length()/5./DT)+35
+	# Measure the 3D route over hills, including long uninterrupted climbs.
+	var span=(to-player.position)*FLAT
+	var limit=ceili(slope_distance(span.normalized(),span.length(),player.position)/5./DT)+35
 	for i in limit:
 		var v=(to-player.position)*FLAT
 		if v.length()<.061 and player.is_on_floor(): return true
 		await physics_frame
 		walk_frames+=1
+		var before=player.position
 		player.move_step(DT,v.normalized() if v.length()>.06 else V,false,5.,false)
+		metres_xz+=((player.position-before)*FLAT).length()
 		world.tick(DT,player)
 		d.pos=player.position
 		d.face=player.face
-		if d.pos.y<-.45 or d.hp<initial_hp: break
-	check(false,"terrain stop -> "+str(to))
+		if d.pos.y < d.layout.terrain.min_height-.1 or d.hp<initial_hp: break
+	check(false,"terrain stop at "+str(d.pos)+" -> "+str(to)+" floor "+str(world.ground(d.pos)))
 	return false
 
-func round_trip(points:Array,key:String):
+func round_trip(points:PackedVector3Array,key:String):
 	check(not points.is_empty(),"path to "+key)
 	if points.is_empty(): return
 	for p in points:
 		if not await march(p): return
 	check(near(key),"visible, active and in interaction range "+key)
-	check(not d.locked,"shop or forge before boss lock")
+	check(not d.locked,"service route remains open")
 	if key in ["shop","forge"]: check(world.is_safe(player.position),"sanctuary "+key)
 	if key=="shop": check(run.refresh() and d.refreshes==1,"merchant free refresh")
 	if key=="oath_1": check(run.open_chest(key) and not run.open_chest("oath_0"),"single reward")
@@ -221,76 +226,115 @@ func round_trip(points:Array,key:String):
 		if not await march(p): return
 	await march(V)
 
+func slope_distance(dir:Vector3,length_xz:=16.,origin:=Vector3.ZERO) -> float:
+	# Radial tests start at the glade. For quest routes use the current position.
+	var prev=origin
+	var length=0.
+	var steps=maxi(1,ceili(length_xz*4.))
+	for i in range(1,steps+1):
+		var p=origin+dir*(i*length_xz/steps)
+		p.y=world.ground(p)
+		length+=p.distance_to(prev)
+		prev=p
+	return length
+
+# A ray may point directly at a cliff. Keep each destination in its
+# 45 degree sector and at least 16 m along the requested compass direction.
+func radial_points() -> Array:
+	var points:=[]
+	var scores:=[]
+	for i in 8:
+		points.append(V)
+		scores.append(INF)
+	var result=scan(d.layout,d.objects)
+	for q in result.seen:
+		var p:=Hike.Nav.center(q)
+		if p.length_squared()<256:continue
+		var i:=posmod(roundi(-atan2(p.z,p.x)*4./PI),8)
+		var dir=X.rotated(UP,i*PI*.25)
+		var along=p.dot(dir)
+		if along<16.:continue
+		var score=(p-dir*16.).length_squared()
+		if score<scores[i]:
+			scores[i]=score
+			points[i]=p
+	return points
+
 func field_walk(value: int):
 	await start(value)
 	print("Physical seed ",value)
 	check(world.visible_at(V) and not world.visible_at(d.layout.boss),"spawn fog")
 	var before=walk_frames
+	var destinations=radial_points()
 	for i in 8:
 		var dir=X.rotated(UP,i*PI*.25)
 		var first_frame=walk_frames
-		if not await march(dir*16.): return
-		check(player.position.dot(dir)>=15.93 and absf(player.position.y)<.08,"16 m on open floor")
-		if not await march(V): return
-		check(walk_frames-first_frame<=386,"no detour for radial out and back")
+		var start_distance=metres_xz
+		# Aim for a tread centre at least 16 m out. Route around actual
+		# cliffs and solid props, then measure against this walking path.
+		var points=path_to(destinations[i])
+		check(destinations[i]!=V and not points.is_empty(),"radial approach "+str(i)+" "+str(destinations[i]))
+		if faults:return
+		var prev:=V
+		var cost:=0.
+		var flat_length:=0.
+		for p in points:
+			var span:Vector3=(p-prev)*FLAT
+			flat_length+=span.length()
+			cost+=slope_distance(span.normalized(),span.length(),prev)
+			if not await march(p):return
+			prev=p
+		check(player.position.dot(dir)>=15.93 and absf(player.position.y-world.ground(player.position))<.08,"16 m on sampled ground")
+		points.reverse()
+		for p in points:
+			if not await march(p):return
+		if not await march(V):return
+		check(metres_xz-start_distance<=2.*flat_length+.16,"no extra detour beyond planned bends")
+		var expected=ceili(2.*cost/5./DT)+4*points.size()
+		check(walk_frames-first_frame<=expected,"radial path vs terrain distance %d/%d"%[walk_frames-first_frame,expected])
 		walks+=1
-	print("  8 radial returns, 256 m, ",walk_frames-before," physics frames, revealed ",d.seen.size())
+	print("  8 radial returns of >=16 m per direction, ",walk_frames-before," physics frames, revealed ",d.seen.size())
 	check(d.layout.get("open_field",false),"physical test requires open field")
-	if faults: return
-	var data=scan(d.layout,d.objects,false)
-	check(not data.is_empty() and data.entry!=null,"physical test has a route to boss")
-	if faults: return
+	if faults:return
 	for kind in ["ramp","bridge"]:
-		await crossing(data.prev,kind)
-		if faults: return
+		await crossing(kind)
+		if faults:return
 	for key in ["shop","forge","altar","oath_1"]:
 		if d.objects.has(key):
-			await round_trip(path_to(data.prev,approach(data.prev,d.objects[key].pos)), key)
-			if faults: return
-	var path=path_to(data.prev,data.entry)
+			await round_trip(path_to(d.objects[key].pos),key)
+			if faults:return
+	var path=path_to(d.objects.portal.pos,true)
+	check(not path.is_empty(),"physical test has a route to portal")
+	if faults:return
 	for p in path:
-		if not await march(p): return
-	check(d.locked and not world.active(d.objects.portal),"boss arena entered while gate inactive")
-	var out=(path[-2]-path[-1]).normalized()
-	for i in 40:
-		await physics_frame
-		walk_frames+=1
-		player.move_step(DT,out,false,5.,false)
-		world.tick(DT,player)
-		d.pos=player.position
-		check(world.in_arena(d.pos) and d.locked,"arena perimeter collision")
+		if not await march(p):return
+	# The terrain-only march has not stepped combat yet.
+	check(not near("portal") and not d.locked and not run.can_exit_floor(),"gate inactive on arrival")
+	await step()
+	check(d.locked and not near("portal"),"arena sealed")
 	snapshot()
 	var saved=d.pos
 	await start(value,true)
-	check(d.locked and d.pos==saved and not world.active(d.objects.portal),"locked arena reload")
-	print("  locked and reloaded ",d.pos)
+	check(d.locked and d.pos==saved and not near("portal"),"sealed arena on reload")
+	await defeat_morgas()
+	check(near("portal") and run.can_exit_floor(),"gate opens on victory")
+	snapshot()
+	saved=d.pos
+	await start(value,true)
+	check(d.boss_dead and not d.locked and d.pos==saved and near("portal"),"open gate after reload")
+	path.reverse()
+	for p in path:
+		if not await march(p):return
+	check(not world.in_arena(player.position),"can walk back out of exit")
+	print("  returned from portal ",saved)
 
 func direct_field(value:int):
-	# Fresh run. Normal combat, no direct writes to player state or monster data.
 	await start(value)
 	check(d.layout.get("open_field",false),"physical test requires open field")
-	if faults: return
-	var data=scan(d.layout,d.objects,false)
-	check(not data.is_empty() and data.entry!=null,"physical test has a route to boss")
-	if faults: return
-	var points=path_to(data.prev,data.entry)
-	for p in points:
-		if d.locked: break
-		p.y=world.ground(p)
-		if not await walk(p,.16,false,1200):
-			check(false,"live route blocked -> "+str(p))
-			return
-	check(d.locked and d.kills==0 and d.gear.weapon.id=="rust","live boss: no required kills")
-	if not d.locked:return
-	note("direct entry, "+str(value))
-	check(await duel(combat.boss),"three-phase battle")
-	if not d.boss_dead:return
-	check(phase_seen.size()==3 and not d.locked and world.active(d.objects.portal),"unlocked portal")
-	var outside=d.layout.boss+(points[-2]-points[-1]).normalized()*10.5
-	check(await walk(outside,.2) and not world.in_arena(player.position),"leave cleared arena")
-	check(await walk(d.objects.portal.pos,.7),"return to live gate")
-	check(near("portal") and run.end_run("portal") and not run.can_continue(),"leave by portal")
-	note("portal settled, phases="+str(phase_seen.keys()))
+	if faults:return
+	await approach_portal()
+	check(d.gear.weapon.id=="rust" and d.level>1 and d.kills==1,"direct route with initial gear and only Morgas defeated")
+	finish()
 
 func test():
 	temp=ProjectSettings.globalize_path("res://.godot/"+temp.get_file())
@@ -307,9 +351,10 @@ func test():
 			if tested==0:break
 		if tested>0:
 			if open_samples<reached*.8:
-				printerr("FAIL fewer than 80% of reachable samples have 3 clear directions")
+				printerr("FAIL fewer than 80% of reachable non-mountain samples have 3 clear directions")
 				faults+=1
-			print("Mainland seeds=1..",samples," raster=2m outside boss, sealed cache and platforms; viable samples=",reached,"/",tested," min=",minimum," any 3 cardinal rays >=4m=",open_samples,"/",reached," service checks=",total_checks, " fallbacks=",fallbacks," failures=",faults)
+			print("All land seeds=1..",samples," raster=1m outside exit, sealed cache and platforms; walking access=",all_reached,"/",all_ground," any 3 cardinal rays >=4m=",all_broad,"/",all_reached)
+			print("Non-mountain cells (rock=0); walking access=",reached,"/",tested," min=",minimum," any 3 cardinal rays >=4m=",open_samples,"/",reached," service checks=",total_checks, " fallbacks=",fallbacks," failures=",faults)
 		if not faults and not args.has("--survey"):
 			for value in WALK_SEEDS:
 				await field_walk(value)

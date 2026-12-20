@@ -1,7 +1,16 @@
 extends CharacterBody3D
+const Stepper=preload("res://scripts/world/stepper.gd")
+var auto_step_height:=.38
 ## Movement root and hit capsule are independent from the selected visual.
 const GoldWarrior=preload("res://scripts/gold_warrior.gd")
 @export var use_blender_warrior:=true
+const SwimMotion=preload("res://scripts/swim_motion.gd")
+const HurtMotion=preload("res://scripts/hurt_motion.gd")
+const HitReaction=preload("res://data/hit_reaction.gd")
+var reaction:HurtMotion
+var combat_state:Dictionary
+var swim:SwimMotion
+var water:SwimMotion.Surface
 var avatar:GoldWarrior
 var body := Node3D.new()
 var rig := Node3D.new()
@@ -56,6 +65,7 @@ func _ready():
 	collision_layer=2
 	collision_mask=1
 	floor_snap_length=.32
+	floor_constant_speed=true
 	var col=CollisionShape3D.new()
 	col.shape=CapsuleShape3D.new()
 	col.shape.radius=.32
@@ -187,9 +197,25 @@ func blade(id):
 		piece(weapon,Vector3(w*.46,0,-.29-reach*.5),Vector3(.047,.084,reach),"fff3cd")
 		piece(weapon,Vector3(0,0,-.31-reach),Vector3(w,.172,.078),STEEL,4,0).rotation.x=-PI/2
 
+func in_water() -> bool:
+	return water!=null and water.covers_feet(global_position)
+
+func stop_land_actions(pad):
+	pad.cancel_sprint()
+	sprinting=false
+	# An interrupted land roll goes straight to recovery. Its movement,
+	# invulnerability and pose all read this same clock.
+	if Motion.phase(roll_cooldown)>=0.:
+		roll_cooldown=ROLL_COOLDOWN-Motion.DURATION
+		velocity.x=0.
+		velocity.z=0.
+
 func drive(dt:float,pad,speed:float,double:bool,can_roll:bool)->bool:
 	var v:Vector3=pad.move()
-	var started:bool=pad.presses.has("roll") and can_roll and is_on_floor() and roll_cooldown<=0.
+	var locked:=HitReaction.locked(combat_state)
+	var wet:=in_water()
+	if wet: stop_land_actions(pad)
+	var started:bool=not wet and not locked and pad.presses.has("roll") and can_roll and is_on_floor() and roll_cooldown<=0.
 	if started:
 		var intent:Vector3=pad.roll_vector if pad.roll_vector.length_squared()>.001 else v
 		if intent.length_squared()>.001: face=intent.normalized()
@@ -197,6 +223,10 @@ func drive(dt:float,pad,speed:float,double:bool,can_roll:bool)->bool:
 	var elapsed:=ROLL_COOLDOWN-roll_cooldown
 	roll_cooldown=maxf(0.,roll_cooldown-dt)
 	if roll_cooldown<.00001: roll_cooldown=0.
+	if locked:
+		sprinting=false
+		move_step(dt,Vector3.ZERO,false,0.,false)
+		return false
 	if elapsed<Motion.DURATION:
 		sprinting=false
 		var distance:=Motion.travel(elapsed+dt)-Motion.travel(elapsed)
@@ -204,6 +234,11 @@ func drive(dt:float,pad,speed:float,double:bool,can_roll:bool)->bool:
 	else:
 		sprinting=pad.running()
 		move_step(dt,v,pad.presses.has("jump"),speed*(Motion.RUN_SCALE if sprinting else 1.),double)
+	# The movement itself may cross the bank before combat runs this frame.
+	if not wet and (sprinting or elapsed<Motion.DURATION) and in_water():
+		stop_land_actions(pad)
+		velocity.x=v.x*speed
+		velocity.z=v.z*speed
 	return started
 
 func move_step(dt:float,v:Vector3,jump:bool,speed:float,double:bool):
@@ -215,17 +250,42 @@ func move_step(dt:float,v:Vector3,jump:bool,speed:float,double:bool):
 	if jump and (is_on_floor() or (double and jumps==1)):
 		jumps+=1
 		velocity.y=8
-	else: velocity.y-=20*dt
+	else:
+		velocity.y-=20*dt
+		if is_on_floor() and velocity.y<=0.:
+			Stepper.try_step(self,Vector3(velocity.x,0.,velocity.z)*dt,auto_step_height)
 	move_and_slide()
+
+func bind_combat(state:Dictionary):
+	combat_state=state
+	if avatar:
+		reaction=HurtMotion.new(avatar,state)
+		add_child(reaction.splash)
+
+func bind_water(surface):
+	water=surface
+	if avatar and surface:
+		swim=SwimMotion.new(avatar,surface)
+		add_child(swim.wake)
 
 func pose(dt:float,moving:bool,swing:float,ult:bool):
 	clock+=dt
 	body.rotation.y=atan2(-face.x,-face.z)
 	body.scale=Vector3.ONE*(1.5 if ult else 1.0)
-	var phase:=Motion.phase(roll_cooldown)
+	var disabled:=HitReaction.locked(combat_state) or (reaction!=null and reaction.death_time>=0.)
+	if disabled:
+		moving=false
+		swing=-1.
+	var phase:=-1. if disabled else Motion.phase(roll_cooldown)
 	rig.transform=GoldWarrior.roll_transform(phase)
 	if avatar:
-		avatar.animate(dt,moving,jumps>0 or absf(velocity.y)>.1,velocity.y,swing,flash,sprinting,phase)
+		if reaction: reaction.clear_pose()
+		if swim: swim.clear_pose()
+		avatar.animate(dt,moving,not is_on_floor() and (jumps>0 or absf(velocity.y)>.1),velocity.y,swing,flash,sprinting,phase)
+		if swim:
+			swim.update(dt,self,face,moving,not is_on_floor() and velocity.y>0.1,phase>=0.,swing,body.scale.y)
+		if reaction:
+			reaction.update(dt,self,swim,moving or not is_on_floor(),swing>=0. and swing<.74,phase>=0.)
 	else:
 		var cadence:=17. if sprinting else 12.
 		if phase<0.: rig.position.y=abs(sin(clock*cadence))*.068 if moving else .025*sin(clock*3)
@@ -241,9 +301,12 @@ func pose(dt:float,moving:bool,swing:float,ult:bool):
 	lamp.light_energy=6.2 if ult or flash>0 else 1.95
 	var from=global_position+Vector3.UP*.18
 	shadow_ray.from=from
-	shadow_ray.to=from-Vector3.UP*14
+	shadow_ray.to=from-Vector3.UP*110
 	var hit=get_world_3d().direct_space_state.intersect_ray(shadow_ray)
 	shadow.visible=not hit.is_empty()
 	if shadow.visible:
 		shadow.global_position=hit.position+hit.normal*.018
 		shadow.global_basis=Basis(Quaternion(Vector3.UP,hit.normal))
+		if reaction and reaction.grounded>0.:
+			var stretch:=Vector3(1.+.12*reaction.grounded,1.,1.+1.12*reaction.grounded)
+			shadow.global_basis*=Basis.looking_at(face,Vector3.UP).scaled_local(stretch)

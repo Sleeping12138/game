@@ -1,4 +1,5 @@
 extends Control
+const Forest=preload("res://scripts/ui/forest.gd")
 const INK=Color("101624")
 const PAPER=Color("f6efdc")
 const MUTED=Color("a5b6cc")
@@ -10,6 +11,7 @@ const GREEN=Color("6dddc0")
 const RED=Color("ff7765")
 const QUALITY=[PAPER,Color("68baff"),Color("de96f6"),GOLD]
 const CREST=preload("res://assets/warrior/WarriorFace.png")
+var skill_bar=preload("res://scripts/ui/skill_bar.gd").new()
 var app
 var run
 var d
@@ -82,98 +84,183 @@ func window_box(title,w=920,h=596,can_back=true):
 	if can_back: btn(o.x+w-115,o.y+14,92,43,"返回","back",false,true,18)
 	return o
 
-func bar(x,y,w,h,value,total,color,legend=""):
-	frame(Rect2(x,y,w,h),INK,Color("44506a"))
-	var extent=(w-4)*clampf(float(value)/maxf(1,total),0,1)
-	if extent>0:
-		draw_rect(Rect2(x+2,y+2,extent,h-4),color)
-		draw_rect(Rect2(x+2,y+2,extent,2),color.lightened(.24))
-	if legend!="":
-		tx(x+1,y+h/2+1,legend,16,INK,w,true)
-		tx(x,y+h/2,legend,16,Color.WHITE,w,true)
-
 func map_xy(p):
 	return Vector2(p.dot(pad.RIGHT),-p.dot(pad.FORWARD))
 
 # Keep the two projections independent. The player and compass are dynamic.
 var _charts=[{},{}]
-const MARKERS={"shop":"商","forge":"锻","altar":"祭","angel":"翼","chest":"宝","portal":"门","loot":"物","letter":"信"}
+const MARKERS={"shop":"商","forge":"锻","altar":"祭","angel":"翼","chest":"宝","loot":"物","letter":"信"}
 const CORNERS=[Vector3(-1,0,-1),Vector3(1,0,-1),Vector3(1,0,1),Vector3(-1,0,1)]
 
 const FIELD_TINT={
 	"moss":Color("528b75"),"ash":Color("866368"),
 	"heath":Color("a18857"),"ruin":Color("627995"),
-	"high":Color("acb4ca"),"platform":Color("65d8c8")
+	"high":Color("acb4ca"),"platform":Color("65d8c8"),
+	"water":Color("2789c4"),"bridge":Color("e3b372")
 }
-const FIELD_LABEL={"moss":"苔原","ash":"灰烬地","heath":"荒草甸","ruin":"旧城遗址","high":"高地","platform":"跳台"}
+const FIELD_LABEL={"moss":"苔原","ash":"灰烬地","heath":"荒草甸","ruin":"旧城遗址","high":"高地","platform":"跳台","water":"水域","bridge":"木桥"}
 
-# Share terrain vertices in exposed regions. Unseen neighbours never contribute
-# to a corner's tint. Islands and the raised paths keep their physical outlines.
-func _field_ground(rect,big):
-	var projection=rect.grow(-18 if big else -9)
-	if big:
-		# Side rail for the compass and terrain key.
-		projection.position.x+=132.
-		projection.size.x-=132.
-	elif not pad.mobile:
-		projection.size.y-=18.
-	var bounds=Rect2(map_xy(d.layout.spawn),Vector2.ZERO)
-	for t in d.layout.tiles:
-		var reach=Vector2.ONE*((t.size.x+t.size.y)*.353554)
-		var pos=map_xy(t.pos)
-		bounds=bounds.expand(pos+reach).expand(pos-reach)
-	var zoom=minf(projection.size.x/bounds.size.x,projection.size.y/bounds.size.y)
-	var origin=projection.get_center()-bounds.get_center()*zoom
-	var mesh=ArrayMesh.new()
+# Both chart sizes project the same XZ mesh. During a run, fog only lifts:
+# append newly exposed parcels rather than rescanning every previous shoreline.
+const WATER_BANDS=[Color("5acbd7"),FIELD_TINT.water,Color("195698")]
+const HEIGHT_CORNERS=[0,8,80,72]
+const QUAD=[0,1,2,0,2,3]
+var _terrain
+
+class Survey:
+	var key
+	var seen:Dictionary
+	var drawn={}
+	var corners={}
 	var points=PackedVector2Array()
 	var colors=PackedColorArray()
 	var faces=PackedInt32Array()
-	var shared={}
-	var known_area=0.
-	var total_area=0.
-	var opened=d.objects.get("wall",{}).get("used",false)
-	for t in d.layout.tiles:
-		if not opened and t.kind in ["hidden","secret"]: continue
-		var area=t.size.x*t.size.y
-		total_area+=area
-		if not d.seen.has(t.id): continue
-		known_area+=area
-		var tint=FIELD_TINT.get(t.get("biome","ruin"),FIELD_TINT.ruin)
-		var blend=true
-		match t.kind:
-			"high","ramp","stairs":
-				tint=FIELD_TINT.high
-				blend=false
-			"platform":
-				tint=FIELD_TINT.platform
-				blend=false
-			"bridge":
-				tint=Color("c6a67e")
-				blend=false
-		var half=Vector3(t.size.x*.5,0,t.size.y*.5)
-		var quad=[]
-		for signs in CORNERS:
-			var vertex=t.pos+signs*half
-			var at=points.size()
-			if blend and shared.has(vertex):
-				at=shared[vertex]
-				colors[at]+=tint
-			else:
-				if blend: shared[vertex]=at
-				points.append(origin+map_xy(vertex)*zoom)
-				colors.append(tint)
-			quad.append(at)
-		for i in [0,1,2,0,2,3]: faces.append(quad[i])
-	for index in colors.size():
-		colors[index]/=colors[index].a
-	if not points.is_empty():
+	var mesh=ArrayMesh.new()
+	var water_map=false
+	var explored=0
+	var bounds=Rect2()
+	var opened=false
+
+	func _init(id,visible,extent):
+		key=id
+		seen=visible
+		bounds=extent
+
+	# Running average of the visible parcels sharing this corner only.
+	func corner(at:Vector2,color:Color,blend:bool) -> int:
+		if blend and corners.has(at):
+			var stored:Vector2i=corners[at]
+			stored.y+=1
+			colors[stored.x]=colors[stored.x].lerp(color,1./stored.y)
+			corners[at]=stored
+			return stored.x
+		var index=points.size()
+		if blend: corners[at]=Vector2i(index,1)
+		points.append(at)
+		colors.append(color)
+		return index
+
+	func strip(r:Rect2,tint:Color):
+		var at=points.size()
+		points.append(r.position)
+		points.append(Vector2(r.end.x,r.position.y))
+		points.append(r.end)
+		points.append(Vector2(r.position.x,r.end.y))
+		for i in 4: colors.append(tint)
+		for i in QUAD: faces.append(at+i)
+
+	func rebuild():
+		mesh=ArrayMesh.new()
+		if points.is_empty(): return
 		var data=[]
 		data.resize(Mesh.ARRAY_MAX)
 		data[Mesh.ARRAY_VERTEX]=points
 		data[Mesh.ARRAY_COLOR]=colors
 		data[Mesh.ARRAY_INDEX]=faces
 		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,data)
-	return {"mesh":mesh,"origin":origin,"zoom":zoom,"explored":floori(known_area*100/maxf(total_area,1.))}
+
+# Coalesce equal depth classes into strips. Do not sample the outer halo:
+# it contains terrain belonging to parcels that may still be hidden.
+func _field_details(t:Dictionary,extent:Rect2):
+	if t.has("depth") and t.kind!="bridge":
+		var depths:PackedFloat32Array=t.depth
+		for row in 8:
+			var start=0
+			var band=-1
+			for x in 9:
+				var depth=depths[(row+1)*10+x+1] if x<8 else 0.
+				var next=-1 if depth<=0. else (0 if depth<.16 else 1 if depth<.46 else 2)
+				if next==band: continue
+				if band>=0:
+					var r=Rect2(extent.position+Vector2(start,row),Vector2(x-start,1))
+					_terrain.strip(r,WATER_BANDS[band])
+				band=next
+				start=x
+	if t.has("deck"):
+		var deck=extent.intersection(t.deck)
+		if deck.has_area(): _terrain.strip(deck,FIELD_TINT.bridge)
+
+func _relief(base:Color,height:float) -> Color:
+	if height>5.:
+		return base.lightened(.30).lerp(Color("c8d9e4"),smoothstep(5.,65.,height)*.85)
+	var amount=clampf(.085*height-.075,-.17,.3)
+	return base.lightened(amount) if amount>0 else base.darkened(-amount)
+
+func _field_parcel(t:Dictionary):
+	var tint=FIELD_TINT.get(t.get("biome","ruin"),FIELD_TINT.ruin)
+	var blend=true
+	match t.kind:
+		"high","ramp","stairs":
+			tint=FIELD_TINT.high
+			blend=false
+		"platform":
+			tint=FIELD_TINT.platform
+			blend=false
+		"bridge":
+			tint=FIELD_TINT.bridge
+			blend=false
+	var half=Vector3(t.size.x*.5,0,t.size.y*.5)
+	var quad=[]
+	var relief=blend and t.has("heights")
+	for k in CORNERS.size():
+		var vertex=t.pos+CORNERS[k]*half
+		var color=_relief(tint,t.heights[HEIGHT_CORNERS[k]]) if relief else tint
+		quad.append(_terrain.corner(Vector2(vertex.x,vertex.z),color,blend))
+	var center=Vector2(t.pos.x,t.pos.z)
+	if relief:
+		var middle=_terrain.corner(center,_relief(tint,t.heights[40]),false)
+		for k in 4:
+			_terrain.faces.append(quad[k])
+			_terrain.faces.append(quad[(k+1)%4])
+			_terrain.faces.append(middle)
+	else:
+		for i in QUAD: _terrain.faces.append(quad[i])
+	if t.has("depth") or t.has("deck"):
+		_terrain.water_map=true
+		_field_details(t,Rect2(center-t.size*.5,t.size))
+
+func _survey():
+	var opened=d.objects.get("wall",{}).get("used",false)
+	var key=[d.run_id,d.floor]
+	var changed=not _terrain or _terrain.key!=key or not is_same(_terrain.seen,d.seen)
+	if changed or _terrain.drawn.size()>d.seen.size() or (_terrain.opened and not opened):
+		var bounds=Rect2(map_xy(d.layout.spawn),Vector2.ZERO)
+		for t in d.layout.tiles:
+			var reach=Vector2.ONE*((t.size.x+t.size.y)*.353554)
+			var pos=map_xy(t.pos)
+			bounds=bounds.expand(pos+reach).expand(pos-reach)
+		_terrain=Survey.new(key,d.seen,bounds)
+	elif _terrain.drawn.size()==d.seen.size() and _terrain.opened==opened:
+		return
+	_terrain.opened=opened
+	var known_area=0.
+	var total_area=0.
+	for t in d.layout.tiles:
+		if not opened and t.kind in ["hidden","secret"]: continue
+		var area=t.size.x*t.size.y
+		total_area+=area
+		if not d.seen.has(t.id): continue
+		known_area+=area
+		if not _terrain.drawn.has(t.id):
+			_field_parcel(t)
+			_terrain.drawn[t.id]=true
+	_terrain.explored=floori(known_area*100/maxf(total_area,1.))
+	_terrain.rebuild()
+
+func _field_ground(rect,big):
+	_survey()
+	var projection=rect.grow(-18 if big else -9)
+	if big:
+		projection.position.x+=132.
+		projection.size.x-=132.
+	elif not pad.mobile:
+		projection.size.y-=18.
+	var bounds:Rect2=_terrain.bounds
+	var zoom=minf(projection.size.x/bounds.size.x,projection.size.y/bounds.size.y)
+	var origin=projection.get_center()-bounds.get_center()*zoom
+	var projection_xz=Transform2D(map_xy(Vector3.RIGHT)*zoom,map_xy(Vector3.BACK)*zoom,origin)
+	return {"mesh":_terrain.mesh,"projection":projection_xz,"origin":origin,"zoom":zoom,
+		"water_map":_terrain.water_map,"explored":_terrain.explored,"seen":d.seen}
 
 # A chest group can span several metres but usually projects to less than one
 # label. Anchor its marker at the centre of the *visible* choices only.
@@ -184,7 +271,7 @@ func _chart_icons(origin,zoom,field):
 		var obj=d.objects[id]
 		if not MARKERS.has(obj.kind) or not app.world.active(obj) or not app.world.visible_at(obj.pos): continue
 		var p=origin+map_xy(obj.pos)*zoom
-		var tint=GREEN if obj.kind in ["shop","forge","angel","portal"] else GOLD
+		var tint=GREEN if obj.kind in ["shop","forge","angel"] else GOLD
 		if field and obj.kind=="chest" and obj.has("group"):
 			if groups.has(obj.group):
 				var previous=groups[obj.group]
@@ -218,16 +305,17 @@ func _field_key(rect,chart):
 	var top=rect.position.y+146.
 	draw_line(Vector2(left+113,rect.position.y+23),Vector2(left+113,rect.end.y-23),EDGE,1)
 	for biome in FIELD_LABEL:
+		if not chart.water_map and biome in ["water","bridge"]: continue
 		draw_rect(Rect2(left,top-6,13,13),FIELD_TINT[biome])
 		tx(left+24,top,FIELD_LABEL[biome],17,PAPER)
-		top+=32.
+		top+=24. if chart.water_map else 32.
 	draw_line(Vector2(left,top-4),Vector2(left+91,top-4),EDGE,1)
 	tx(left,top+23,"已探索",15,MUTED)
 	tx(left,top+50,"%d%%"%chart.explored,23,PAPER)
-	if not d.boss_dead:
-		var delta=d.layout.boss-d.pos
-		tx(left,top+89,"守门人",15,MUTED)
-		tx(left,top+115,"%d 米"%roundi(Vector2(delta.x,delta.z).length()),21,GOLD)
+	var delta=Forest.destination(d)-d.pos
+	Forest.marker(self,Vector2(left+10,top+88),false)
+	tx(left+27,top+89,"传送门" if d.boss_dead else "鹿神祭场",15,MUTED)
+	tx(left,top+115,"%d 米"%roundi(Vector2(delta.x,delta.z).length()),21,GREEN if d.boss_dead else RED)
 
 func make_chart(rect,stamp):
 	var mid=rect.get_center()
@@ -262,13 +350,13 @@ func make_chart(rect,stamp):
 
 func map_draw(rect,big=false):
 	frame(rect,Color("0a1020ee"),EDGE)
-	var stamp=[d.run_id,d.floor,rect,d.seen.size(),d.objects.size(),d.revision,d.angel,d.boss_dead]
+	var stamp=[d.run_id,d.floor,rect,d.seen.size(),d.objects.size(),d.revision,d.angel]
 	var chart=_charts[int(big)]
 	var field=d.layout.get("open_field",false)
 	if field:
 		var opened=d.objects.get("wall",{}).get("used",false)
 		var surface=[d.run_id,d.floor,rect,d.seen.size(),opened,pad.mobile]
-		if chart.get("surface")!=surface:
+		if chart.get("surface")!=surface or not is_same(chart.get("seen"),d.seen):
 			chart=_field_ground(rect,big)
 			chart.surface=surface
 			_charts[int(big)]=chart
@@ -281,11 +369,19 @@ func map_draw(rect,big=false):
 		_charts[int(big)]=chart
 	var zoom=chart.zoom
 	var origin=chart.origin
-	if chart.mesh.get_surface_count(): draw_mesh(chart.mesh,null)
+	if chart.mesh.get_surface_count(): draw_mesh(chart.mesh,null,chart.get("projection",Transform2D.IDENTITY))
 	var hero=origin+map_xy(d.pos)*zoom
-	var b=origin+map_xy(d.layout.boss)*zoom
 	var pins=[hero]
-	if not d.boss_dead: pins.append(b)
+	# The altar and then the open portal remain visible through the fog.
+	var target=origin+map_xy(Forest.destination(d))*zoom
+	var goal=target
+	if big:
+		goal=_field_pin(target,pins,rect.grow(-14))
+	elif target.distance_to(hero)<14.:
+		var toward=hero.direction_to(target)
+		goal=hero+toward*16.
+		if toward.is_zero_approx() or not rect.grow(-9.).has_point(goal):
+			goal=hero+hero.direction_to(rect.get_center())*16. if hero!=rect.get_center() else hero+Vector2.UP*16.
 	for icon in chart.icons:
 		var p=icon[0]
 		if big and icon[2]!="loot":
@@ -300,9 +396,8 @@ func map_draw(rect,big=false):
 			diamond(p,4.5,INK)
 			diamond(p,3.,icon[1])
 		else: diamond(p,3 if big else 1.6,icon[1])
-	if not d.boss_dead:
-		diamond(b,13 if big else 6,Color("e34051"))
-		diamond(b,5 if big else 2,PAPER)
+	if goal!=target: draw_line(goal,target,GREEN if d.boss_dead else RED,2,true)
+	Forest.marker(self,goal,big)
 	var u=map_xy(d.face)
 	draw_circle(hero,7 if big else 4,INK)
 	draw_circle(hero,5 if big else 3,Color.WHITE)
@@ -326,13 +421,14 @@ func orb(pos,r,cmd,label,tint,info=""):
 	if pad.active(cmd): draw_circle(pos,r-6,Color(tint,.35))
 	tx(pos.x-r,pos.y-(9 if info!="" else 0),label,20,tint,2*r,true)
 	if info!="": tx(pos.x-r,pos.y+15,info,15,PAPER,2*r,true)
-	actions.append([Rect2(pos-Vector2.ONE*r,Vector2.ONE*2*r),cmd])
+	if cmd!="": actions.append([Rect2(pos-Vector2.ONE*r,Vector2.ONE*2*r),cmd])
 
 func movement_hud(x,end,y):
+	var wet=app.player.in_water()
 	var sprint=app.player.sprinting
 	var cooldown=app.player.roll_cooldown
 	var restored=1.-clampf(cooldown/app.player.ROLL_COOLDOWN,0.,1.)
-	var tint=GREEN if cooldown<=0 else MUTED
+	var tint=GREEN if not wet and cooldown<=0 else MUTED
 	if pad.mobile:
 		var moving=pad.fingers.values().has("move")
 		var center=pad.origin if moving else Vector2(x+145,y-149)
@@ -341,47 +437,41 @@ func movement_hud(x,end,y):
 		draw_circle(center+pad.stick*70,34,Color(GREEN,.8) if sprint else Color("becde0aa"))
 		if not moving:
 			frame(Rect2(x+43,y-51,204,32))
-			tx(x+43,y-35,"同向连推两次，推住奔跑",16,PAPER,204,true)
+			tx(x+43,y-35,"水中不可奔跑或翻滚" if wet else "同向连推两次，推住奔跑",16,PAPER,204,true)
 		orb(Vector2(end-94,y-111),71,"attack","攻击",GOLD)
 		orb(Vector2(end-218,y-64),41,"jump","跳跃",PAPER)
 		var roll=Vector2(end-213,y-151)
-		orb(roll,41,"roll","翻滚",tint)
-		if cooldown>0: draw_arc(roll,39,-PI*.5,TAU*restored-PI*.5,48,GREEN,3,true)
-		orb(Vector2(end-80,y-234),48,"ult","战神",GOLD if d.energy==100 else MUTED,str(d.energy)+"%")
+		orb(roll,41,"" if wet else "roll","翻滚",tint)
+		if not wet and cooldown>0: draw_arc(roll,39,-PI*.5,TAU*restored-PI*.5,48,GREEN,3,true)
 	else:
-		frame(Rect2(x,y-118,303,99))
-		tx(x+4,y-98,"攻击"+hint("attack"),18,PAPER,97,true)
-		tx(x+103,y-98,"跳跃"+hint("jump"),18,PAPER,97,true)
-		tx(x+202,y-98,"翻滚"+hint("roll"),18,tint,97,true)
-		if cooldown>0:
-			draw_rect(Rect2(x+215,y-83,71,3),EDGE)
-			draw_rect(Rect2(x+215,y-83,71*restored,3),GREEN)
-		tx(x+4,y-68,"战神降临"+hint("ult")+"      互动"+hint("use"),16,GOLD,295,true)
-		tx(x+4,y-40,"奔跑中" if sprint else "双击同一方向键并按住可奔跑",16,GREEN if sprint else MUTED,295,true)
+		# Keep the movement reminders clear of the wider bottom bar.
+		var w=177.
+		frame(Rect2(x,y-113,w,95),Color("0b101bce"),Color("716247"))
+		tx(x+2,y-92,"攻击"+hint("attack")+"    跳跃"+hint("jump"),16,PAPER,w-4,true)
+		tx(x+2,y-64,"翻滚"+hint("roll")+"    互动"+hint("use"),16,tint,w-4,true)
+		if not wet and cooldown>0:
+			draw_rect(Rect2(x+21,y-51,54,2),EDGE)
+			draw_rect(Rect2(x+21,y-51,54*restored,2),GREEN)
+		var tip="奔跑中" if sprint else "同向双击并按住奔跑"
+		tx(x+2,y-36,"水中不可奔跑或翻滚" if wet else tip,15,GREEN if sprint else MUTED,w-4,true)
 
 func play_hud():
 	var x=margin
 	var end=size.x-x
 	var y=size.y
 	if app.danger>0: draw_rect(Rect2(Vector2.ZERO,size),Color(.9,.13,.1,app.danger*.31))
-	var stats=run.stats()
-	frame(Rect2(x,20,303,99))
-	draw_texture_rect(CREST,Rect2(x+9,27,61,61),false)
-	tx(x+2,100,"Lv. %d"%d.level,17,GOLD,75,true)
-	bar(x+78,30,213,23,d.hp,stats.hp,Color("c6424e"),"生命   %d / %d"%[ceil(d.hp),stats.hp])
-	bar(x+78,59,213,22,d.mp,stats.mp,Color("286cb4"),"魔法   %d / %d"%[d.mp,stats.mp])
-	bar(x+78,87,213,21,d.energy,100,Color("c58029"),"战神   %d / 100"%d.energy if d.ult<=0 else "降临   %.1f 秒"%d.ult)
-	if d.locked:
-		var boss=app.combat.boss
-		frame(Rect2(cx-228,20,456,74))
-		center_line(42,"王城守门人    ·    阶段 %d"%boss.phase,20,GOLD)
-		bar(cx-212,61,424,19,boss.hp,boss.max_hp,Color("aa3349"),"%d / %d"%[ceil(boss.hp),boss.max_hp])
+	Forest.compass(self)
+	Forest.effects(self)
+	if d.locked and d.enemies.has("morgas"): Forest.boss(self,d.enemies.morgas)
 	map_draw(Rect2(end-165,20,165,153))
 	frame(Rect2(end-165,173,165,36))
 	tx(end-165,191,"地下一层  ·  %d 金"%d.gold,16,GOLD,165,true)
 	btn(end-268,20,91,45,"暂停"+hint("pause"),"pause",false,true,16)
-	btn(end-268,73,91,45,"背包"+hint("bag"),"bag",false,true,16)
-	btn(end-268,126,91,45,"属性"+hint("stats"),"stats",false,true,16)
+	var portrait=Rect2(end-268,73,91,100)
+	frame(portrait,GHOST,GOLD if portrait.has_point(hovered) else EDGE)
+	draw_texture_rect(CREST,Rect2(end-255,78,65,65),false)
+	tx(portrait.position.x,154,"属性"+hint("stats"),16,PAPER,91,true)
+	actions.append([portrait,"stats"])
 	if not pad.mobile: tx(end-164,153,"地图"+hint("map"),14,MUTED,163,true)
 	if app.current!="" and d.objects.has(app.current):
 		var ob=d.objects[app.current]
@@ -390,27 +480,6 @@ func play_hud():
 		elif app.nearby.size()>1: label="附近物品 × %d"%app.nearby.size()
 		elif ob.kind=="loot": label="背包已满 · 查看"
 		var px=end-264 if pad.mobile else cx-128
-		btn(px,y-339 if pad.mobile else y-195,256,54,label+hint("use"),"use",true)
-	var level="经验   %d / %d"%[d.xp,run.need_xp()]
-	bar(cx-250,y-38,500,19,d.xp,run.need_xp(),Color("438f77"),level)
+		btn(px,y-273 if pad.mobile else y-218,256,54,label+hint("use"),"use",true)
 	movement_hud(x,end,y)
-	for i in 3:
-		var key="s"+str(i+1)
-		var title="未学习"
-		var cd=""
-		if i<d.skills.size():
-			var s=d.skills[i]
-			title=run.SKILLS[s.id].title
-			cd="%.1f 秒"%s.cd if s.cd>0 else "Lv.%d"%s.level
-		if pad.mobile: orb(Vector2(end-[340,311,213][i],y-[100,195,238][i]),43,key,title,GREEN if cd!="" else MUTED,cd)
-		else:
-			var left=cx-249+i*125
-			frame(Rect2(left,y-118,118,61))
-			tx(left,y-98,title,18,GREEN if cd!="" else MUTED,118,true)
-			tx(left,y-72,pad.key_title(key)+"   "+cd,15,PAPER,118,true)
-	if not pad.mobile:
-		btn(cx+126,y-118,118,61,"战神"+hint("ult"),"ult",d.energy==100,d.energy==100,17)
-	for i in 2:
-		var key=["hp","mp"][i]
-		var pt=Vector2(x+74+i*99,181) if pad.mobile else Vector2(end-198+i*106,y-76)
-		orb(pt,40,key,["生命","魔法"][i],RED if i==0 else Color("71bfff"),"×%d"%run.potion_count(key)+("" if pad.mobile else "  ["+pad.key_title(key)+"]"))
+	skill_bar.draw(self)

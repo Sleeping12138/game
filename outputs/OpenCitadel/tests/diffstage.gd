@@ -17,10 +17,6 @@ func exercise():
 		var last=d.pos
 		for tile in d.layout.tiles:
 			if tile.kind=="secret" or tile.kind=="hidden":d.objects.wall.used=true
-			if tile.kind=="boss":
-				d.locked=false
-				d.boss_dead=true
-				d.angel=true
 			for i in 3:
 				h.position=last.lerp(tile.pos,(i+1)/3.)
 				d.elapsed+=.17
@@ -46,7 +42,11 @@ func record(w,d,n,i):
 		if not collision.has(tile.get_instance_id()):
 			var all=[]
 			for sh in tile.find_children("*","CollisionShape3D",true,false):
-				all.append([sh.global_transform,sh.shape.size,sh.get_parent().collision_layer])
+				var geometry
+				if sh.shape is ConcavePolygonShape3D: geometry=sh.shape.get_faces()
+				elif sh.shape is ConvexPolygonShape3D: geometry=sh.shape.points
+				else: geometry=sh.shape.size
+				all.append([sh.global_transform,geometry,sh.get_parent().collision_layer])
 			collision[tile.get_instance_id()]=hash(all)
 		shapes.append(collision[tile.get_instance_id()])
 		if tile.visible:
@@ -63,9 +63,12 @@ func visible_geometry(node):
 		var key=mm.get_instance_id()
 		if not mesh.has(key):
 			var data=[]
-			for i in mm.instance_count:data.append([mm.get_instance_transform(i),mm.get_instance_color(i)])
+			for i in mm.instance_count:
+				var color=mm.get_instance_color(i) if mm.use_colors else Color.WHITE
+				var custom=mm.get_instance_custom_data(i) if mm.use_custom_data else Color.BLACK
+				data.append([mm.get_instance_transform(i),color,custom])
 			mesh[key]=hash(data)
-		visible.append([m.global_transform,mm.mesh.get_class(),mesh[key]])
+		visible.append([m.global_transform,mm.mesh.get_class(),mm.visible_instance_count,mesh[key]])
 	for m in node.find_children("*","OmniLight3D",true,false):
 		visible.append([m.global_transform,m.light_energy,m.light_color])
 	var ordered=visible.map(func(e):return hash(e))

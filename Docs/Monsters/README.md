@@ -1,14 +1,14 @@
-# 城堡原野试玩 · KayKit 怪物 v001
+# 城堡原野试玩 · KayKit 怪物 v001（历史存档）
 
 [原野替换前](OpenCitadel-before.png) · [原野替换后](OpenCitadel-after.png) · [守门人冲锋](OpenCitadel-charge.png) · [Android 群战](OpenCitadel-android.png) · [正侧背](views.png) · [动作关键帧](actions.png)
 
-[OpenCitadel](../../outputs/OpenCitadel/project.godot) 已启用全部八种怪物。下图在 Godot 4.8 的原野起点拍摄。两次使用种子 354、同一正交相机和相同的八个站位。内部画幅 640×360，窗口 1280×720。合影为便于比较而摆放，实际开局仍从安全区出发，在原野各处遇敌。
+[OpenCitadel](../../outputs/OpenCitadel/project.godot) 已移除本页记录的八种怪物。下文描述当时的版本。下图在 Godot 4.8 的原野起点拍摄。两次使用种子 354、同一正交相机和相同的八个站位。内部画幅 640×360，窗口 1280×720。合影为便于比较而摆放，实际开局仍从安全区出发，在原野各处遇敌。
 
 ![连续原野起点的八种新怪物](OpenCitadel-after.png)
 
 ## 来源与改动
 
-[Kay Lousberg 的 KayKit Skeletons Free 1.1](https://kaylousberg.itch.io/kaykit-skeletons) 随附 [CC0 许可](../../outputs/OpenCitadel/assets/monsters/KayKit_License.txt)。使用免费版四种角色、武器配件、Idle_A 和 Walking_A。免费版没有守门人，使用 Warrior 改造。泥团、蝠和蘑菇以原物种为基础重新制作，脸部取自 Minion 头骨和眼睛。命中、追击、投射物类型、首领阶段、召唤、掉落和存档 ID 保持原样。
+[Kay Lousberg 的 KayKit Skeletons Free 1.1](https://kaylousberg.itch.io/kaykit-skeletons) 随附 [CC0 许可](KayKit_License.txt)。使用免费版四种角色、武器配件、Idle_A 和 Walking_A。免费版没有守门人，使用 Warrior 改造。泥团、蝠和蘑菇以原物种为基础重新制作，脸部取自 Minion 头骨和眼睛。命中、追击、投射物类型、首领阶段、召唤、掉落和存档 ID 保持原样。
 
 每个角色 GLB 含一个蒙皮网格、一个材质和三个独立动作 `idle`、`walk`、`attack`。下表中高度是 Blender 回读源场景后带装备的待机起始帧，从地面原点到最高顶点。三角面为导出的基础网格，包含武器的行已分列单件和总数。
 
@@ -25,17 +25,17 @@
 
 共 16 个 GLB，合计 1,531,204 字节。每个角色与每件挂件各一份时共 14,128 个三角面。每件装备一个材质，装备和身体在引擎中共用顶点色材质，王冠按阶段切换。卫兵、弓手和骑士本体超过原型软预算。保留了眼眶、手部、骨骼关节和头部轮廓。已合并材质、焊接 UV 缝的重复点并对躯干和四肢减面。行走采样中脚底最深约低于地面 1.7 厘米。飞蝠基础离地高度由原游戏控制，约 1.95 米。
 
-## 接入与回退
+## 旧版实现
 
-- [资源目录](../../outputs/OpenCitadel/assets/monsters/) 的模型局部 +Z 朝前。骨名为 `head`、`weapon_socket`、`shield_socket`。人形保持共用骨架，通过 `BoneAttachment3D` 连接独立挂件。非人形保留 `Body/RightHand` 空节点。
-- [视觉层](../../outputs/OpenCitadel/scripts/combat/monster_model.gd) 继续管理血条、影子、遮挡、受击与王冠颜色。[装配与动画](../../outputs/OpenCitadel/scripts/combat/kaykit_rig.gd) 用敌人现有时钟采样，受击、预警、伤害窗口与位移由原战斗系统管理。移除 `LOADOUT` 中任意一项即可单独恢复该种怪物的原程序模型。
+- 原模型局部 +Z 朝前。骨名为 `head`、`weapon_socket`、`shield_socket`。人形保持共用骨架，通过 `BoneAttachment3D` 连接独立挂件。非人形保留 `Body/RightHand` 空节点。
+- 旧视觉层负责血条、影子、遮挡、受击与王冠颜色。装配与动画用敌人现有时钟采样，受击、预警、伤害窗口与位移由原战斗系统管理。
 - 开发机美术目录为 `Art/monsters/kaykit_skeletons/v001/`，按仓库约定保留在本机，含下载包、可编辑场景、构建脚本、回读结果、独立测试项目及战斗录像。游戏运行无需 Blender。
 
 ## 原野验证
 
 Blender 5.3.1 回读了 8 个源场景和 16 个 GLB。逐顶点检查骨骼权重，每点最多 4 根骨骼。Godot 4.8 独立导入后对 24 段动作各采样 61 帧，未测到根节点漂移。原野实景中分别检查待机、行走、蓄力和出招，32 次挂点采样的最大位置误差小于 0.001 毫米。
 
-- 先单独接入卫兵，确认对象池与旧程序模型共存后再接入全组。八种模型通过 [113 项外观测试](../../outputs/OpenCitadel/tests/monster_rig_test.gd) 和 135 项对象池检查。战斗与翻滚 55 项、单局和存档 156 项、拾取与背包 113 项、战士 49 项、界面 74 项、移动 45 项和移动显示 36 项均通过。
+- 先单独接入卫兵，确认对象池与旧程序模型共存后再接入全组。八种模型通过 113 项外观测试 和 135 项对象池检查。战斗与翻滚 55 项、单局和存档 156 项、拾取与背包 113 项、战士 49 项、界面 74 项、移动 45 项和移动显示 36 项均通过。
 - 替换前的原野工程建立独立测试存档，新工程通过“继续游戏”恢复。49 个敌人的状态一致，守门人从第二阶段横扫前摇剩余 0.42 秒继续。建档与恢复检查共 63 项通过。
 - 连续原野 100 个种子采样、24 次实际往返、4 个方向的隐藏区往返及两条通关路线均通过。种子 1012 的窗口回放使用初始铁剑击败守门人，完成三阶段战斗、升级和传送门结算。视频为 30 帧每秒的无声实机录制，保存在开发机的 `Art/monsters/kaykit_skeletons/v001/open_field/route/duel.mp4`。
 - Apple M2 的桌面窗口测试在探索、群战和守门人各采集 360 帧，均未出现超过 33.34 毫秒的提交间隔。AOSP 35 ARM64 模拟器使用独立压力测试包，2 核、2,560 MiB、Apple M2 主机 GPU。群战最多 14 只活跃敌人，平均 57.86 FPS，最长帧 44.31 毫秒。守门人平均 57.69 FPS，最长帧 219.36 毫秒。两段结束时内部画幅均为 480×270。未测手机真机或 Windows 设备帧率。

@@ -51,9 +51,12 @@ func visit(id):
 	if app.page()=="nearby": await click("object/"+id)
 	check(app.page()==o.kind,"interact "+id)
 func stop():
-	app.sound.music.stop()
-	for v in app.sound.voices: v.stop()
-	await create_timer(.32,true,false,true).timeout
+	app.set_physics_process(false)
+	app.sound.stop_all()
+	# The audio mixer drains in wall time, even in accelerated fixed-fps tests.
+	if DisplayServer.get_name()!="headless":
+		var until := Time.get_ticks_msec()+400
+		while Time.get_ticks_msec()<until: await process_frame
 	app.free()
 func test():
 	boot()
@@ -189,12 +192,18 @@ func test():
 	app.test_mode=true
 	check(app.page()=="pause" and not app.pad.active("attack"),"background")
 	await click("metrics")
-	check(not app.readings[0].is_empty(),"meter")
+	# Resuming near a hostile camp may put every collected sample in combat.
+	check(app.readings.any(func(row): return not row.is_empty()),"meter")
 	await click("back")
 	await click("back")
 	app.run.hurt(500,true)
 	await wait_frames(10)
 	check(app.page()=="result" and not app.run.can_continue(),"death")
+	check(app.showing_defeat() and app.ui.actions.is_empty(),"fall before result panel")
+	for i in 90:
+		if not app.showing_defeat(): break
+		await physics_frame
+	check(not app.showing_defeat(),"death animation finished")
 	await click("next")
 	await click("new")
 	check(app.run.d.level==1 and app.run.d.gold==0 and app.run.d.bag.is_empty() and app.run.d.run_id!=d.run_id and app.run.d.seed>=1000,"restart")

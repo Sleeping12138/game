@@ -1,0 +1,13 @@
+.godot/
+.maneki-vfx/
+project.godot.maneki-vfx.bak
+
+# Locally rendered media and machine-specific installation reports.
+/previews/**/*.mp4
+/previews/**/*.png
+/previews/**/*.jpg
+/docs/evidence/*
+!/docs/evidence/videos.tsv
+/docs/MANIFEST.sha256
+/docs/marketplace-files.txt
+/docs/plugin-files.txt

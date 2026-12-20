@@ -13,8 +13,9 @@ func bench():
 				fx.burst(Vector3.ZERO,Effects.STEEL)
 				fx.damage(Vector3.ZERO,24.0,Effects.STEEL)
 		for i in 13:
-			fx.warning(Vector3.ZERO,Vector3.BACK,2.,4.,.8,"sword")
-		fx.bolt(Vector3.ZERO,Vector3.RIGHT,"orb")
+			fx.arc(Vector3.ZERO,2.,.16,Effects.STEEL,Vector3.BACK,.48)
+		fx.beam(Vector3.ZERO,Vector3.BACK*1.8,.48,Color(Effects.STEEL,.5))
+		fx.bolt(Vector3.ZERO,Vector3.RIGHT,"wave")
 		fx.end(1./60.)
 		samples.append(Time.get_ticks_usec()-t)
 		await process_frame

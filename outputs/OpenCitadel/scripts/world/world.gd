@@ -3,9 +3,9 @@ extends Node3D
 const Castle = preload("res://scripts/world/castle.gd")
 const Plan = preload("res://scripts/world/layout.gd")
 const Props = preload("res://scripts/world/props.gd")
+const Quality = preload("res://scripts/environment/quality.gd")
+const ARENA_HALF := Plan.Forest.ARENA_HALF
 const FALL_DAMAGE = 12.0
-const ARENA_LIMIT = 8.55
-const CAMERA = Vector3(.5572,.6157,-.5572)
 const BIN = 8.0
 const PADDING := 8.0
 const EMPTY: Array = []
@@ -13,6 +13,13 @@ const EMPTY: Array = []
 var run
 var _landscape
 var _sight := 21.2
+var relief:Dictionary
+var _detail:=27.
+var _span:=8.
+var _horizon:={}
+var _horizon_visible:={}
+var _groups:={}
+var _tier:int
 var d: Dictionary
 var _bins = {}
 var _tiles = {}
@@ -29,13 +36,13 @@ var _near = []
 var _props = {}
 var _spikes: Array[Vector3] = []
 var _safe = []
-var _barrier: Node3D
 var _last = Vector3.INF
 var _last_count = 0
 var _last_angel = false
+var _last_win := false
+var _boundary: Node3D
 var _last_secret = false
 var _sweep = 0.0
-var _occlude: Array = []
 var _flames: Array = []
 
 func trial():
@@ -54,8 +61,27 @@ func setup(state):
 		if not d.layout.retries.is_empty():
 			push_warning("World generation retries: "+str(d.layout.retries))
 	if d.layout.get("open_field",false):
-		_landscape=preload("res://scripts/world/field_paint.gd").new(d.layout.tiles[0].phase)
+		if d.layout.get("version",0) in [4,5]:
+			Plan.Watershed.new().upgrade(d)
+		if not d.boss_dead and d.layout.get("spawns",[]).is_empty() and d.enemies.is_empty():
+			# A fresh dictionary also invalidates the immutable v7 save cache.
+			d.layout=d.layout.duplicate()
+			Plan.Forest.new().populate(d.layout,d.objects,false,d.pos)
+		_landscape=preload("res://scripts/world/field_paint.gd").new(d.layout.tiles[0].phase,Quality.read(run.settings))
+		_landscape.shrine=d.layout.boss
+		_boundary=Node3D.new()
+		_boundary.name="ShrineBoundary"
+		_boundary.position=d.layout.boss
+		Props.boundary(_boundary,ARENA_HALF)
+		add_child(_boundary)
+	relief=d.layout.get("terrain",{})
+	_tier=Quality.read(run.settings)
+	_detail=relief.get("view_distance",27.)
+	_span=relief.get("chunk_size",8.)
 	for t in d.layout.tiles:
+		if not relief.is_empty() and t.has("cell"):
+			var key=(Vector2(t.cell)*8./_span).floor()
+			_groups[t.id]=key*_span+Vector2.ONE*(_span*.5-4.)
 		var v = Vector3(t.size.x*.5+.01,0,t.size.y*.5+.01)
 		var first = _bucket(t.pos-v)
 		var last = _bucket(t.pos+v)
@@ -64,11 +90,6 @@ func setup(state):
 				var k = Vector2i(x,y)
 				if not _bins.has(k): _bins[k] = []
 				_bins[k].append(t)
-	_barrier = Node3D.new()
-	_barrier.position = d.layout.boss
-	add_child(_barrier)
-	Props.barrier(_barrier)
-	_barrier.visible = d.locked
 	_refresh(d.pos)
 	_animate(d.pos)
 
@@ -92,10 +113,8 @@ func visible_at(p: Vector3) -> bool:
 
 func active(o: Dictionary) -> bool:
 	if o.used: return false
-	match o.kind:
-		"portal": return d.boss_dead
-		"angel": return d.angel
-	return true
+	if o.kind=="portal": return d.boss_dead
+	return o.kind!="angel" or d.angel
 
 func is_safe(p: Vector3) -> bool:
 	for center in _safe:
@@ -105,10 +124,51 @@ func is_safe(p: Vector3) -> bool:
 
 func in_arena(p: Vector3) -> bool:
 	var v = p-d.layout.boss
-	return maxf(absf(v.x),absf(v.z))<=8.8
+	return maxf(absf(v.x),absf(v.z))<=ARENA_HALF
 
 func spikes() -> Array[Vector3]:
 	return _spikes
+
+func _stream_distance(t:Dictionary,p:Vector3) -> float:
+	if _span==8. or not _groups.has(t.id):return _distance(t,p)
+	var delta:Vector2=(_groups[t.id]-Vector2(p.x,p.z)).abs()
+	return maxf(delta.x,delta.y)-_span*.5
+
+# Looking downhill can project the valley floor several parcels past the
+# streaming radius. Reuse the exact rim here, without collision, props,
+# encounters or live vegetation. This pass never reveals the tactical map.
+func _distant(p:Vector3):
+	if relief.is_empty():return
+	var shown:={}
+	var reach:=clampf(p.y,0.,80.)*.55
+	if reach>1.:
+		var valley:=p+Vector3(-reach,0,reach)
+		for t in d.layout.tiles:
+			if t.kind=="hidden" or _distance(t,valley)>29. or _distance(t,p)<_sight:continue
+			if _tiles.has(t.id) and _tiles[t.id].visible:continue
+			if not _horizon.has(t.id):
+				var proxy:=Node3D.new()
+				proxy.position=t.pos
+				if t.has("surface"):
+					var simplified:Dictionary=t.duplicate()
+					var y:PackedFloat32Array=t.surface.duplicate()
+					for j in 100:
+						if t.depth[j]>0.:y[j]=t.levels[j]
+					simplified.surface=y
+					_landscape.Terraces.new().paint(proxy,simplified,_landscape.plane.material,true)
+				elif t.has("axis"):
+					_landscape.build(proxy,t,Castle.Build.VISUAL)
+				else:
+					var plane:=MeshInstance3D.new()
+					plane.mesh=_landscape.plane
+					proxy.add_child(plane)
+				add_child(proxy)
+				_horizon[t.id]=proxy
+			_horizon[t.id].visible=true
+			shown[t.id]=true
+	for id in _horizon_visible:
+		if not shown.has(id):_horizon[id].visible=false
+	_horizon_visible=shown
 
 func _window(p: Vector3):
 	_window_center = p
@@ -116,7 +176,7 @@ func _window(p: Vector3):
 	_prop_window.clear()
 	_safe.clear()
 	for t in d.layout.tiles:
-		if _distance(t,p) <= 27.0 + PADDING:
+		if _stream_distance(t,p) <= maxf(27.,_detail) + PADDING:
 			_tile_window.append(t)
 		elif _tiles.has(t.id):
 			_tiles[t.id].visible = false
@@ -158,8 +218,8 @@ func _refresh(p: Vector3):
 	_last = p
 	_last_count = d.objects.size()
 	_last_angel = d.angel
+	_last_win = d.boss_dead
 	_last_secret = d.objects.get("wall",{}).get("used",false)
-	_occlude.clear()
 	_flames.clear()
 	_near.clear()
 	_prewarm.clear()
@@ -172,10 +232,14 @@ func _refresh(p: Vector3):
 		var reveal := _sight if _landscape else (8.1 if t.has("axis") else 5.3)
 		if dist<reveal and (_last_secret or (t.kind!="hidden" and t.kind!="secret")):
 			d.seen[t.id] = true
+		var stream:=_stream_distance(t,p)
 		var show_tile: bool = dist<=((_sight+.4) if _landscape else 24.0) and d.seen.has(t.id)
+		if not relief.is_empty() and t.kind!="hidden":
+			var radius:=minf(_detail,maxf(_sight+.5,20.+minf(10.,maxf(p.y,0.)*.52)+float(_tier)))
+			show_tile=stream<=radius
 		var node: Node3D = _tiles.get(t.id)
 		if not node:
-			if dist > 27.0: continue
+			if stream > 27.0 and not show_tile: continue
 			node = Node3D.new()
 			node.name = "Tile"+str(t.id)
 			node.position = t.pos
@@ -194,8 +258,8 @@ func _refresh(p: Vector3):
 				_prewarm.append(t)
 		node.visible = show_tile
 		if dist<10 and show_tile:
-			_occlude.append_array(node.get_meta("occluders",EMPTY))
 			_flames.append_array(node.get_meta("flames",EMPTY))
+	_distant(p)
 	for id in _prop_window:
 		var o: Dictionary = d.objects[id]
 		if o.pos.distance_squared_to(p)>30*30:
@@ -212,7 +276,15 @@ func _refresh(p: Vector3):
 			node.visible = visible_at(o.pos)
 			_near.append(id)
 
+func set_environment_quality(tier: int):
+	if _landscape:
+		_tier=tier
+		_landscape.set_quality(tier)
+		_landscape.tick(d.elapsed,d.pos)
+
 func _animate(p: Vector3):
+	if _boundary: _boundary.visible=d.locked and not d.boss_dead
+	if _landscape: _landscape.tick(d.elapsed,p)
 	_spikes.clear()
 	for id in _near:
 		var n: Node3D = _props.get(id)
@@ -227,15 +299,10 @@ func _animate(p: Vector3):
 			if phase>=1.85: _spikes.append(o.pos)
 			n.get_node("Thorns").position.y = clampf((phase-1.78)*14.,0.,1.)*.75-.75
 			n.get_node("Warning").visible = phase>=1.0 and phase<1.85
-		elif o.kind=="wall":
-			# Cut away only the upper masonry along the player's view ray.
-			var delta = o.pos-p
-			var distance = delta.dot(o.normal)/CAMERA.dot(o.normal)
-			var side = o.normal.cross(Vector3.UP)
-			var obstructed = distance>0 and distance<5.3 and absf((delta-distance*CAMERA).dot(side))<3.65
-			n.get_node("High").visible = not obstructed
 		elif o.kind=="loot":
-			n.position.y = o.pos.y + .11*sin(d.elapsed*3.)
+			# Keep loot on the same horizontal spot, visibly afloat even in deep pools.
+			var water:float=_landscape.water.level_at(o.pos) if not relief.is_empty() else Plan.Watershed.WATER
+			n.position.y = maxf(o.pos.y,water+.10) + .11*sin(d.elapsed*3.)
 			n.rotation.y = d.elapsed
 		elif o.kind=="portal":
 			n.get_node("Core").rotation.z = d.elapsed*.8
@@ -244,25 +311,12 @@ func _animate(p: Vector3):
 		lamp.light_energy = 2.84+.46*sin(phase)+.21*cos(phase*2.6)
 		var sparks = lamp.get_child(0)
 		sparks.position = Vector3(.085*sin(phase),fposmod(phase*.23,.78),.075*cos(phase))
-	for node in _occlude:
-		var dv = node.global_position-(p+Vector3.UP*.85)
-		var depth = dv.dot(CAMERA)
-		node.visible = depth<=0 or (dv-depth*CAMERA).length_squared()>node.get_meta("radius2",4.0)
 
 func tick(dt: float, player: CharacterBody3D):
 	var p = player.global_position
-	var q = p-d.layout.boss
-	if not d.locked and not d.boss_dead and maxf(absf(q.x),absf(q.z))<7.9:
-		d.locked = true
-		d.flawless = true
-		d.safe_pos = d.layout.boss+Vector3(clampf(q.x,-7,7),.05,clampf(q.z,-7,7))
-	_barrier.visible = d.locked
-	if d.locked:
-		p.x = d.layout.boss.x+clampf(q.x,-ARENA_LIMIT,ARENA_LIMIT)
-		p.z = d.layout.boss.z+clampf(q.z,-ARENA_LIMIT,ARENA_LIMIT)
-		player.global_position = p
 	if p.y < -4.5:
-		if d.locked and not in_arena(d.safe_pos): d.safe_pos = d.layout.boss+Vector3(4,0,0)
+		if d.locked and not in_arena(d.safe_pos):
+			d.safe_pos=d.layout.boss+Vector3.RIGHT*4.
 		p = d.safe_pos + Vector3.UP*.08
 		player.global_position = p
 		player.velocity = Vector3.ZERO
@@ -273,7 +327,7 @@ func tick(dt: float, player: CharacterBody3D):
 				d.safe_pos = p
 				break
 	_sweep += dt
-	if _sweep>.35 or p.distance_squared_to(_last)>.22 or _last_count!=d.objects.size() or _last_angel!=d.angel or _last_secret!=d.objects.get("wall",{}).get("used",false):
+	if _sweep>.35 or p.distance_squared_to(_last)>.22 or _last_count!=d.objects.size() or _last_angel!=d.angel or _last_win!=d.boss_dead or _last_secret!=d.objects.get("wall",{}).get("used",false):
 		_sweep = 0
 		_refresh(p)
 	elif _staged_id >= 0:
