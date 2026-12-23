@@ -2,6 +2,7 @@ extends "res://forest_skills/ink.gd"
 ## Reusable, manually clocked visual instance. The caller owns all combat state.
 ## Place at the fixed cast origin facing local +Z. Configure once, then sample
 ## with caster root, recipient feet, optional external status event, and rig.
+const Stats=preload("res://data/enemies.gd")
 const Groups=[preload("res://forest_skills/grove.gd"),preload("res://forest_skills/hunt.gd"),
 	preload("res://forest_skills/elite.gd"),preload("res://forest_skills/morgas.gd")]
 var id:=0
@@ -33,6 +34,8 @@ var _bone_ids:Dictionary={}
 var _inverse:Dictionary={}
 var _poses:Dictionary={}
 var ghost:Node3D
+var omen:=""
+var rim:=Vector3.ZERO
 var _ghost_anim:AnimationPlayer
 var _ghost_mat:ShaderMaterial
 
@@ -59,6 +62,8 @@ func place(spec:Dictionary,world,trails):
 	wind=spec.wind
 	flight=spec.get("impact_at",spec.flight)
 	duration=spec.duration
+	omen=spec.get("omen","")
+	if omen=="rim": rim=Vector3(spec.outer,spec.boundary,spec.inner)
 	end=(X if id==18 else Z)*spec.dist
 	if id in [3,7,11,12,19,25,26,27,29,30]:
 		end=to_local(spec.point)
@@ -99,6 +104,7 @@ func configure(spec:Dictionary,skeleton:Skeleton3D=null):
 	_effect=Groups[group].new()
 	if id==38 and not ghost:
 		ghost=load("res://forest_skills/actors/morgas.glb").instantiate()
+		ghost.scale=Vector3.ONE*Stats.visual_scale("morgas")
 		add_child(ghost)
 		ghost.visible=false
 		_ghost_anim=ghost.find_children("*","AnimationPlayer",true,false)[0]

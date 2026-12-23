@@ -2,15 +2,19 @@ extends Resource
 ## 地形生成参数。仅在创建新局时读取，存档记录实际地形和当时的设置。
 const NAMES := ["平缓草原","森林丘陵","高山峡谷","综合自然地形"]
 const PATH := "res://data/terrain/"
+const BASE_SPAN := 240.0
+const MAX_SPAN := 352
+# Keep the hidden shelf and border samples inside the working grids.
+const GRID_SIZE := MAX_SPAN + 32
 @export_group("地图与分块")
 ## 预设编号。用预设文件切换整套参数。
 @export_range(1,4) var preset_id:int=4
 ## 0 沿用新局随机种子，正数锁定新局种子。
 @export_range(0,2147483646,1) var world_seed:int=0
 ## 大陆东西向生成包络宽度，单位米。边缘另有可选跳台。
-@export_range(240,320,16) var map_width:int=240
+@export_range(240,MAX_SPAN,4) var map_width:int=340
 ## 大陆南北向生成包络深度，单位米。
-@export_range(240,320,16) var map_depth:int=240
+@export_range(240,MAX_SPAN,4) var map_depth:int=340
 ## 流式加载块边长，按 8 米物理地块的整数倍组合。
 @export_enum("8 米:8","16 米:16","24 米:24") var chunk_size:int=8
 ## 宽阔山地的水平采样格边长。碰撞、河岸与山路保留一米精度。
@@ -55,6 +59,8 @@ const PATH := "res://data/terrain/"
 @export_range(3.,10.,.1) var river_width:float=6.7
 ## 山林密度，0 关闭额外林木。
 @export_range(0.,2.,.05) var tree_density:float=1.
+## 密度超过 1 时，在原有林地分组补植。保留出生空地、主路和首领场地。
+@export var cluster_trees:bool=false
 ## 草簇密度，画质仅影响画面中的可见数量。
 @export_range(0.,2.,.05) var grass_density:float=1.
 @export_group("视野与通行")

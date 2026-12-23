@@ -27,7 +27,7 @@ func new_game(run_seed: int, hero: String = "warrior") -> void:
 	for key in profile.unlocks:
 		if key in EQUIPMENT and key not in pool:
 			pool.append(key)
-	d = {"run_id":id, "revision":0, "version":VERSION, "seed":run_seed, "pool":pool, "floor":0}
+	d = {"run_id":id, "revision":0, "version":VERSION, "seed":run_seed, "pool":pool, "floor":0, "nightmare":true}
 	message = ""
 	_create_hero(hero)
 	_next_floor()
@@ -161,7 +161,8 @@ func end_run(reason: String) -> bool:
 	var row := {
 		"reason":reason, "run_id":d.run_id, "level":d.level, "kills":d.kills,
 		"gold":d.gold, "earned":d.earned, "spent":d.spent, "elapsed":d.elapsed,
-		"skills":d.skills.size(), "seed":d.seed, "flawless":d.flawless, "boss_dead":d.boss_dead
+		"skills":d.skills.size(), "seed":d.seed, "flawless":d.flawless, "boss_dead":d.boss_dead,
+		"nightmare":d.get("nightmare",false)
 	}
 	# 先永久写终态，再失效本局及备份。即使档案回退，复原旧 run.sav 也不可续玩。
 	var marker := {"revision":d.revision+1, "result":row, "unlocks":profile.unlocks, "achievements":profile.achievements}
@@ -191,6 +192,7 @@ func _stock() -> void:
 
 func price(item: Dictionary) -> int:
 	if item.kind == "potion":
+		if item.id=="hp" and d.get("nightmare",false): return Nightmare.POTION_PRICE
 		return Def.POTIONS[item.id].price
 	return int(ceil(sale_price(item) * 1.4))
 
@@ -260,10 +262,16 @@ func _drop_book(pos: Vector3, preferred: String = "") -> void:
 		return
 	drop(book(preferred if preferred in pool else _pick(pool)), pos)
 
-func _bonus(pos: Vector3) -> void:
+func _available_passives() -> Array:
 	var available := PASSIVES.keys()
 	for id in d.passives:
 		available.erase(id)
+	if double_jump():
+		available.erase("feather")
+	return available
+
+func _bonus(pos: Vector3) -> void:
+	var available := _available_passives()
 	if available.is_empty():
 		_drop_book(pos)
 	else:
@@ -290,7 +298,8 @@ func kill(id: String, kind: String, rank: int, pos: Vector3, angel_chance: float
 				profile.achievements.append("无伤守望")
 	if _loot.randf() < Def.DROP_GEAR[rank]:
 		drop(_random_gear(), pos)
-	if _loot.randf() < Def.DROP_POTION[rank]:
+	var potion_chance:float=Nightmare.POTION_DROP if rank==0 and d.get("nightmare",false) else Def.DROP_POTION[rank]
+	if _loot.randf() < potion_chance:
 		drop(potion("hp" if _loot.randf() < 0.75 else "mp"), pos + Vector3(0.45,0,0))
 	if rank > 0 and _loot.randf() < Def.DROP_BOOK[rank]:
 		_drop_book(pos - Vector3(0.45,0,0))
@@ -308,21 +317,23 @@ func broken(id: String) -> bool:
 	return _ok(tr("发现 %d 枚金币") % coins)
 
 func open_chest(id: String) -> bool:
-	if not _available(id, "chest"):
-		return _fail("此组宝箱已开启")
+	if not _available(id, "chest"): return false
 	var chest: Dictionary = d.objects[id]
-	if chest.group in d.choices:
-		return _fail("此组宝箱已开启")
+	if Nightmare.guards_left(d,chest)>0 or chest.group in d.choices: return false
 	d.choices[chest.group] = id
-	for obj in d.objects.values():
-		if obj.kind == "chest" and obj.group == chest.group:
-			obj.used = true
-	var coins := _loot.randi_range(30, 60)
-	earn(coins)
-	message = tr("宝箱 · +%d 金币") % coins
+	chest.used = true
+	# Only a saved, pre-scatter clearing still has a shared seal.
+	if chest.group == "oath":
+		for obj in d.objects.values():
+			if obj.kind == "chest" and obj.group == "oath":
+				obj.used = true
+	earn(_loot.randi_range(30, 60))
 	match _loot.randi_range(0, 4):
 		0:
+			# A passive from a chest is silent. Preserve unrelated combat messages.
+			var previous:=message
 			_bonus(chest.pos)
+			message=previous
 		1:
 			drop(_random_gear(), chest.pos)
 		_:
@@ -332,6 +343,9 @@ func open_chest(id: String) -> bool:
 func _altar_offer(id: String) -> Dictionary:
 	var obj: Dictionary = d.objects[id]
 	if obj.has("offer"):
+		# A saved, unclaimed offer may predate the warrior's innate second jump.
+		if obj.offer.reward == "feather" and double_jump():
+			obj.offer.reward = "book"
 		return obj.offer
 	var options := ["hp", "max_hp", "gold"]
 	var old := []
@@ -350,9 +364,7 @@ func _altar_offer(id: String) -> Dictionary:
 			deal.uid = equipment.uid
 			deal.item_name = name_of(equipment)
 	var rewards := ["book"]
-	for key in PASSIVES:
-		if key not in d.passives:
-			rewards.append(key)
+	rewards.append_array(_available_passives())
 	deal.reward = _pick(rewards)
 	obj.offer = deal
 	return deal

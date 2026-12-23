@@ -1,10 +1,12 @@
 extends "res://tests/forest_duels.gd"
-## End-to-end main scene, stock gear and input. Skip the trek to the arena only.
+## Main scene, two runs on the same seed. Skip travel and the second run's
+## field grind. Both boss fights use the controller and real combat clock.
 ## FOREST_SHOTS may point to a directory for captures with a graphical driver.
 var app
 var snaps:={}
 var folder:=OS.get_environment("FOREST_SHOTS")
 var paused_once:=false
+var attacks:={}
 
 func snap(label:String):
 	if folder=="" or snaps.has(label) or DisplayServer.get_name()=="headless": return
@@ -21,26 +23,84 @@ func connect_game():
 
 func drive(e:Dictionary):
 	var pad=app.pad
-	pad.clear()
+	if app.stop>0.: return
+	for finger in [2,3,4,5]: pad.release(finger)
 	stick.presses.clear()
 	var v:=_walk(e)
+	# The test knight observes the boss telegraphs rather than holding an
+	# attack through both hits of a double sweep or either root wave.
+	var toward:=Combat.flat(e.pos-hero.position)
+	var attack_safe:=true
+	var evade:=false
+	if e.rank==2 and d.level>1:
+		var a:Dictionary=c.rules.active(e)
+		if a and a.id in [33,37]:
+			var remaining:float=a.wind-a.t
+			if a.id==37 and remaining<0.: remaining+=1.1
+			var front:float=-toward.normalized().dot(a.face)
+			if front<-.05:
+				v=toward.normalized()
+			elif remaining>0. and remaining<.24 and hero.roll_cooldown<=0.:
+				v=toward.normalized()
+				evade=true
+			elif remaining>0. and remaining<.5: attack_safe=false
+		for wave in c.state.casts:
+			if wave.id!=35 or wave.done: continue
+			var wave_time:float=wave.wind-wave.t+Combat.flat(hero.position-wave.origin).length()/8.
+			if wave_time<.86 and wave_time>0.:
+				attack_safe=false
+				if wave_time<.30 and hero.is_on_floor():
+					stick.presses.jump=true
+					if c.state.v3.action and hero.roll_cooldown<=0.:
+						evade=true
+						v=toward.normalized()
 	if not v.is_zero_approx():
-		pad.touch(0,"move",Vector2.ZERO)
+		if not pad.active("move"): pad.touch(0,"move",Vector2.ZERO)
 		pad.drag(0,Vector2(v.dot(pad.RIGHT),-v.dot(pad.FORWARD))*70.)
-	if stick.presses.has("jump"): pad.touch(2,"jump",Vector2.ZERO)
-	pad.touch(1,"attack",Vector2.ZERO)
+	else: pad.release(0)
+	if evade: pad.touch(5,"roll",Vector2.ZERO)
+	elif stick.presses.has("jump"): pad.touch(2,"jump",Vector2.ZERO)
 
-func test():
-	app=load("res://scenes/main.tscn").instantiate()
-	app.test_mode=true
-	app.save_folder=temp
-	root.add_child(app)
-	await process_frame
-	app.action("choose")
+	# One persistent finger for holding and releasing a heavy strike. A light
+	# strike is a down/up pair, with one buffered tap per legal chain window.
+	var state:Dictionary=c.state.v3
+	if state.action: attacks[state.action]=true
+	if pad.active("attack"):
+		if not c.warrior.held or c.warrior.hold>=.63:
+			pad.release(1)
+		return
+	if not attack_safe or evade: return
+	if not hero.is_on_floor() or stick.presses.has("jump") or e.mode=="phase": return
+	if toward.length()>1.32+Stats.TYPES[e.kind].r or hero.face.dot(toward.normalized())<.65: return
+	if not v.is_zero_approx() and v.dot(toward.normalized())<.8: return
+	if state.action==0:
+		pad.touch(1,"attack",Vector2.ZERO)
+		if not (e.rank==2 and d.level>1 and state.combo==4 and not attacks.has(5)):
+			pad.release(1)
+	elif state.action<=4 and state.phase>=.56 and c.warrior.buffered<=0.:
+		if state.action==4 and d.level>1 and not attacks.has(5): return
+		pad.touch(1,"attack",Vector2.ZERO)
+		pad.release(1)
+
+func prepare_knight():
+	# Equivalent to eight more field enemies. Keep the starting sword and
+	# all four guardian blessings. No combat stats or timers are overwritten.
+	r.give_xp(8*Run.Def.XP[0])
+	for i in 3: check(r.choose("atk"),"分配升级点")
+	for id in ["gloves","legs"]:
+		check(r.wear_drop(r.drop(r.make_gear(id,0),hero.position)),"穿戴普通护具 "+id)
+	hero.outfit(d.gear)
+	check(r.learn_drop(r.drop(r.book("spin"),hero.position)),"学习旋风斩")
+	for i in 2: check(r.pickup(r.drop(r.potion("hp"),hero.position)),"拾取生命药水")
+	check(d.level==4 and d.pending==0 and d.gear.weapon.id=="rust" and r.potion_count("hp")==2,"保留初始铁剑备战")
+
+func challenge(prepared:bool):
+	attacks.clear()
 	app.start(354)
 	connect_game()
 	for i in 8: await physics_frame
-	check(d.enemies.size()==49 and d.level==1 and d.gear.weapon.id=="rust","主场景原野开局")
+	check(d.nightmare and d.enemies.size()==World.Plan.Forest.FIELD_COUNT+1 and d.level==1 and d.gear.weapon.id=="rust","主场景默认噩梦原野开局")
+	check(r.Nightmare.remaining(d)==4 and d.enemies.morgas.hp==r.Nightmare.BOSS_HP,"鹿神满血且拥有四重祝福")
 	await snap("start")
 	var slime:Dictionary=d.enemies.forest_00
 	print("Starter ",slime.kind," relative to spawn ",slime.pos-hero.position)
@@ -51,18 +111,23 @@ func test():
 		if slime.mode=="wind" and slime.age>.27: await snap("slime")
 	check(slime.dead and d.kills==1 and d.xp==10,"从出生点步行接战并获得经验")
 	app.pad.clear()
+	if prepared: prepare_knight()
 	hero.position=d.layout.boss-Z*7.2
 	hero.velocity=Vector3.ZERO
 	app.world.tick(DT,hero)
 	app.follow(0.,true)
 	ranged=true
+	observed.clear()
+	phases.clear()
+	var spun:=false
+	var empowered:=false
 	for i in 5100:
 		await physics_frame
 		if d.boss_dead or d.hp<=0.: break
 		var boss:Dictionary=d.enemies.morgas
 		phases[boss.phase]=true
 		var a:Dictionary=c.rules.active(boss)
-		if a and a.t>.43:
+		if prepared and a and a.t>.43:
 			if not paused_once:
 				app.back()
 				var saved:Dictionary=d.combat.duplicate(true)
@@ -70,7 +135,7 @@ func test():
 				check(app.page()=="pause" and saved==d.combat,"战斗暂停时冻结施法")
 				app.start(0,true)
 				connect_game()
-				check(app.page()=="pause" and saved==d.combat and d.locked and d.kills==1,"主场景续玩恢复首领前摇及战利品")
+				check(app.page()=="pause" and saved==d.combat and d.nightmare and d.locked and d.kills==1 and r.Nightmare.remaining(d)==4,"主场景续玩恢复首领前摇、祝福及战利品")
 				app.back()
 				paused_once=true
 				continue
@@ -78,9 +143,35 @@ func test():
 			if a.id==38 and a.t>a.wind+a.flight+1.55: await snap("return")
 			if a.id==35 and a.t>a.wind+.53: await snap("wave")
 		drive(boss)
+		if prepared:
+			spun=spun or d.skills[0].cd>0.
+			empowered=empowered or d.ult>0.
+			if d.hp<=r.stats().hp-r.potion_amount("hp") and d.potion_cd==0. and r.potion_count("hp")>0:
+				app.action("hp")
+			if d.energy==Run.Def.MAX_ENERGY: app.pad.touch(3,"ult",Vector2.ZERO)
+			if d.skills[0].cd==0. and d.mp>=Run.SKILLS.spin.mp and hero.position.distance_to(boss.pos)<2.5:
+				app.pad.touch(4,"s1",Vector2.ZERO)
 	app.pad.clear()
-	check(d.boss_dead and d.hp>0 and d.kills==2 and phases.size()==3 and paused_once,"实景三阶段铁剑击杀")
-	print("Real arena skills=",observed.keys()," hero_hp=",d.hp," boss_hp=",d.enemies.morgas.hp," time=",d.elapsed)
+	print("Real arena prepared=",prepared," attacks=",attacks.keys()," skills=",observed.keys()," hero_hp=",d.hp," boss_hp=",d.enemies.morgas.hp," time=",d.elapsed)
+	if not prepared:
+		check(d.hp==0 and not d.boss_dead and d.enemies.morgas.hp>0 and d.enemies.morgas.hp<r.Nightmare.BOSS_HP
+			and d.kills==1 and d.level==1 and d.skills.is_empty(),"一级铁剑仅靠普攻与走位，伤及鹿神后阵亡")
+		check(app.page()=="result" and app.outcome=="death" and not r.can_continue(),"阵亡结算后无法续玩")
+		return
+	check(spun and empowered and r.potion_count("hp")<2,"实战使用旋风斩、战神降临和生命药水")
+	check(d.boss_dead and d.hp>0 and d.kills==2 and phases.keys()==[1,2,3] and paused_once and d.gear.weapon.id=="rust","实景三阶段铁剑击杀")
+	check(observed.has(34) and observed.has(33) and observed.has(35) and observed.has(38),"实战经历冲锋、回击、根浪与交叉鹿影")
+
+func test():
+	app=load("res://scenes/main.tscn").instantiate()
+	app.test_mode=true
+	app.save_folder=temp
+	root.add_child(app)
+	await process_frame
+	app.action("choose")
+	await challenge(false)
+	app.action("next")
+	await challenge(true)
 	if d.boss_dead:
 		while app.page()=="level": app.action("level/atk")
 		for i in 270:
@@ -101,6 +192,8 @@ func test():
 		if app.page()=="nearby": app.action("object/portal")
 		if app.page()=="portal": app.action("portal")
 		check(app.page()=="result" and app.outcome=="portal" and not r.can_continue(),"确认传送结算")
+		var history:Array=r.profile.history
+		check(history.size()==2 and history[0].nightmare and history[0].reason=="portal" and history[0].boss_dead and history[1].nightmare and history[1].reason=="death","噩梦胜负两局独立记录")
 	app.sound.stop_all()
 	if DisplayServer.get_name()!="headless":
 		var deadline:=Time.get_ticks_msec()+330

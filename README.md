@@ -6,6 +6,8 @@
 
 ## 幽暗森林 · 当前工作区
 
+[正式游戏水体实录 · 16.8 秒](Docs/Screenshots/WaterGame/water-in-game.mp4) · [木桥截图](Docs/Screenshots/WaterGame/river.png) · [画质、存档兼容与测试](outputs/OpenCitadel/systems/water/GAME_INTEGRATION.md)
+
 从主菜单选择「继续游戏」即可保留原野旧局。按 Esc 查看「怪物图鉴」，按 M 找到红色鹿角标记。击败鹿神后，青色菱形指向传送门。近处有战利品时，E 优先拾取，再按 E 与传送门互动。
 
 ![第三阶段的鹿影沿银白蹄印折返](Docs/Screenshots/OpenCitadel-forest-return.png)
@@ -27,7 +29,9 @@ godot --headless --path outputs/OpenCitadel --import
 godot --path outputs/OpenCitadel
 ```
 
-WASD 移动，连按两次同一方向键并按住可奔跑。J 攻击，K 跳跃，L 翻滚，空格施放大招，E 直接拾取最近一件物品或互动，Tab 打开背包，Esc 暂停。Android 横屏使用摇杆和触屏按钮。
+WASD 移动，连按两次同一方向键并按住可奔跑。J 攻击，K 跳跃（空中再按一次可二段跳），L 翻滚，空格施放大招，E 直接拾取最近一件物品或互动，Tab 打开背包，Esc 暂停。Android 横屏使用摇杆和触屏按钮。
+
+电脑端按住鼠标右键拖动，左右旋转视角，上下调整俯角。滚轮缩放，按中键复位。WASD 始终按当前画面方向移动。
 
 ## 背包
 
@@ -53,6 +57,7 @@ godot --headless --fixed-fps 60 -s tests/bag_slots_test.gd
 godot --headless --fixed-fps 60 -s tests/bag_test.gd
 godot --headless --fixed-fps 60 -s tests/interface_test.gd
 godot --headless --fixed-fps 60 -s tests/movement_test.gd
+godot --headless --fixed-fps 60 -s tests/mouse_camera_test.gd
 godot --headless --fixed-fps 60 -s tests/routes.gd
 ```
 

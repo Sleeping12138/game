@@ -3,7 +3,9 @@ extends Node3D
 ## jumps and impacts belong to the enemy body. Imported clips stay in place.
 const Cast = preload("res://forest_skills/cast.gd")
 const Crown = preload("res://forest_skills/morgas.gd")
+const Stats = preload("res://data/enemies.gd")
 const BABY_SCALE := .404
+const FLASH_COLOR := Color("ffc7a0")
 const UP := Vector3.UP
 var kind: String
 var rig: Skeleton3D
@@ -13,7 +15,7 @@ var bar := MeshInstance3D.new()
 var shadow := MeshInstance3D.new()
 var _arrow: MeshInstance3D
 var _sacs: Array[MeshInstance3D] = []
-var _coat: StandardMaterial3D
+var _coat: Material
 var _flash := 0.
 var _health := 1.
 var _ward := 0.
@@ -23,10 +25,26 @@ var _size := 1.
 var _crown: Cast
 var _last_feet := Vector3.INF
 
+func _make_coat(base:StandardMaterial3D, large:bool) -> Material:
+	# Per-instance uniforms keep hit flashes off other users of the GLB.
+	if large:
+		var coat := ShaderMaterial.new()
+		coat.shader = preload("res://forest_skills/large_actor.gdshader")
+		coat.set_shader_parameter("roughness",base.roughness)
+		coat.set_shader_parameter("flash_color",FLASH_COLOR)
+		return coat
+	var standard:StandardMaterial3D = base.duplicate()
+	standard.emission_enabled = true
+	standard.emission = FLASH_COLOR
+	standard.emission_energy_multiplier = 0.
+	return standard
+
 func setup(species:String, height:float, radius:float, elite:bool) -> void:
 	kind = species
 	var asset := "venom_spider" if kind == "spiderling" else kind
-	if kind == "spiderling": _size = BABY_SCALE
+	var visual := Stats.visual_scale(kind)
+	# Spiderlings reuse the adult mesh but already have their own height and radius.
+	_size = BABY_SCALE if kind == "spiderling" else visual
 	figure = load("res://forest_skills/actors/%s.glb" % asset).instantiate()
 	add_child(figure)
 	figure.scale = Vector3.ONE * _size
@@ -35,12 +53,7 @@ func setup(species:String, height:float, radius:float, elite:bool) -> void:
 	player.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
 	for part:MeshInstance3D in figure.find_children("*","MeshInstance3D",true,false):
 		part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		# Per-instance emission keeps hit flashes off other users of the GLB.
-		if not _coat:
-			_coat = part.get_active_material(0).duplicate()
-			_coat.emission_enabled = true
-			_coat.emission = Color("ffc7a0")
-			_coat.emission_energy_multiplier = 0.
+		if not _coat: _coat = _make_coat(part.get_active_material(0),visual>1.)
 		part.material_override = _coat
 		match String(part.name):
 			"Arrow": _arrow = part
@@ -53,7 +66,7 @@ func setup(species:String, height:float, radius:float, elite:bool) -> void:
 	_play(&"idle", 0.)
 	# Morgas uses the screen HUD. The other actors need headroom above
 	# the *visible* silhouettes, including the giant's shoulders and egg sacs.
-	_bar_y = height+.39
+	_bar_y = height*visual+.39
 	var rim:float = {"broodmother":1.05,"stone_giant":1.08,"giant_hornet":.95,
 		"cursed_raven":.78,"venom_spider":.58,"old_treant":.83}.get(kind,radius*.7)
 	var quad := QuadMesh.new()
@@ -64,13 +77,13 @@ func setup(species:String, height:float, radius:float, elite:bool) -> void:
 	bar.position.y = _bar_y
 	bar.material_override = ShaderMaterial.new()
 	bar.material_override.shader = preload("res://forest_skills/health.gdshader")
-	bar.material_override.set_shader_parameter("clearance",rim)
+	bar.material_override.set_shader_parameter("clearance",rim*visual)
 	if elite: bar.material_override.set_shader_parameter("tint",Color("ffc353"))
 	bar.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	bar.visible = elite
 	add_child(bar)
 	var plane := PlaneMesh.new()
-	plane.size = Vector2(2.,1.64)*maxf(.3,radius*1.32)
+	plane.size = Vector2(2.,1.64)*maxf(.3,radius*1.32)*visual
 	shadow.mesh = plane
 	shadow.name = "Contact"
 	shadow.material_override = ShaderMaterial.new()
@@ -84,7 +97,8 @@ func set_hp(fraction:float, elite:bool) -> void:
 		bar.material_override.set_shader_parameter("fraction",_health)
 	bar.visible = not _crown and (elite or _health < 1.)
 
-func contact(world, feet:Vector3, terraces:=false) -> void:
+func contact(world, feet:Vector3, terraces:=false, hero:=Vector3(0.,-10000.,0.)) -> void:
+	if _coat is ShaderMaterial: _coat.set_shader_parameter("hero",hero)
 	if _last_feet != feet:
 		_last_feet = feet
 		var y:float = world.ground(feet)
@@ -103,6 +117,21 @@ func _play(clip:StringName, phase:float) -> void:
 	if player.current_animation != clip: player.play(clip)
 	player.seek(clampf(phase,0.,.99999)*player.current_animation_length,true)
 
+# Display-only response. Neither the collision shape nor attack steering moves.
+var _struck_id := ""
+var _struck_until := -1.
+var _strike_vector := Vector3.ZERO
+var _strike_kind := 0
+func clear_reaction():
+	_strike_kind=0
+	_struck_id=""
+
+func blade_reaction(e:Dictionary, direction:Vector3, id:int):
+	_struck_id=str(e.id)
+	_struck_until=e.clock+.145
+	_strike_vector=direction
+	_strike_kind=id
+
 func pose(face:Vector3, clock:float, lift:float, stride:float, _wind:float, _strike:float,
 		flash:float, e:Dictionary, cast:Dictionary={}) -> void:
 	rotation.y = atan2(face.x,face.z)
@@ -112,7 +141,8 @@ func pose(face:Vector3, clock:float, lift:float, stride:float, _wind:float, _str
 		bar.material_override.set_shader_parameter("ward",_ward/18.)
 	if _flash != flash:
 		_flash = flash
-		_coat.emission_energy_multiplier = flash
+		if _coat is ShaderMaterial: _coat.set_shader_parameter("flash",flash)
+		else: _coat.emission_energy_multiplier = flash
 	var skill:int = cast.get("id",0)
 	var t:float = cast.get("t",0.)
 	var u:float = t-cast.get("wind",0.)
@@ -173,7 +203,22 @@ func pose(face:Vector3, clock:float, lift:float, stride:float, _wind:float, _str
 		angle.x += .15+.025*sin(clock*8.)
 		size.y *= .9
 	if e.mode=="phase": angle.x = -.19*sin(PI*clampf(e.time,0.,1.))
-	figure.transform = Transform3D(Basis.from_euler(angle).scaled_local(size*_size),shift)
+	var basis:=Basis.from_euler(angle)
+	if _strike_kind and _struck_id==str(e.id) and clock<_struck_until and not skill and not _crown:
+		var f:=clampf((_struck_until-clock)/.145,0.,1.)
+		var pressure:=f*f*(3.-2.*f)
+		var launch:=_strike_kind==4
+		var move:=_strike_vector.rotated(UP,-rotation.y)
+		var side:=UP.cross(move)
+		var bias:float=[0.,.71,-.71,.0,.0][_strike_kind]
+		var deflect:Vector3=(move+side*bias).normalized()
+		basis=Basis(UP.cross(deflect).normalized(),pressure*(.245 if launch else .136))*basis
+		shift+=deflect*pressure*(.077 if launch else .046)
+		var compression:float=pressure*(.07 if launch else .042)
+		size*=Vector3(1.+compression*.4,1.-compression,1.+compression*.4)
+	elif _strike_kind and clock>=_struck_until:
+		clear_reaction()
+	figure.transform = Transform3D(basis.scaled_local(size*_size),shift)
 	bar.position.y = _bar_y+shift.y
 	if walk: _play(&"walk",step)
 	elif skill and action<1.: _play(&"attack",action)

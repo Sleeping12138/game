@@ -44,6 +44,13 @@ const ROAR_RANGE = 5.0
 const ROAR_POWER = .56
 const ROAR_ARMOR = .25
 
+## Render size only. The combat dimensions in TYPES stay in world metres.
+static func visual_scale(kind:String) -> float:
+	match TYPES[kind].rank:
+		1: return 1.7
+		2: return 2.0
+		_: return 1.
+
 ## Clean the live snapshot only. Never award kills, reroll loot or regenerate terrain.
 static func discard_retired(d: Dictionary) -> void:
 	var layout: Dictionary = d.layout

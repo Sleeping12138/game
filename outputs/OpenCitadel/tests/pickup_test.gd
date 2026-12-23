@@ -47,6 +47,77 @@ func markers():
 		if icon[2]=="loot": count+=1
 	return count
 
+func chest_holds():
+	var hold_ticks:=roundi(1.3*Engine.physics_ticks_per_second)
+	var d=app.run.d
+	app.player.position=Vector3.ZERO
+	app.player.velocity=Vector3.ZERO
+	var a={"kind":"chest","group":"first","pos":Vector3.LEFT,"used":false,"guards":["forest_00"]}
+	var b={"kind":"chest","group":"second","pos":Vector3.LEFT*2.,"used":false}
+	d.objects.first=a
+	d.objects.second=b
+	await frames(10)
+	app.toast=""
+	var gold=d.gold
+	key(KEY_E)
+	await frames(hold_ticks+6)
+	key(KEY_E,false)
+	check(not a.used and not b.used and app.page()=="" and app.toast=="","guarded and overlapping chests stay silent")
+	a.guards.clear()
+	key(KEY_E)
+	await frames(18)
+	app.player.position=Vector3.RIGHT*2.
+	await frames(2)
+	app.player.position=Vector3.ZERO
+	await frames(hold_ticks+6)
+	key(KEY_E,false)
+	check(not a.used and d.gold==gold,"leaving cancels the hold even after returning")
+	key(KEY_E)
+	await frames(18)
+	tap(KEY_M)
+	tap(KEY_M)
+	await frames(hold_ticks+6)
+	key(KEY_E,false)
+	check(not a.used and app.page()=="","map cancels chest input")
+	app.pad.bind({"use":KEY_F})
+	key(KEY_F)
+	await frames(hold_ticks-1)
+	check(not a.used and d.gold==gold,"chest stays closed before 1.3 seconds")
+	await frames(1)
+	check(a.used,"chest opens at 1.3 seconds")
+	await frames(hold_ticks+6)
+	key(KEY_F,false)
+	check(a.used and not b.used and d.gold>gold and app.toast=="","one rebound hold opens exactly one chest")
+	var saved=Run.new(app.save_folder)
+	check(saved.restore() and saved.d.objects.first.used and not saved.d.objects.second.used and saved.d.gold==d.gold,"chest saved immediately")
+	app.pad.bind({})
+	app.pad.mobile=true
+	app.player.position=b.pos+Vector3.FORWARD*.4
+	app.follow(0,true)
+	await frames(10)
+	var finger=InputEventScreenTouch.new()
+	finger.index=3
+	finger.position=app.camera.unproject_position(b.pos+Vector3.UP*.5)*app.ui.size/Vector2(app.viewport.size)
+	finger.pressed=true
+	root.push_input(finger,true)
+	await frames(18)
+	var drag=InputEventScreenDrag.new()
+	drag.index=3
+	drag.position=finger.position+Vector2.RIGHT*150.
+	root.push_input(drag,true)
+	await frames(hold_ticks)
+	check(not b.used,"dragging off the chest cancels the hold")
+	finger.pressed=false
+	root.push_input(finger,true)
+	finger.pressed=true
+	root.push_input(finger,true)
+	await frames(hold_ticks-1)
+	check(not b.used,"touch hold also requires 1.3 seconds")
+	await frames(1)
+	finger.pressed=false
+	root.push_input(finger,true)
+	check(b.used and app.page()=="" and app.toast=="","direct touch hold opens without a prompt")
+
 func test():
 	app=preload("res://scripts/main.gd").new()
 	app.test_mode=true
@@ -136,6 +207,7 @@ func test():
 	check(app.page()=="loot" and app.current==next_item,"full bag single item")
 	await touch("study")
 	check(app.page()=="" and d.objects[next_item].used and d.skills.size()==1 and d.skills[0].id=="spin" and d.bag.size()==Run.Def.BAG_SIZE,"full bag direct study")
+	await chest_holds()
 	app.sound.stop_all()
 	await create_timer(.32,true,false,true).timeout
 	app.free()

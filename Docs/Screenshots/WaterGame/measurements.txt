@@ -1,0 +1,702 @@
+DuskKeep · 正式森林默认光照 · macOS M2 · 2026-12-20
+
+==== perf.log ====
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+OpenGL API 4.1 Metal - 90.5 - Compatibility - Using Device: Apple - Apple M2
+
+GPU Apple M2 display (1280.0, 720.0) internal (640, 360)
+quality=2 n=818 fps=59.01 mean=16.95 p95=18.95 p99=23.13 max=140.53 stalls=5 calls=426 bridge=96 wading=127
+quality=1 n=828 fps=59.72 mean=16.75 p95=19.32 p99=30.28 max=71.05 stalls=7 calls=384 bridge=96 wading=127
+quality=0 n=832 fps=60.04 mean=16.66 p95=18.17 p99=20.19 max=34.80 stalls=1 calls=296 bridge=96 wading=127
+
+==== env.log ====
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+OpenGL API 4.1 Metal - 90.5 - Compatibility - Using Device: Apple - Apple M2
+
+Visible tufts low/medium/high=[626, 1209, 1980] loaded pines=10 unchanged colliders=81
+Environment integration checks=89 failures=0
+
+==== env_headless.log ====
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+
+Visible tufts low/medium/high=[626, 1209, 1980] loaded pines=10 unchanged colliders=81
+Environment integration checks=83 failures=0
+
+==== casters.log ====
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+OpenGL API 4.1 Metal - 90.5 - Compatibility - Using Device: Apple - Apple M2
+
+tier 2 sun cad7ff 0.79000002145767 ambient 899ed3 0.44999998807907 shadow true fog 709aa7 165.279998779297 187.279998779297 reflection (480, 270)
+Pines 10 single 10
+shadow pixels 7494 stronger than 10% 3166 avg 0.08204769284082 peak 0.23175138235092
+shadow pixels 7494 stronger than 10% 3166 avg 0.08204769284082 peak 0.23175138235092
+shadow pixels 0 stronger than 10% 0 avg 0.0 peak 0.0
+
+==== game_GL.log ====
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+OpenGL API 4.1 Metal - 90.5 - Compatibility - Using Device: Apple - Apple M2
+
+bridge wet parcels in world=19 water meshes loaded=24 camera=15
+settings wet parcels in world=20 water meshes loaded=24 camera=15
+continue wet parcels in world=20 water meshes loaded=21 camera=15
+mountain lake wet parcels in world=3 water meshes loaded=25 camera=3
+return wet parcels in world=19 water meshes loaded=25 camera=15
+seed 35 tier 0 wet parcels in world=30 water meshes loaded=38 camera=10
+seed 35 tier 0 after reload wet parcels in world=30 water meshes loaded=34 camera=10
+seed 112403 tier 1 wet parcels in world=26 water meshes loaded=33 camera=15
+seed 112403 tier 1 after reload wet parcels in world=26 water meshes loaded=30 camera=15
+WATER_GAME checks=100 failures=0
+
+==== game_headless.log ====
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+
+bridge wet parcels in world=19 water meshes loaded=24 camera=12
+settings wet parcels in world=20 water meshes loaded=24 camera=11
+continue wet parcels in world=20 water meshes loaded=21 camera=11
+mountain lake wet parcels in world=3 water meshes loaded=25 camera=3
+return wet parcels in world=19 water meshes loaded=25 camera=12
+seed 35 tier 0 wet parcels in world=30 water meshes loaded=38 camera=9
+seed 35 tier 0 after reload wet parcels in world=30 water meshes loaded=34 camera=9
+seed 112403 tier 1 wet parcels in world=26 water meshes loaded=33 camera=12
+seed 112403 tier 1 after reload wet parcels in world=26 water meshes loaded=30 camera=12
+WATER_GAME checks=98 failures=0
+
+==== swim-final.log ====
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+OpenGL API 4.1 Metal - 90.5 - Compatibility - Using Device: Apple - Apple M2
+
+Water change at (4.657071, -0.561664, 5.456151) in_water=true
+Water change at (4.29612, -0.303557, 12.49897) in_water=false
+Shallow strokes (<10 cm)=56 swim frames=302 swing hit frames=13 deck frames=152 water transitions=2 video frames=505
+2 cm shoal verified for 120 physics frames
+Swim checks=2654 failures=0
+
+==== preview.log ====
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+OpenGL API 4.1 Metal - 90.5 - Compatibility - Using Device: Apple - Apple M2
+
+PASS no water physics objects
+PASS visible water shares a simulation
+PASS independent levels on both sides of the drop and in the pond
+PASS dry bank
+PASS mirror has scene pixels
+PASS F3–5 off
+PASS material switches
+PASS no events while disabled
+PASS F3–5 on
+PASS enter water on foot
+PASS continue wading
+PASS running spray
+PASS jump in visual test
+PASS landing impulse
+PASS rings fade while idle
+PASS second actor
+PASS released actor
+PASS only original surface visible
+PASS no hidden simulation
+PASS only new surface visible
+tier 1 { "visible_tiles": 11, "sim_size": 64, "sim_hz": 15, "reflection_width": 240, "rings": 0 }
+PASS quality 1
+tier 0 { "visible_tiles": 11, "sim_size": 0, "sim_hz": 0, "reflection_width": 0, "rings": 0 }
+PASS quality 0
+PASS low has no active RTT
+PASS low retains simple rings
+tier 2 { "visible_tiles": 11, "sim_size": 96, "sim_hz": 30, "reflection_width": 480, "rings": 0 }
+PASS quality 2
+PASS off-camera simulation paused
+PASS simulation resumes
+PASS terrain unchanged
+WATER_PREVIEW checks=28 failures=0
+
+==== mobileGL.log ====
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+OpenGL API 4.1 Metal - 90.5 - Compatibility - Using Device: Apple - Apple M2
+
+Mobile checks=35 failures=0
+
+==== camera.log ====
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+
+PASS menu ignores camera input
+PASS found minimap
+PASS hover and dragging from minimap do not rotate
+PASS orbit changes yaw and pitch
+PASS camera still targets hero
+PASS orbit leaves idle hero in place
+PASS compass rotates and map stays fixed
+PASS release holds angle
+PASS W travels toward screen top
+PASS D travels toward screen right
+PASS orbit does not steer a committed roll
+PASS wheel zooms toward hero
+PASS wheel reverses zoom
+PASS losing focus releases pointer
+PASS panel releases pointer
+PASS panel blocks camera and cancels drag
+PASS panel releases pointer
+PASS panel blocks camera and cancels drag
+PASS panel releases pointer
+PASS panel blocks camera and cancels drag
+PASS touch mode ignores desktop orbit
+PASS pitch stays above ground and below vertical
+PASS pitch stays above ground and below vertical
+PASS zoom has a close limit
+PASS middle button restores default view
+PASS turning on a peak refreshes distant terrain
+PASS turning reveals no map tiles
+PASS reached end
+movement checks=28 failures=0
+
+==== alpine.log ====
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+
+jump (22.5, 8.100554, -49.5) -> (21.23581, 9.000257, -49.5) gain=0.89944648742676 peak=1.66558933258057 camera peak=0.8288631439209
+drop (17.5, 8.100554, 15.5) -> (18.3228, 3.000299, 15.5) speed=-13.9999952316284
+motion checks=21 failures=0
+
+==== exports/final.log ====
+Staging = <temporary>/exports/build.d1k1QA
+4.8.stable.official.6b1d9928d
+package: name='com.duskkeep.vigil.openland' versionCode='10' versionName='0.4.0' platformBuildVersionName='16' platformBuildVersionCode='36' compileSdkVersion='36' compileSdkVersionCodename='16'
+sdkVersion:'24'
+targetSdkVersion:'36'
+application-label:'暮堡换岗原野试玩'
+application-debuggable
+native-code: 'arm64-v8a'
+Verifies
+Verified using v1 scheme (JAR signing): false
+Verified using v2 scheme (APK Signature Scheme v2): true
+Verified using v3 scheme (APK Signature Scheme v3): true
+Verified using v3.1 scheme (APK Signature Scheme v3.1): false
+Verified using v4 scheme (APK Signature Scheme v4): false
+Verified for SourceStamp: false
+Number of signers: 1
+V2/V3 Android signature uses same signing certificate as previous APK
+<temporary>/exports/build.d1k1QA/DuskKeep-WaterIntegrated-x64.exe: PE32+ executable (GUI) x86-64, for MS Windows
+PCK length 11236984 offset 98569728 PE bytes 109806712
+APK entries 428
+Verified Windows AMD64/executable, Android arm64-v8a, game resources, notices and MIT license.
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+OpenGL API 4.1 Metal - 90.5 - Compatibility - Using Device: Apple - Apple M2
+
+Fresh desktop mode  viewport=(640, 360) quality=2 mirror=(480, 270) stats={ "visible_tiles": 10, "sim_size": 96, "sim_hz": 30, "reflection_width": 480, "rings": 0 }
+Sun #cad7ff energy=0.79000002145767 shadows=true shadow_distance=184.279998779297 shadow_opacity=0.72000002861023 shadow_mode=0
+Ambient #899ed3 energy=0.44999998807907
+Fog #709aa7 enabled=true density=0.41999998688698 begin=165.279998779297 end=187.279998779297 camera_distance=165.0
+PASS new forest lighting
+tier=2 stats={ "visible_tiles": 15, "sim_size": 96, "sim_hz": 30, "reflection_width": 480, "rings": 0 } shadows=true
+tier=1 stats={ "visible_tiles": 15, "sim_size": 64, "sim_hz": 15, "reflection_width": 240, "rings": 0 } shadows=false
+tier=0 stats={ "visible_tiles": 15, "sim_size": 0, "sim_hz": 0, "reflection_width": 0, "rings": 0 } shadows=false
+PASS live water loaded res://scenes/main.tscn seed=354
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+OpenGL API 4.1 Metal - 90.5 - Compatibility - Using Device: Apple - Apple M2
+
+Fresh touch mode  viewport=(640, 360) quality=2 mirror=(480, 270) stats={ "visible_tiles": 10, "sim_size": 96, "sim_hz": 30, "reflection_width": 480, "rings": 0 }
+Sun #cad7ff energy=0.79000002145767 shadows=true shadow_distance=184.279998779297 shadow_opacity=0.72000002861023 shadow_mode=0
+Ambient #899ed3 energy=0.44999998807907
+Fog #709aa7 enabled=true density=0.41999998688698 begin=165.279998779297 end=187.279998779297 camera_distance=165.0
+PASS new forest lighting
+tier=2 stats={ "visible_tiles": 15, "sim_size": 96, "sim_hz": 30, "reflection_width": 480, "rings": 0 } shadows=true
+tier=1 stats={ "visible_tiles": 15, "sim_size": 64, "sim_hz": 15, "reflection_width": 240, "rings": 0 } shadows=false
+tier=0 stats={ "visible_tiles": 15, "sim_size": 0, "sim_hz": 0, "reflection_width": 0, "rings": 0 } shadows=false
+PASS live water loaded res://scenes/main.tscn seed=354
+8a3157853ceb513e7f9fb94e904a6fedcd7a636fee477cd16f3ae69329714bda  DuskKeep-WaterIntegrated-arm64.apk
+bba78ec5afca984d38076d246b5f06c237e8b13cac006ce78a5b3a02d74cee42  DuskKeep-WaterIntegrated-x64.exe
+Old package backup verified and new checksums verified after replacement outputs/WaterIntegrated
+DuskKeep-WaterIntegrated-arm64.apk: OK
+DuskKeep-WaterIntegrated-x64.exe: OK
+DuskKeep-WaterIntegrated-arm64.apk 39953813 bytes
+DuskKeep-WaterIntegrated-x64.exe 109806712 bytes
+
+==== 调整森林默认光照前的水体接入记录 ====
+
+DuskKeep · Godot 4.8 · macOS · 2026-12-20
+
+==== perf-final.log ====
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+OpenGL API 4.1 Metal - 90.5 - Compatibility - Using Device: Apple - Apple M2
+
+GPU Apple M2 display (1280.0, 720.0) internal (640, 360)
+quality=2 n=820 fps=59.11 mean=16.92 p95=18.78 p99=24.56 max=137.16 stalls=6 calls=392 bridge=96 wading=127
+quality=1 n=829 fps=59.84 mean=16.71 p95=18.98 p99=30.48 max=49.90 stalls=7 calls=383 bridge=96 wading=127
+quality=0 n=832 fps=60.03 mean=16.66 p95=18.85 p99=21.40 max=42.96 stalls=2 calls=296 bridge=96 wading=127
+
+==== envGL.log ====
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+OpenGL API 4.1 Metal - 90.5 - Compatibility - Using Device: Apple - Apple M2
+
+Visible tufts low/medium/high=[626, 1209, 1980] loaded pines=10 unchanged colliders=81
+Environment integration checks=48 failures=0
+
+==== swim-final.log ====
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+OpenGL API 4.1 Metal - 90.5 - Compatibility - Using Device: Apple - Apple M2
+
+Water change at (4.657071, -0.561664, 5.456151) in_water=true
+Water change at (4.29612, -0.303557, 12.49897) in_water=false
+Shallow strokes (<10 cm)=56 swim frames=302 swing hit frames=13 deck frames=152 water transitions=2 video frames=505
+2 cm shoal verified for 120 physics frames
+Swim checks=2654 failures=0
+
+==== tests/game_GL.log ====
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+OpenGL API 4.1 Metal - 90.5 - Compatibility - Using Device: Apple - Apple M2
+
+bridge wet parcels in world=19 water meshes loaded=24 camera=15
+settings wet parcels in world=20 water meshes loaded=24 camera=15
+continue wet parcels in world=20 water meshes loaded=21 camera=15
+mountain lake wet parcels in world=3 water meshes loaded=25 camera=3
+return wet parcels in world=19 water meshes loaded=25 camera=15
+seed 35 tier 0 wet parcels in world=30 water meshes loaded=38 camera=10
+seed 35 tier 0 after reload wet parcels in world=30 water meshes loaded=34 camera=10
+seed 112403 tier 1 wet parcels in world=26 water meshes loaded=33 camera=15
+seed 112403 tier 1 after reload wet parcels in world=26 water meshes loaded=30 camera=15
+WATER_GAME checks=100 failures=0
+
+==== tests/water_game_test.log ====
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+
+bridge wet parcels in world=19 water meshes loaded=24 camera=12
+settings wet parcels in world=20 water meshes loaded=24 camera=11
+continue wet parcels in world=20 water meshes loaded=21 camera=11
+mountain lake wet parcels in world=3 water meshes loaded=25 camera=3
+return wet parcels in world=19 water meshes loaded=25 camera=12
+seed 35 tier 0 wet parcels in world=30 water meshes loaded=38 camera=9
+seed 35 tier 0 after reload wet parcels in world=30 water meshes loaded=34 camera=9
+seed 112403 tier 1 wet parcels in world=26 water meshes loaded=33 camera=12
+seed 112403 tier 1 after reload wet parcels in world=26 water meshes loaded=30 camera=12
+WATER_GAME checks=98 failures=0
+
+==== tests/old_save.log ====
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+OpenGL API 4.1 Metal - 90.5 - Compatibility - Using Device: Apple - Apple M2
+
+v6 synthetic fixture ready=true layout=6
+v6 water meshes=19 bridge y=0.0 water y=-0.52 classic=true
+v6 save/continue and home/reload passed=true
+
+==== tests/heights1.log ====
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+OpenGL API 4.1 Metal - 90.5 - Compatibility - Using Device: Apple - Apple M2
+
+WAVE SAMPLES=37050 worst mm=0.83240965304132
+
+==== tests/simulation.log ====
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+OpenGL API 4.1 Metal - 90.5 - Compatibility - Using Device: Apple - Apple M2
+
+Resolution/Hz (96, 30)
+PASS still water { "peak": 0.0000000074798, "foam": 0.0, "finite": true, "outside": 0.0000000074798, "location": (-7.916667, -7.916667), "ring": 0.0000000074798, "centre": 0.0, "residual": 0.00006893382353 }
+PASS fixed rate and cached terrain: 30 steps, 1024 samples
+PASS impact orientation { "peak": 0.06221630016544, "foam": 0.93333333730698, "finite": true, "outside": 0.0000000074798, "location": (1.416667, -2.583333), "ring": 0.00125830599983, "centre": 1.55001629595915, "residual": -0.00385275677143 }
+PASS wave propagation after 4 m shift { "peak": 0.00553111718061, "foam": 0.46274510025978, "finite": true, "outside": 0.0000000074798, "location": (1.083333, -3.083333), "ring": 0.00320750332676, "centre": 1.92042219103816, "residual": -0.00867049201388 }
+PASS foam advection 1.92042219103816
+PASS no cross-level transport { "peak": 0.00180253192911, "foam": 0.14117647707462, "finite": true, "outside": 0.0000000074798, "location": (4.083334, -0.083333), "ring": 0.00145900877035, "centre": 2.88822131332565, "residual": -0.20003301805936 }
+PASS decay { "peak": 0.0000000074798, "foam": 0.0, "finite": true, "outside": 0.0000000074798, "location": (-3.916667, -7.916667), "ring": 0.0000000074798, "centre": 0.0, "residual": 0.00006893382353 }
+PASS waterfall source { "peak": 0.02493438176001, "foam": 0.55686277151108, "finite": true, "outside": 0.0000000074798, "location": (-3.25, -3.25), "ring": 0.0000000074798, "centre": -2.77372476457443, "residual": -0.00089663788944 }
+Resolution/Hz (64, 15)
+PASS still water { "peak": 0.0000000074798, "foam": 0.0, "finite": true, "outside": 0.0000000074798, "location": (-7.875, -7.875), "ring": 0.0000000074798, "centre": 0.0, "residual": 0.0000306372549 }
+PASS fixed rate and cached terrain: 15 steps, 1024 samples
+PASS impact orientation { "peak": 0.05269800519626, "foam": 0.94901961088181, "finite": true, "outside": 0.0000000074798, "location": (1.375, -2.625), "ring": 0.00082214728104, "centre": 1.5315326626952, "residual": -0.00165227234665 }
+PASS wave propagation after 4 m shift { "peak": 0.00692836896278, "foam": 0.35686275362968, "finite": true, "outside": 0.0000000074798, "location": (1.125, -2.875), "ring": 0.00349312932719, "centre": 1.9217032963527, "residual": -0.00296499766593 }
+PASS foam advection 1.9217032963527
+PASS no cross-level transport { "peak": 0.00234677281777, "foam": 0.16470588743687, "finite": true, "outside": 0.0000000074798, "location": (0.375, -0.125), "ring": 0.00205341970017, "centre": 2.90981012768462, "residual": -0.09059852555186 }
+PASS decay { "peak": 0.0000000074798, "foam": 0.0, "finite": true, "outside": 0.0000000074798, "location": (-3.875, -7.875), "ring": 0.0000000074798, "centre": 0.0, "residual": 0.0000306372549 }
+PASS waterfall source { "peak": 0.02638181099518, "foam": 0.58039218187332, "finite": true, "outside": 0.0000000074798, "location": (-3.125, -3.375), "ring": 0.0000000074798, "centre": -2.76623450840212, "residual": -0.00076863079564 }
+PASS no trapped flux at (32, 60) { "peak": 0.0000000074798, "foam": 0.0, "finite": true, "outside": 0.0000000074798, "location": (-7.75, -7.75), "ring": 0.0000000074798, "centre": 0.0, "residual": 0.00000765931373 }
+PASS no trapped flux at (128, 10) { "peak": 0.0000000074798, "foam": 0.0, "finite": true, "outside": 0.0000000074798, "location": (-7.9375, -7.9375), "ring": 0.0000000074798, "centre": 0.0, "residual": 0.00012254901961 }
+WATER_SIM fails=0
+
+==== tests/preview.log ====
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+OpenGL API 4.1 Metal - 90.5 - Compatibility - Using Device: Apple - Apple M2
+
+PASS no water physics objects
+PASS visible water shares a simulation
+PASS independent levels on both sides of the drop and in the pond
+PASS dry bank
+PASS mirror has scene pixels
+PASS F3–5 off
+PASS material switches
+PASS no events while disabled
+PASS F3–5 on
+PASS enter water on foot
+PASS continue wading
+PASS running spray
+PASS jump in visual test
+PASS landing impulse
+PASS rings fade while idle
+PASS second actor
+PASS released actor
+PASS only original surface visible
+PASS no hidden simulation
+PASS only new surface visible
+tier 1 { "visible_tiles": 11, "sim_size": 64, "sim_hz": 15, "reflection_width": 240, "rings": 0 }
+PASS quality 1
+tier 0 { "visible_tiles": 11, "sim_size": 0, "sim_hz": 0, "reflection_width": 0, "rings": 0 }
+PASS quality 0
+PASS low has no active RTT
+PASS low retains simple rings
+tier 2 { "visible_tiles": 11, "sim_size": 96, "sim_hz": 30, "reflection_width": 480, "rings": 0 }
+PASS quality 2
+PASS off-camera simulation paused
+PASS simulation resumes
+PASS terrain unchanged
+WATER_PREVIEW checks=28 failures=0
+
+==== tests/legacyGL.log ====
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+OpenGL API 4.1 Metal - 90.5 - Compatibility - Using Device: Apple - Apple M2
+
+Timber lowest offset=-0.13681722650267 settled error=0.04135205406325 max tilt=0.06020449846983
+GPU vs CPU samples=4590 max error (mm)=1.01806949415051
+Foam pixels=930 away from shore=0
+Water checks=15 failures=0
+
+==== tests/geo.log ====
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+
+water_geometry seeds=["354", "112403", "1"] wet_cells=35769 shared_vertices=30258 fall_triangles=19233 failed=0
+
+==== tests/chunks.log ====
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+
+seed=354 preset=1 parcels=778 failures=0
+seed=354 preset=2 parcels=778 failures=0
+seed=354 preset=3 parcels=778 failures=0
+seed=354 preset=4 parcels=778 failures=0
+alpine_chunk_test checks=1102827 edges=808080 quads=275793/421505 wet=14198 pines=1303 failed=0
+
+==== tests/watershed_test.log ====
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+
+seed=1 water=3866 m2 span=280 m lake_width>=15 m in_view=255 relief=63.90 m seam=0.000000 m
+seed=2 water=3809 m2 span=280 m lake_width>=15 m in_view=243 relief=65.10 m seam=0.000000 m
+seed=3 water=3866 m2 span=272 m lake_width>=13 m in_view=233 relief=65.10 m seam=0.000000 m
+seed=4 water=3921 m2 span=143 m lake_width>=13 m in_view=229 relief=66.30 m seam=0.000000 m
+seed=5 water=3708 m2 span=264 m lake_width>=15 m in_view=223 relief=63.60 m seam=0.000000 m
+seed=6 water=3866 m2 span=280 m lake_width>=15 m in_view=232 relief=66.00 m seam=0.000000 m
+seed=7 water=3705 m2 span=264 m lake_width>=13 m in_view=217 relief=63.90 m seam=0.000000 m
+seed=8 water=3794 m2 span=262 m lake_width>=13 m in_view=222 relief=65.70 m seam=0.000000 m
+seed=9 water=3687 m2 span=150 m lake_width>=13 m in_view=198 relief=65.70 m seam=0.000000 m
+seed=10 water=3900 m2 span=280 m lake_width>=13 m in_view=265 relief=65.70 m seam=0.000000 m
+seed=11 water=3769 m2 span=280 m lake_width>=15 m in_view=240 relief=64.80 m seam=0.000000 m
+seed=12 water=3462 m2 span=159 m lake_width>=13 m in_view=221 relief=66.90 m seam=0.000000 m
+Watershed seeds=12 distinct=12 coverage=7.35% min_span_m=143.0 min_relief_m=63.6 max_axis_rise=25.5 failures=0
+
+==== tests/environment_integration_test.log ====
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+
+Visible tufts low/medium/high=[626, 1209, 1980] loaded pines=10 unchanged colliders=81
+Environment integration checks=42 failures=0
+
+==== tests/water_controls_test.log ====
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+
+PASS bridge keys terrain
+bridge keys depth=-0.52 speed=8.0
+PASS bridge keys double tap speed
+PASS bridge keys evasion
+PASS bridge keys roll on bridge
+PASS bridge keys bridge jump 1
+PASS bridge keys bridge jump 2
+PASS bridge keys no third jump
+PASS bridge stick terrain
+PASS bridge stick roll availability
+PASS bridge stick jump availability
+bridge stick depth=-0.52 speed=8.0
+PASS bridge stick double tap speed
+PASS bridge stick evasion
+PASS bridge stick roll on bridge
+PASS bridge stick bridge jump 1
+PASS bridge stick bridge jump 2
+PASS bridge stick no third jump
+PASS shoal keys terrain
+shoal keys depth=0.08 speed=5.0
+PASS shoal keys double tap speed
+PASS shoal keys evasion
+PASS shoal keys no roll distance or cooldown
+PASS shoal keys stroke uninterrupted
+PASS shoal keys blocked jump 1
+PASS shoal keys blocked jump 2
+PASS shoal keys blocked jump 3
+PASS shoal stick terrain
+PASS shoal stick roll availability
+PASS shoal stick jump availability
+shoal stick depth=0.08 speed=5.0
+PASS shoal stick double tap speed
+PASS shoal stick evasion
+PASS shoal stick no roll distance or cooldown
+PASS shoal stick stroke uninterrupted
+PASS shoal stick blocked jump 1
+PASS shoal stick blocked jump 2
+PASS shoal stick blocked jump 3
+PASS river keys terrain
+river keys depth=0.68 speed=5.0
+PASS river keys double tap speed
+PASS river keys evasion
+PASS river keys no roll distance or cooldown
+PASS river keys stroke uninterrupted
+PASS river keys blocked jump 1
+PASS river keys blocked jump 2
+PASS river keys blocked jump 3
+PASS river keys immersed before landing
+PASS river keys blocked air jump
+PASS river stick terrain
+PASS river stick roll availability
+PASS river stick jump availability
+river stick depth=0.68 speed=5.0
+PASS river stick double tap speed
+PASS river stick evasion
+PASS river stick no roll distance or cooldown
+PASS river stick stroke uninterrupted
+PASS river stick blocked jump 1
+PASS river stick blocked jump 2
+PASS river stick blocked jump 3
+PASS river stick immersed before landing
+PASS river stick blocked air jump
+PASS dry start
+PASS cancel sprint on entry
+PASS no roll on entry frame
+PASS held direction keeps swimming
+PASS dry start
+PASS cancel sprint on entry
+PASS no roll on entry frame
+PASS water cancels roll protection and travel
+PASS no queued sprint on exit
+PASS fresh double tap after exit
+PASS keys start in ford
+PASS keys no queued jump on exit
+PASS keys fresh jump after exit
+PASS stick start in ford
+PASS stick jump re-enabled
+PASS stick no queued jump on exit
+PASS stick fresh jump after exit
+PASS load water pose
+PASS loaded roll has no active frames
+PASS no displacement after resume
+PASS old underwater jump cannot launch on load
+PASS resume sinks back to riverbed
+PASS lake keys terrain
+lake keys depth=1.1 speed=5.0
+PASS lake keys double tap speed
+PASS lake keys evasion
+PASS lake keys no roll distance or cooldown
+PASS lake keys stroke uninterrupted
+PASS lake keys blocked jump 1
+PASS lake keys blocked jump 2
+PASS lake keys blocked jump 3
+PASS lake keys immersed before landing
+PASS lake keys blocked air jump
+PASS lake stick terrain
+PASS lake stick roll availability
+PASS lake stick jump availability
+lake stick depth=1.1 speed=5.0
+PASS lake stick double tap speed
+PASS lake stick evasion
+PASS lake stick no roll distance or cooldown
+PASS lake stick stroke uninterrupted
+PASS lake stick blocked jump 1
+PASS lake stick blocked jump 2
+PASS lake stick blocked jump 3
+PASS lake stick immersed before landing
+PASS lake stick blocked air jump
+PASS reached end
+movement checks=101 failures=0
+
+==== tests/movement_test.log ====
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+
+PASS pre-upgrade custom L is preserved
+PASS L / K / Space defaults
+PASS roll listed in bindings
+PASS reject duplicate K
+PASS saved remap and prompt
+PASS restore L
+PASS new hero has a double jump without gear
+PASS first frame takeoff and held key use one jump
+PASS save keeps first jump
+PASS second press after resume launches again
+PASS reload cannot grant a third jump
+PASS landing resets jump count
+PASS jump immediately after grounded resume counts as first
+PASS hold + key echo remains at 5 m/s (12 frames 1.000 m)
+PASS double W runs at 8 m/s (12 frames 1.600 m)
+PASS release stops running
+PASS double A runs at 8 m/s (12 frames 1.600 m)
+PASS release stops running
+PASS double S runs at 8 m/s (12 frames 1.600 m)
+PASS release stops running
+PASS double D runs at 8 m/s (12 frames 1.600 m)
+PASS release stops running
+PASS late repeat stays walking
+PASS different direction does not start sprint
+PASS pause clears tap memory
+PASS diagonal sprint normalized
+PASS held second direction returns to walk
+PASS rebound movement double tap
+PASS old key inactive after remap
+PASS stationary remapped roll uses last facing
+PASS visual somersault, upright capsule
+PASS pause freezes roll and clears held inputs
+PASS save, reload and restore exact roll progress
+PASS resume lands at 3.8 m without repeated displacement
+PASS recovery blocks second roll
+PASS no midair roll
+PASS jump lands
+PASS J initiates attack
+PASS lock roll direction from press even on immediate turn
+PASS roll cancels swing and blocks skill, jump and ultimate
+PASS cancel does not reset attack interval or resume old hits
+PASS holding L cannot loop rolls
+PASS capsule stops against a thin solid wall
+PASS touch joystick double push
+PASS touch roll control hittable
+PASS second finger rolls while stick held
+PASS held movement resumes after roll
+PASS touch release stops sprint
+PASS Space still triggers ultimate after landing
+PASS roll does not cancel ongoing ultimate
+PASS fall rescue and damage still apply
+PASS reached end
+movement checks=52 failures=0
+
+==== tests/swim_wake_test.log ====
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+
+SwimWake checks=10 failures=0 max instances=17
+
+==== tests/mouse_camera_test.log ====
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+
+PASS menu ignores camera input
+PASS found minimap
+PASS hover and dragging from minimap do not rotate
+PASS orbit changes yaw and pitch
+PASS camera still targets hero
+PASS orbit leaves idle hero in place
+PASS compass rotates and map stays fixed
+PASS release holds angle
+PASS W travels toward screen top
+PASS D travels toward screen right
+PASS orbit does not steer a committed roll
+PASS wheel zooms toward hero
+PASS wheel reverses zoom
+PASS losing focus releases pointer
+PASS panel releases pointer
+PASS panel blocks camera and cancels drag
+PASS panel releases pointer
+PASS panel blocks camera and cancels drag
+PASS panel releases pointer
+PASS panel blocks camera and cancels drag
+PASS touch mode ignores desktop orbit
+PASS pitch stays above ground and below vertical
+PASS pitch stays above ground and below vertical
+PASS zoom has a close limit
+PASS middle button restores default view
+PASS turning on a peak refreshes distant terrain
+PASS turning reveals no map tiles
+PASS reached end
+movement checks=28 failures=0
+
+==== tests/river_walk.log ====
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+
+River walk: bridge=96 wading=127 low=-1.19939649105072 high=1.8028918504715 map=map frames captured=0 failures=0
+
+==== tests/combat_test.log ====
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+
+PASS 背向木箱空挥
+PASS 木箱破坏不涨能量
+PASS 连按不能跳过间隔
+PASS 长按循环，木箱不重复掉落
+PASS 半血天赋与战神仅各乘一次
+PASS 战神期间不充能
+PASS 战神到期恢复
+PASS 空中剑击无法命中低矮木箱
+PASS 空中裂地斩三波向前散开
+PASS 技能成功耗魔启动冷却
+PASS 冷却拒绝施放且不重扣
+PASS 三级战吼释放并进入冷却
+PASS 三级冲锋向前移动
+PASS 离场的裂地斩和施法效果按时结束
+PASS 三级旋风斩增程
+PASS 旋风斩按时结束
+PASS 地刺伤害英雄
+PASS 跳离真实碰撞，地刺不重复伤害
+PASS 裂地斩到墙前仍在飞行
+PASS 裂地斩撞墙消失
+PASS 移除墙后裂地斩继续飞行
+PASS 安全区阻止伤害和施法
+PASS 进入祭场，鹿神封锁传送门
+PASS 挥击中存档
+PASS 读取存档
+PASS 恢复挥击状态与祭场封锁
+PASS 挥击命中鹿神，不产生虚假击杀或经验
+combat checks: 27  failed: 0
+
+==== tests/alpine_save.log ====
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+
+terrain save checks=9 failures=0
+
+==== tests/upgrade_forest_test.log ====
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+
+Forest upgrade checks=13 failures=0
+
+==== tests/alpine_mesh_test.log ====
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+
+alpine_mesh_test checks=269 failed=0
+
+==== tests/alpine_motion.log ====
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+
+jump (22.5, 8.100554, -49.5) -> (21.23581, 9.000257, -49.5) gain=0.89944648742676 peak=1.66558933258057 camera peak=0.8288631439209
+drop (17.5, 8.100554, 15.5) -> (18.3228, 3.000299, 15.5) speed=-13.9999952316284
+motion checks=21 failures=0
+
+==== exports/final.log ====
+Staging = <temporary>/exports/build.RGcafl
+4.8.stable.official.6b1d9928d
+package: name='com.duskkeep.vigil.openland' versionCode='10' versionName='0.4.0' platformBuildVersionName='16' platformBuildVersionCode='36' compileSdkVersion='36' compileSdkVersionCodename='16'
+sdkVersion:'24'
+targetSdkVersion:'36'
+application-label:'暮堡换岗原野试玩'
+application-debuggable
+native-code: 'arm64-v8a'
+Verifies
+Verified using v1 scheme (JAR signing): false
+Verified using v2 scheme (APK Signature Scheme v2): true
+Verified using v3 scheme (APK Signature Scheme v3): true
+Verified using v3.1 scheme (APK Signature Scheme v3.1): false
+Verified using v4 scheme (APK Signature Scheme v4): false
+Verified for SourceStamp: false
+Number of signers: 1
+<temporary>/exports/build.RGcafl/DuskKeep-WaterIntegrated-x64.exe: PE32+ executable (GUI) x86-64, for MS Windows
+PCK length 11237128 offset 98569728 PE bytes 109806856
+APK entries 428
+Verified Windows AMD64/executable, Android arm64-v8a, game resources, notices and MIT license.
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+OpenGL API 4.1 Metal - 90.5 - Compatibility - Using Device: Apple - Apple M2
+
+tier=2 stats={ "visible_tiles": 15, "sim_size": 96, "sim_hz": 30, "reflection_width": 480, "rings": 0 }
+tier=1 stats={ "visible_tiles": 15, "sim_size": 64, "sim_hz": 15, "reflection_width": 240, "rings": 0 }
+tier=0 stats={ "visible_tiles": 15, "sim_size": 0, "sim_hz": 0, "reflection_width": 0, "rings": 0 }
+PASS live water loaded res://scenes/main.tscn seed=354
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+OpenGL API 4.1 Metal - 90.5 - Compatibility - Using Device: Apple - Apple M2
+
+tier=2 stats={ "visible_tiles": 15, "sim_size": 96, "sim_hz": 30, "reflection_width": 480, "rings": 0 }
+tier=1 stats={ "visible_tiles": 15, "sim_size": 64, "sim_hz": 15, "reflection_width": 240, "rings": 0 }
+tier=0 stats={ "visible_tiles": 15, "sim_size": 0, "sim_hz": 0, "reflection_width": 0, "rings": 0 }
+PASS live water loaded res://scenes/main.tscn seed=354
+40c62d23afbb1ad3db6ce1258abcb9a88a82c6a053d187e96d767cf2bd943888  DuskKeep-WaterIntegrated-arm64.apk
+a07d04339aa28198ea7c4a293dfb85c7246bc61782410893d4df7acd45c544f2  DuskKeep-WaterIntegrated-x64.exe
+Destination = outputs/WaterIntegrated
+DuskKeep-WaterIntegrated-arm64.apk: OK
+DuskKeep-WaterIntegrated-x64.exe: OK
+DuskKeep-WaterIntegrated-arm64.apk 39953813 bytes
+DuskKeep-WaterIntegrated-x64.exe 109806856 bytes

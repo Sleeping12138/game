@@ -15,7 +15,7 @@ const V = Vector3.ZERO
 const UP = Vector3.UP
 # Ordinary map and loot seeds. Start each loot route with a clean unlock pool.
 const DIRECT_SEED = 1012
-const BRANCH_SEED = 43430
+const BRANCH_SEED = 43439
 var run
 var combat
 var d
@@ -193,7 +193,7 @@ func defeat_morgas():
 	check(d.locked and not d.boss_dead and d.enemies.morgas.aggro,"踏入祭场后封锁")
 	check(not world.active(d.objects.portal) and not run.can_exit_floor() and not run.end_run("portal"),"鹿神存活时不能通关")
 	var kills:int=d.kills
-	combat._damage_enemy(d.enemies.morgas,500.)
+	combat._damage_enemy(d.enemies.morgas,d.enemies.morgas.hp)
 	check(d.boss_dead and not d.locked and d.kills==kills+1 and d.defeated.has("morgas"),"击败鹿神解除封锁")
 	check(d.pending>0 and not run.can_exit_floor(),"升级加点前不能进门")
 	for i in 6:
@@ -202,7 +202,7 @@ func defeat_morgas():
 	check(d.pending==0 and run.can_exit_floor() and world.active(d.objects.portal),"加点后传送门可用")
 
 func approach_portal():
-	check(d.enemies.size()==49 and not world.active(d.objects.portal),"幽暗森林首层阵容")
+	check(d.enemies.size()==World.Plan.Forest.FIELD_COUNT+1 and not world.active(d.objects.portal),"幽暗森林首层阵容")
 	check(await journey(d.objects.portal.pos,true),"沿主道直达祭场")
 	check(d.kills==0 and d.level==1 and d.gear.weapon.id=="rust","无需清怪、升级或换装")
 	await defeat_morgas()
@@ -247,10 +247,10 @@ func branch():
 	check(await journey(d.objects.altar.pos),"抵达祭坛")
 	if near("altar"):
 		run.offer("altar")
-		check(run.accept("altar") and run.double_jump(),"祭坛轻羽")
+		check(d.objects.altar.offer.reward!="feather" and run.accept("altar"),"祭坛有效奖励")
 	else:
 		check(false,"祭坛")
-	note("献祭轻羽")
+	note("祭坛献祭")
 	var floor_y=player.position.y
 	await step(V,false,true)
 	for i in 16: await step()

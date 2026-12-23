@@ -51,6 +51,9 @@ func fixture(real:bool=false, restored:bool=false):
 		check(r.restore(),"读取存档")
 	else:
 		r.new_game(354)
+		# This fixture exercises the original action timings before save migration.
+		# Nightmare suites opt in to the current rules on their test actors.
+		r.d.erase("nightmare")
 	d = r.d
 	if real:
 		map.setup(r)
@@ -175,11 +178,11 @@ func test():
 	hero.position = d.layout.boss+X*2
 	d.face = -X
 	sim(5,true)
-	check(d.locked and d.enemies.size()==49 and c.fighting and not map.active(d.objects.portal),"进入祭场，鹿神封锁传送门")
+	check(d.locked and d.enemies.size()==World.Plan.Forest.FIELD_COUNT+1 and c.fighting and not map.active(d.objects.portal),"进入祭场，鹿神封锁传送门")
 	check(r.save(),"挥击中存档")
 	var state = d.combat.duplicate(true)
 	await fixture(true,true)
-	check(d.combat==state and c.swing>0 and d.locked and d.enemies.size()==49,"恢复挥击状态与祭场封锁")
+	check(d.combat==state and c.swing>0 and d.locked and d.enemies.size()==World.Plan.Forest.FIELD_COUNT+1,"恢复挥击状态与祭场封锁")
 	sim(100)
 	check(c.swing<0 and d.kills==0 and d.xp==0 and not r.can_exit_floor() and d.enemies.morgas.hp<390,"挥击命中鹿神，不产生虚假击杀或经验")
 	print("combat checks: ",checks,"  failed: ",failures)

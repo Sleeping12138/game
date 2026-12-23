@@ -46,10 +46,20 @@ func mount(kind:String):
 	c.actors[kind]={"body":body,"model":model}
 	c.d.enemies[kind]={"pos":ORIGIN,"eggs":0,"aggro":false,"phase":1,"mode":"idle","time":0.}
 	var e:Dictionary=c.d.enemies[kind]
+	var size:float=[1.,1.7,2.0][profile.rank]
+	var mesh_size:=Model.BABY_SCALE if kind=="spiderling" else size
 	model.pose(FACE,.25,0.,0.,0.,0.,0.,e)
 	verify(model.player.current_animation=="idle" and model.rig.find_bone("head")>=0,kind+" rig")
+	verify(model.figure.scale.is_equal_approx(Vector3.ONE*mesh_size) and model.figure.position.is_zero_approx(),kind+" idle size and footing")
 	model.pose(FACE,.25,0.,.38,0.,0.,0.,e)
 	verify(model.player.current_animation=="walk" and model.global_basis.z.is_equal_approx(FACE),kind+" walk")
+	verify(model.figure.scale.is_equal_approx(Vector3.ONE*mesh_size),kind+" walk size")
+	verify(is_equal_approx(model.bar.position.y,profile.h*size+.39),kind+" health bar height")
+	if profile.rank>0:
+		model.pose(FACE,.25,0.,0.,0.,0.,.6,e)
+		verify(is_equal_approx(model._coat.get_shader_parameter("flash"),.6),kind+" hit flash")
+		model.pose(FACE,.25,0.,0.,0.,0.,0.,e)
+		verify(is_zero_approx(model._coat.get_shader_parameter("flash")),kind+" flash clears")
 	model.set_hp(.38,false)
 	verify(model.bar.visible==(kind!="morgas") and is_equal_approx(model.bar.material_override.get_shader_parameter("fraction"),.38),kind+" hp")
 
@@ -127,6 +137,7 @@ func sample_cast(id:int):
 		if id==38:
 			draw(a,a.wind+a.flight+1.45)
 			verify(f.ghost.visible and is_equal_approx(f.ghost.position.z,6.),"reverse charge")
+			verify(f.ghost.scale.is_equal_approx(model.figure.scale),"spirit matches Morgas size")
 			var p0:Vector3=f.ghost.global_position
 			verify(is_equal_approx(p0.y,c.world.ground(p0)),"spirit terrain")
 		if id==31: verify(f.to_global(f.target).is_equal_approx(c.d.enemies.goblin_guard.pos),"moving ward")
@@ -204,6 +215,14 @@ func run():
 	root.add_child(Camera3D.new())
 	for kind in Book.MODELS.slice(1): mount(kind)
 	mount("spiderling")
+	# The hero can move behind a stationary enemy between consecutive frames.
+	for offset in [X,Z]:
+		c.player.position=ORIGIN+offset
+		display.sync(c)
+		for kind in c.actors:
+			if Stats.TYPES[kind].rank==0: continue
+			var coat=c.actors[kind].model._coat
+			verify(coat.get_shader_parameter("hero")==c.player.global_position,kind+" tracks hero")
 	for id in range(1,40): sample_cast(id)
 	terrain_and_phase()
 	for id in [25,26,28,31,35,38]:

@@ -1,8 +1,9 @@
 extends RefCounted
 ## v7. The persistent unit is a parcel, the working lattice is global. There is
 ## no edit API. Terrain, encounter and vegetation streams never consume each other.
-const N:=352
-const MID:=176
+const Settings:=preload("res://scripts/world/terrain_settings.gd")
+const N:=Settings.GRID_SIZE
+const MID:=N >> 1
 const DIR:=[1,N,-1,-N]
 const AROUND:=[-N-1,-N,-N+1,-1,1,N-1,N,N+1]
 const EMPTY:=-99.
@@ -411,7 +412,10 @@ func _ranges():
 	if cfg.mountain_density>0. and cfg.mountain_height>0.:
 		var climbing:=_site([],9,false)
 		if climbing>=0:sites.append(climbing)
-		for n in maxi(1,roundi(4*cfg.mountain_density)):
+		# One main summit per map. Scale the smaller ranges with land area.
+		var area_scale:float=cfg.map_width*cfg.map_depth/(Settings.BASE_SPAN*Settings.BASE_SPAN)
+		var secondary_count:=roundi(maxf(0.,4*cfg.mountain_density-1.)*area_scale)
+		for n in 1+secondary_count:
 			var other:=_site(sites,7,n==0)
 			if other<0:break
 			sites.append(other)
@@ -522,7 +526,49 @@ func _tree(i:int) -> bool:
 	blocked[i]=1
 	return true
 
+# Limit stands alongside a trail. Allow larger stands on open slopes away from water.
+func _stand_size(t:Dictionary) -> int:
+	var center:=at(t.pos)
+	var bank:=false
+	for z in range(-4,4):
+		for x in range(-4,4):
+			var i:=center+z*N+x
+			if path[i]:return rng.randi_range(2,3)
+			if wet[i]:bank=true
+	if bank:return rng.randi_range(3,5)
+	if t.pos.y>1.45 or t.biome in ["moss","heath"]:return rng.randi_range(5,10)
+	return rng.randi_range(2,3)
+
+# Run after the base pass so extra planting cannot move the original trees.
+func _thicken_groves():
+	var stands:Array[Dictionary]=[]
+	var weight:=0.
+	for t in layer.tiles:
+		if not t.has("forest") or t.forest.is_empty() or t.kind!="field":continue
+		if Vector2(t.pos.x,t.pos.z).length()<19.:continue
+		var delta:Vector3=t.pos-layer.boss
+		if maxf(absf(delta.x),absf(delta.z))<14.:continue
+		stands.append(t)
+		# Dense parcels contribute less per tree so the new growth leaves gaps.
+		weight+=sqrt(t.forest.size())
+	var left:=roundi(weight*(cfg.tree_density-1.))
+	while left>0 and not stands.is_empty():
+		var slot:=rng.randi_range(0,stands.size()-1)
+		var t:Dictionary=stands[slot]
+		stands[slot]=stands.back()
+		stands.pop_back()
+		var target:=_stand_size(t)
+		var center:=at(t.pos)
+		for attempt in 24:
+			if left<=0 or t.forest.size()>=target:break
+			var i:=center+rng.randi_range(-3,3)+N*rng.randi_range(-3,3)
+			if _tree(i):
+				t.forest.append(pos(i)-t.pos)
+				left-=1
+
 func _dress(objects:Dictionary) -> bool:
+	var clustered:bool=cfg.cluster_trees and cfg.tree_density>1.
+	var base_density:float=1. if clustered else cfg.tree_density
 	for o in objects.values():
 		if o.kind in ["pot","crate","barrel","spike"] and not _seat(o):return false
 	for t in layer.tiles:
@@ -538,11 +584,12 @@ func _dress(objects:Dictionary) -> bool:
 		for j in t.get("remnants",[]).size():
 			t.remnants[j].y=h[at(old+t.remnants[j])]-t.pos.y
 		t.forest=PackedVector3Array()
-		var density:float=cfg.tree_density*clampf(.8+hills.get_noise_2d(old.x+51.,old.z)*3.,0.,3.)
+		var density:float=base_density*clampf(.8+hills.get_noise_2d(old.x+51.,old.z)*3.,0.,3.)
 		if t.kind=="entry" or old.length()<13.:continue
 		for j in floori(density+rng.randf()):
 			var i:=at(old)+rng.randi_range(-3,3)+N*rng.randi_range(-3,3)
 			if _tree(i): t.forest.append(pos(i)-t.pos)
+	if clustered:_thicken_groves()
 	# Props are now solid. Verify once more, including the entire summit hike.
 	layer.validation.accessible=_flood()
 	for goal in gates:

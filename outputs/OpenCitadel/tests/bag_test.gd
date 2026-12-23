@@ -142,6 +142,11 @@ func test():
 	await click(target("drink"),true)
 	check(item_at(3).uid==keep and item_at(4).is_empty() and d.hp>hp,"drink selected instance")
 	await click(target("hp"),true)
+	check(r.potion_count("hp")==1 and item_at(3).uid==keep,"bottom shortcut respects cooldown")
+	await key(KEY_TAB)
+	for i in 305: await physics_frame
+	await key(KEY_TAB)
+	await click(target("hp"),true)
 	check(r.potion_count("hp")==0,"bottom potion shortcut")
 	await key(KEY_2)
 	check(r.potion_count("mp")==0,"keyboard potion shortcut")

@@ -111,7 +111,7 @@ func duel(kind:String):
 		for f in c.forest_view.active.values():
 			if f.vertices>0: art_frames+=1
 			if f.id==38 and f.ghost and f.ghost.visible: ghost_seen=true
-	var ordinary:bool=d.skills.is_empty() and d.ult==0. and d.gear==start_gear and d.gear.weapon.id=="rust" and d.base==start_stats and not r.double_jump()
+	var ordinary:bool=d.skills.is_empty() and d.ult==0. and d.gear==start_gear and d.gear.weapon.id=="rust" and d.base==start_stats and r.double_jump()
 	var clear:bool=art_frames>previous_frames and enemy.dead and d.hp>0 and d.kills==1 and d.defeated.has(kind) and c.forest_view.active.is_empty()
 	if kind=="morgas": clear=clear and d.boss_dead and not d.locked and phases.size()==3
 	if ranged: clear=clear and observed.has(34) and observed.has(38) and ghost_seen

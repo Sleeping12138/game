@@ -2,16 +2,22 @@ extends Node3D
 ## Visuals only. The controller retains the capsule, combat clock and movement.
 const AVATAR=preload("res://assets/warrior/Warrior_Axe_Idle.glb")
 const HIT=preload("res://data/enemies.gd")
-const BLADE_BASIS=Basis(Vector3.BACK,Vector3.LEFT,Vector3.DOWN)
+# The broad cutting edge runs along Weapon.R local X, and the tip along +Y.
+const BLADE_BASIS=Basis(Vector3.RIGHT,Vector3.BACK,Vector3.DOWN)
+const AttackPose=preload("res://scripts/warrior_v3/pose.gd")
+var melee:AttackPose
+var blade_mesh:MeshInstance3D
 # Set false to restore the original procedural walk, sprint and swing.
 const USE_KAYKIT := true
 const CLIP_FPS := 30.
 const BRACE_TIME := 4. / CLIP_FPS
 const MOTION = preload("res://assets/warrior/KayKit.res")
+const SPRINT = preload("res://assets/warrior/Sprint.res")
 var walk:Animation=MOTION.get_animation(&"Walking_B")
-var run_clip:Animation=MOTION.get_animation(&"Running_A")
+var run_clip:Animation=SPRINT.get_animation(&"SwordSprint")
 var slash:Animation=MOTION.get_animation(&"Melee_1H_Attack_Slice_Horizontal")
 var motion_bones:=PackedInt32Array()
+var sprint_extra:=PackedInt32Array()
 var lower_body:=PackedInt32Array()
 var sole_contacts:Dictionary[int,PackedVector3Array]={}
 var bones:Skeleton3D
@@ -30,6 +36,7 @@ var lift:=0.
 var impact:=0.
 var hip_height:Vector3
 var last_blade:=""
+var blade_reach:=1.2
 
 func _ready():
 	name="GoldWarrior"
@@ -38,6 +45,7 @@ func _ready():
 	var figure=AVATAR.instantiate()
 	add_child(figure)
 	bones=figure.get_node("Vanguard/Skeleton3D")
+	melee=AttackPose.new(bones)
 	idle=figure.get_node("AnimationPlayer")
 	idle.callback_mode_process=AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
 	for i in bones.get_bone_count():
@@ -46,9 +54,11 @@ func _ready():
 		rest.append(bones.get_bone_rest(i).basis.get_rotation_quaternion())
 	for i in walk.get_track_count():
 		motion_bones.append(index[walk.track_get_path(i).get_subname(0)])
+	for i in range(walk.get_track_count(),run_clip.get_track_count()):
+		sprint_extra.append(index[run_clip.track_get_path(i).get_subname(0)])
 	for label in ["Hips","Thigh.L","Thigh.R","Shin.L","Shin.R","Foot.L","Foot.R"]:
 		lower_body.append(index[label])
-	var contacts:Dictionary=MOTION.get_meta("sole_contacts")
+	var contacts:Dictionary=SPRINT.get_meta("sole_contacts")
 	for label in contacts:
 		sole_contacts[index[label]]=contacts[label]
 	hip_height=bones.get_bone_rest(index.Hips).origin
@@ -95,6 +105,9 @@ func outfit(hero,gear:Dictionary,id:String):
 				hero.bake(key,socket)
 			var blade:MeshInstance3D=socket.get_node("Paint")
 			blade.basis=BLADE_BASIS.scaled_local(Vector3(.84,.84,.86))
+		blade_mesh=socket.get_node("Paint")
+		melee.set_weapon(blade_mesh)
+		blade_reach=(blade_mesh.transform*blade_mesh.get_aabb()).end.y
 		last_blade=id
 	for key in sockets:
 		var slot="head" if key=="Head" else "chest" if key=="Chest" else "feet" if key.begins_with("Foot") else "legs"
@@ -191,8 +204,10 @@ func animate(dt:float,moving:bool,air:bool,vertical:float,swing:float,flash:floa
 			_offsets(0.,airborne,vertical,0.,0.,0.)
 		else:
 			for i in lower_body:bones.reset_bone_pose(i)
-		_locomotion(run)
+		var trailing:float=run*sprint*(1.-strike)
+		_locomotion(run,trailing)
 		_slash(swing,strike)
+		if trailing>0. and curl==0.:_clear_blade()
 		if recoil>0.:
 			_turn("Spine",Vector3(-.22*recoil,0,.10*recoil))
 			_turn("Head",Vector3(.10*recoil,0,0))
@@ -204,9 +219,9 @@ func animate(dt:float,moving:bool,air:bool,vertical:float,swing:float,flash:floa
 		if curl<=0. and strike>0.:_aim_weapon(lerpf(-1.21,1.23,sweep),lerpf(.51,-.22,sweep),strike)
 	if curl>0.:_roll_pose(curl)
 
-# The bake gives all three clips the same local tracks, with hip position first.
+# The bake gives all three clips shared local tracks, with hip position first.
 # Sample by the controller's stride and combat clocks, including during hit stop.
-func _locomotion(weight:float):
+func _locomotion(weight:float,trailing:float):
 	if weight<=0.:return
 	var phase:=stride/TAU
 	var t:=phase*walk.length
@@ -217,6 +232,25 @@ func _locomotion(weight:float):
 		var bone:=motion_bones[i]
 		var q:=walk.rotation_track_interpolate(i,t).slerp(run_clip.rotation_track_interpolate(i,r),sprint)
 		bones.set_bone_pose_rotation(bone,bones.get_bone_pose_rotation(bone).slerp(q,weight).normalized())
+
+	# Only this sprint keys the clavicles and neck. Release them for the sword swing.
+	if trailing>0.:
+		for i in sprint_extra.size():
+			var bone:=sprint_extra[i]
+			var q:=run_clip.rotation_track_interpolate(motion_bones.size()+i,r)
+			bones.set_bone_pose_rotation(bone,bones.get_bone_pose_rotation(bone).slerp(q,trailing).normalized())
+
+# During local joint blending the sword can dip below both endpoint poses.
+# Lift only the wrist through the low part of the arc, outside active strikes.
+func _clear_blade():
+	var grip:=bones.get_bone_global_pose(index["Weapon.R"])
+	var dir:=grip.basis.y.normalized()
+	var height:=grip.origin.y+dir.y*blade_reach
+	if height>=.22:return
+	var margin:=.10+.12*pow(clampf((height+.02)/.24,0.,1.),2.)
+	var pitch:=asin(clampf((margin-grip.origin.y)/blade_reach,-1.,1.))
+	var outward:=maxf(0.,margin-height)*.5
+	_aim_weapon(atan2(dir.x-outward,dir.z),pitch,1.)
 
 # KayKit's backhand crosses the front on source frames 9..7 in reverse.
 # Fit those frames to the existing hit window and fade the recovery back to idle.

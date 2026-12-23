@@ -1,6 +1,7 @@
 extends RefCounted
 ## 英雄的即时状态和物品实例。所有会跨存档的值均落在 d 字典中。
 const Motion=preload("res://data/movement.gd")
+const Nightmare=preload("res://data/nightmare.gd")
 const Def = preload("res://data/adventure.gd")
 const SKILLS = Def.SKILLS
 const STATS = Def.STATS
@@ -41,7 +42,12 @@ func tick(dt: float) -> Dictionary:
 	if d.ult < 0.00001:
 		d.ult = 0.0
 	var sheet := stats()
-	d.mp = minf(sheet.mp, d.mp + dt * Def.REGEN)
+	var regen:float=Def.REGEN
+	if d.get("nightmare",false):
+		regen=Nightmare.MANA_REGEN
+		d.potion_cd=maxf(0.,d.get("potion_cd",0.)-dt)
+		if d.potion_cd<.00001: d.potion_cd=0.
+	d.mp = minf(sheet.mp, d.mp + dt * regen)
 	for skill in d.skills:
 		skill.cd = maxf(0.0, skill.cd - dt)
 		if skill.cd < 0.00001:
@@ -95,7 +101,7 @@ func _limit_resources() -> void:
 func hurt(raw: float, pure: bool = false) -> float:
 	var amount := maxf(0.0, raw)
 	if not pure:
-		if Motion.evading(d.get("roll_cd",0.)): return 0.
+		if Motion.evading(d.get("roll_cd",0.),Motion.cooldown(d)): return 0.
 		amount *= Def.RESISTANCE / (Def.RESISTANCE + stats().def)
 		if d.ult > 0.0:
 			amount *= Def.TACTIC.incoming
@@ -119,7 +125,7 @@ func activate() -> bool:
 	return _ok("战神降临")
 
 func double_jump() -> bool:
-	return "feather" in d.passives or d.gear.get("feet", {}).get("id") == "wings"
+	return Def.HEROES[d.hero].double_jump or "feather" in d.passives or d.gear.get("feet", {}).get("id") == "wings"
 
 func grant_passive(id: String) -> bool:
 	if id not in PASSIVES or id in d.passives:
@@ -182,9 +188,15 @@ func potion_count(id: String) -> int:
 			n += 1
 	return n
 
+func potion_amount(id:String) -> int:
+	return Nightmare.POTION_HP if id=="hp" and d.get("nightmare",false) else Def.POTIONS[id].amount
+
 func drink(id: String, index: int = -1) -> bool:
 	if id not in Def.POTIONS or d.hp <= 0:
 		return _fail("无法使用药水")
+	var limited:=id=="hp" and bool(d.get("nightmare",false))
+	if limited and d.get("potion_cd",0.)>0.:
+		return _fail("生命药水还需冷却 %.1f 秒"%(ceilf(d.potion_cd*10.)*.1))
 	var cap: float = stats()[id]
 	if d[id] >= cap:
 		return _fail("已满，无需药水")
@@ -192,7 +204,8 @@ func drink(id: String, index: int = -1) -> bool:
 		if index != -1 and i != index: continue
 		var item: Dictionary = d.bag[i]
 		if item.kind == "potion" and item.id == id:
-			d[id] = minf(cap, d[id] + Def.POTIONS[id].amount)
+			d[id] = minf(cap, d[id] + potion_amount(id))
+			if limited: d.potion_cd=Nightmare.POTION_DELAY
 			d.bag.remove_at(i)
 			return _ok(tr("使用") + name_of(item))
 	return _fail("没有对应药水")
@@ -302,7 +315,9 @@ func describe(item: Dictionary) -> String:
 			var level: int = _skill(id).get("level", 0)
 			return tr("%s\n耗魔 %d   冷却 %d 秒   当前 %d/3 级   剩余 %d 槽\n首次学习后本局不可替换。") % [tr(info.desc), info.mp, info.cd, level, Def.MAX_SKILLS - d.skills.size()]
 		"potion":
-			return tr("恢复 %d 点%s。已满时不消耗。") % [Def.POTIONS[id].amount, tr("生命") if id == "hp" else tr("魔法")]
+			var info:=tr("恢复 %d 点%s。已满时不消耗。") % [potion_amount(id), tr("生命") if id == "hp" else tr("魔法")]
+			if id=="hp" and d.get("nightmare",false): info+="冷却 %d 秒。"%Nightmare.POTION_DELAY
+			return info
 	return ""
 
 func _bag_item(index: int) -> Dictionary:

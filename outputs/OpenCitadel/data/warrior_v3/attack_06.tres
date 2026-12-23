@@ -1,0 +1,27 @@
+[gd_resource type="Resource" load_steps=3 format=3]
+[ext_resource type="Script" path="res://scripts/warrior_v3/attack_data.gd" id="1"]
+[ext_resource type="AudioStream" path="res://assets/audio/swing.wav" id="2"]
+[resource]
+script = ExtResource("1")
+sound = ExtResource("2")
+clip = &"Wheel"
+title = "空中风火轮"
+duration = 0.705
+active = Vector2(0.175,0.82)
+chain = Vector2(0.41,0.73)
+advance = 0
+knock = 1.62
+lift = 0
+stop = 0.020
+shake = 0.044
+reach = 2.0
+arc = 360
+width = 0.255
+life = 0.197
+effect = "wheel"
+next = 0
+cancel_jump = false
+multiplier = 1.0
+degrees_per_second = 2057.143
+max_turns = 4
+hit_policy = "instance"

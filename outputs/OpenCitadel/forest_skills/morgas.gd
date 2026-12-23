@@ -20,7 +20,11 @@ func draw(f):
 		33: _sweep(f,f.u,1.,3.5,150.,GOLD,false)
 		34,38: _charge(f)
 		35: _tide(f)
-		36: _aisle(f)
+		36:
+			match f.omen:
+				"rim": _perimeter(f)
+				"wolf": _summon(f)
+				_: _aisle(f)
 		37:
 			_sweep(f,f.u,-1.,3.3,120.,GOLD,false)
 			if f.u>=.24: _sweep(f,f.u-1.10,1.,3.3,120.,ICE,true)
@@ -116,7 +120,7 @@ func _charge(f):
 				var p:=paw+X*(j-1)*.08
 				f.taper(p,p-Z*smoothstep(0.,.24,f.t-.19-i*.42)*.61,.049,.006,c)
 		return
-	if elapsed<.37:
+	if elapsed<.37 and f.omen!="cross":
 		_stream(f,f.pos,1.,c,clampf(1.-elapsed/.37,0.,1.),1.3)
 		f.burst(f.floor_at(f.end+Y*.29),elapsed,.36,1.73,c,21)
 	if not silver or length<4.: return
@@ -126,9 +130,10 @@ func _charge(f):
 	if elapsed>=0. and back<0.:
 		f.lane(f.end*.5,2.2,length,elapsed/1.2,ICE)
 		f.glow(f.floor_at(f.end+Y*1.58),.8+elapsed,Color("97efffb0"))
+	var reached:float=length if f.omen=="cross" else f.pos.z
 	for i in ceili(length/.69):
 		var z:=i*.69+.27
-		if z>minf(f.pos.z,length-gone): break
+		if z>minf(reached,length-gone): break
 		var k:=smoothstep((length-z)*.092,(length-z)*.092+.21,elapsed)
 		var p:Vector3=f.floor_at(Z*z+Y*.064)
 		var v:Vector3=f.dir(PI*k)
@@ -187,10 +192,14 @@ func _tide(f):
 func _aisle(f):
 	var length:float=f.end.z
 	var n:=maxi(2,ceili(length/.48))
+	var persistent:bool=f.omen=="briars"
 	for s in [-1.,1.]:
 		if f.u<0.:
 			f.lane(Vector3(2.4*s,0,length*.5),2.,length,f.w,THORN)
-		elif f.u>=.35: return
+		elif f.u>=.35 and not persistent: return
+		elif persistent:
+			var center:Vector3=X*2.4*s+Y*.035
+			f.quad(center-X,center+X,center+X+Z*length,center-X+Z*length,f.alpha(THORN,.35))
 		for i in n:
 			var z:=length*(i+.5)/n
 			var q:=smoothstep(.98*i/n-.14,.98*i/n+.02,f.w)
@@ -202,6 +211,8 @@ func _aisle(f):
 				f.glow(p+Y*.2,.47*q,GOLD)
 			else:
 				var height:=.42+1.72*sin(PI*pow(f.u/.35,.74))
+				if persistent and f.u>.18:
+					height=lerpf(2.1,.51+.12*cos(f.u*5.+i),smoothstep(.18,.56,f.u))
 				for j in range(-1,2):
 					var foot:Vector3=p+X*s*j*.57
 					var v:=Y*height*(.79+.2*cos(i*4.3+j))
@@ -212,3 +223,36 @@ func _aisle(f):
 					f.taper(mid,tip,.086,.011,HONEY)
 					if j==0: f.shard(mid,mid+X*s*.45+Y*.38,.132,GOLD)
 				if i%2==0: f.burst(p,f.u,.34,.59,GOLD,5)
+
+func _summon(f):
+	if f.u>=0.:
+		f.burst(Y*.29,f.u,.34,1.15,JADE,16)
+		return
+	f.warn(O,1.,f.w,JADE)
+	f.orb(Y*.16,.21,JADE)
+	for i in 4:
+		var paw:Vector3=f.dir((i-1.5)*.63)*.45+Y*.15
+		f.orb(paw,.11,HONEY)
+		f.taper(paw,paw+Y*f.w*.47,.11,.01,JADE)
+
+func _perimeter(f):
+	var outer:float=f.rim.x
+	var inner:float=f.rim.z
+	var edge:float=f.rim.y
+	var pulse:=.5+.5*sin(f.t*6.)
+	# Corners meet on the diagonals, leaving the centre completely clear.
+	for side in [X,Z,-X,-Z]:
+		var axis:=Y.cross(side)
+		var a:Vector3=side-axis
+		var b:Vector3=side+axis
+		var h:=Y*.04
+		f.quad(h+a*outer,h+b*outer,h+b*inner,h+a*inner,f.alpha(THORN,.08+.07*pulse))
+		f.line(h+a*inner,h+b*inner,.07,HONEY)
+		if f.u<0.: continue
+		f.quad(h+a*outer,h+b*outer,h+b*edge,h+a*edge,f.alpha(THORN,.32))
+		f.line(h+a*edge,h+b*edge,.15,THORN)
+		for i in 32:
+			var p:Vector3=h+side*(edge+.16)+axis*edge*(i-15.5)/16.
+			var tip:Vector3=p+Y*(.53+.14*cos(i*1.5+f.u*5.))-side*.14
+			f.shard(p,tip,.24,WOOD)
+			f.taper(p+Y*.22,tip+Y*.12,.11,.005,THORN)

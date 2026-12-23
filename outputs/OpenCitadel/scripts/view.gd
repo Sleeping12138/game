@@ -2,6 +2,10 @@ extends Node
 const Hero = preload("res://scripts/knight.gd")
 const Controls = preload("res://scripts/controls.gd")
 const World = preload("res://scripts/world/world.gd")
+const ALPINE_DISTANCE := 165.
+const BASIN_DISTANCE := 28.72
+const FOLLOW_DISTANCE := sqrt(512.)/cos(deg_to_rad(38.))
+var _sun := DirectionalLight3D.new()
 var pad=Controls.new()
 var budget=preload("res://scripts/frame_budget.gd").new()
 var viewport=SubViewport.new()
@@ -12,9 +16,13 @@ var aim=Vector3.ZERO
 var shake=0.0
 var arena=Node3D.new()
 var texture=TextureRect.new()
-var offset=Vector3(16,sqrt(512.0)*tan(deg_to_rad(38)), -16)
+var offset:=Vector3.ZERO
 var terrain_zoom:=true
+var _yaw:=0.
+var _tilt:=0.
+var _zoom:=1.
 var _pitch:=38.
+var _clearance:=32.
 var _footing:=0.
 var ui_font=preload("res://assets/font/Vigil.ttf")
 
@@ -39,18 +47,48 @@ func _ready():
 	camera.current=true
 	var env=Environment.new()
 	env.background_mode=Environment.BG_COLOR
-	env.background_color=Color("0e1324")
 	env.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color=Color("9cb5e8")
-	env.ambient_light_energy=.57
 	camera.environment=env
-	var sun=DirectionalLight3D.new()
-	viewport.add_child(sun)
-	sun.rotation_degrees=Vector3(-55,138,0)
-	sun.light_color=Color("fff0e4")
-	sun.light_energy=1.06
+	viewport.add_child(_sun)
+	_sun.rotation_degrees=Vector3(-55,138,0)
 	viewport.add_child(arena)
 	reset_stage()
+
+# Keep the title and non-forest rooms independent of the last adventure.
+func _reset_light():
+	var env: Environment = camera.environment
+	env.background_color = Color("0e1324")
+	env.ambient_light_color = Color("9cb5e8")
+	env.ambient_light_energy = .57
+	env.fog_enabled = false
+	_sun.light_color = Color("fff0e4")
+	_sun.light_energy = 1.06
+	_sun.shadow_enabled = false
+
+func _forest_quality(tier: int):
+	var alpine: bool = not world.relief.is_empty()
+	_forest_light(ALPINE_DISTANCE if alpine else FOLLOW_DISTANCE, tier == World.Quality.HIGH)
+
+# 月色林地 · Fog and shadow limits are camera-relative. Match the basin's distances
+# from the subject even when looking across the mountain terrain.
+func _forest_light(distance: float, shadows: bool):
+	var shift := distance - BASIN_DISTANCE
+	_sun.light_color = Color("95bbff")
+	_sun.light_energy = .33
+	_sun.directional_shadow_max_distance = 48. + shift
+	_sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
+	_sun.shadow_opacity = .72
+	_sun.shadow_enabled = shadows
+	var env: Environment = camera.environment
+	env.background_color = Color("3c576d")
+	env.ambient_light_color = Color("7996de")
+	env.ambient_light_energy = .182
+	env.fog_enabled = true
+	env.fog_mode = Environment.FOG_MODE_DEPTH
+	env.fog_light_color = Color("365670")
+	env.fog_depth_end = 51. + shift
+	env.fog_depth_begin = 29. + shift
+	env.fog_density = .42
 
 func resize():
 	var size=get_viewport().get_visible_rect().size
@@ -69,45 +107,66 @@ func adjust_resolution(ms:float,active:bool):
 
 func reset_stage():
 	for n in arena.get_children(): n.free()
+	_reset_light()
 	world=World.new()
+	world.forest_quality_changed.connect(_forest_quality)
 	arena.add_child(world)
 	player=Hero.new()
 	arena.add_child(player)
 	aim=Vector3.ZERO
+	reset_camera()
 	follow(1,true)
 
-# Keep the same screen axes as the controls. In orthographic projection a
-# longer boom clears even the highest peak without changing the sprite size.
+func reset_camera():
+	_yaw=0.
+	_tilt=0.
+	pad.view_axes=Controls.DEFAULT_VIEW
+	set_zoom(1.)
+
+func orbit_camera(delta:Vector2):
+	_yaw=wrapf(_yaw+deg_to_rad(delta.x*.25),-PI,PI)
+	_tilt=clampf(_tilt-delta.y*.18,-6.,72.-_pitch)
+	pad.view_axes=Basis(Vector3.UP,_yaw)*Controls.DEFAULT_VIEW
+
+func set_zoom(factor:float):
+	# Keep the original, terrain-dependent field of view as the widest view.
+	var next:=clampf(factor,.55,1.)
+	camera.size*=next/_zoom
+	_zoom=next
+
+# Use the same horizontal axes for movement, foreground probes and the camera.
 func follow(dt:float,snap=false):
 	var p:Vector3=player.position
 	var target:=p+Vector3.UP*.66
 	var alpine:bool=world and not world.relief.is_empty()
-	var env:Environment=camera.environment
-	if snap:
-		_footing=p.y
-		env.fog_enabled=alpine
-		env.background_color=Color("738d9c") if alpine else Color("0e1324")
-		if alpine:
-			env.fog_mode=Environment.FOG_MODE_DEPTH
-			env.fog_light_color=Color("a7c6d0")
-			env.fog_depth_begin=181.
-			env.fog_depth_end=270.
-			env.fog_density=.75
-		else:offset=Vector3(16,sqrt(512.0)*tan(deg_to_rad(38)), -16)
+	if snap: _footing=p.y
+	var back:Vector3=pad.view_axes.z
+	var pitch:=38.
+	var clearance:=32.
+	var blend:=1. if snap else 1.-exp(-dt*3.6)
 	if alpine:
 		if player.is_on_floor(): _footing=p.y
 		target.y=clampf(lerpf(_footing,p.y,.32),p.y-.86,p.y+.48)+.77
 		var lift:=smoothstep(1.,34.,target.y)
-		var pitch:=lerpf(38.,54.,lift)
-		var forward:=Vector3(.707107,0,-.707107)
-		for metres in [2.,3.5,6.,9.,13.,18.,24.,29.]:
-			var y:float=world.ground(p+forward*metres)-target.y
-			if y>0.:pitch=maxf(pitch,minf(69.,rad_to_deg(atan2(y+1.,metres))))
-		var blend:=1. if snap else 1.-exp(-dt*3.6)
-		_pitch=lerpf(_pitch,pitch,blend)
-		var angle:=deg_to_rad(_pitch)
-		offset=(forward*cos(angle)+Vector3.UP*sin(angle))*165.
-		if terrain_zoom:camera.size=lerpf(camera.size,16.8+lift*7.,blend)
+		pitch=lerpf(38.,54.,lift)
+		for metres in [2.,3.5,6.,9.,13.,18.,21.,24.,27.,30.,34.,38.]:
+			var probe:Vector3=p+back*metres
+			var y:float=world.ground(probe)
+			# A ridge beside the centre ray can sweep across the hero mid-turn.
+			if metres>=9.:
+				var side:Vector3=pad.view_axes.x*3.
+				y=maxf(y,maxf(world.ground(probe-side),world.ground(probe+side)))
+			if y>target.y:
+				var margin:=clampf(metres*.25,1.,5.)
+				clearance=maxf(clearance,minf(69.,rad_to_deg(atan2(y-target.y+margin,metres))))
+		if terrain_zoom:camera.size=lerpf(camera.size,(16.8+lift*7.)*_zoom,blend)
+	# Apply the drag immediately, but ease automatic changes in terrain height.
+	_pitch=lerpf(_pitch,pitch,blend)
+	_clearance=lerpf(_clearance,clearance,1. if snap else 1.-exp(-dt*10.))
+	var angle:=deg_to_rad(clampf(_pitch+_tilt,_clearance,72.))
+	var distance:=ALPINE_DISTANCE if alpine else FOLLOW_DISTANCE
+	offset=(back*cos(angle)+Vector3.UP*sin(angle))*distance
+	if alpine: world.update_horizon(p,offset)
 	if snap:aim=target
 	else:
 		var height:float=aim.y

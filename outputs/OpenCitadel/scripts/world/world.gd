@@ -1,8 +1,12 @@
 extends Node3D
 ## Only the simulation calls tick(). No pause-sensitive timers in _process().
+signal forest_quality_changed(tier: int)
+
 const Castle = preload("res://scripts/world/castle.gd")
 const Plan = preload("res://scripts/world/layout.gd")
 const Props = preload("res://scripts/world/props.gd")
+const WaterRenderer = preload("res://systems/water/water_manager.gd")
+const ForestWater = preload("res://systems/water/presets/dark_forest_water.tres")
 const Quality = preload("res://scripts/environment/quality.gd")
 const ARENA_HALF := Plan.Forest.ARENA_HALF
 const FALL_DAMAGE = 12.0
@@ -12,12 +16,14 @@ const EMPTY: Array = []
 
 var run
 var _landscape
+var water_renderer: WaterRenderer
 var _sight := 21.2
 var relief:Dictionary
 var _detail:=27.
 var _span:=8.
 var _horizon:={}
 var _horizon_visible:={}
+var _horizon_center:=Vector3.INF
 var _groups:={}
 var _tier:int
 var d: Dictionary
@@ -48,12 +54,12 @@ var _flames: Array = []
 func trial():
 	Castle.trial(self)
 
-func setup(state):
+func setup(state, camera: Camera3D = null, observer: CharacterBody3D = null):
 	run = state
 	d = state.d
 	if d.layout.is_empty():
 		var plan = Plan.new()
-		d.layout = plan.generate(d.seed+(d.get("floor",1)-1)*65537)
+		d.layout = plan.generate(d.seed+(d.get("floor",1)-1)*65537,null,d.get("nightmare",false))
 		d.objects = plan.objects
 		d.pos = d.layout.spawn
 		d.safe_pos = d.pos
@@ -63,10 +69,18 @@ func setup(state):
 	if d.layout.get("open_field",false):
 		if d.layout.get("version",0) in [4,5]:
 			Plan.Watershed.new().upgrade(d)
-		if not d.boss_dead and d.layout.get("spawns",[]).is_empty() and d.enemies.is_empty():
+		var roster:Array=d.layout.get("spawns",[])
+		if not d.boss_dead and roster.is_empty() and d.enemies.is_empty():
 			# A fresh dictionary also invalidates the immutable v7 save cache.
 			d.layout=d.layout.duplicate()
 			Plan.Forest.new().populate(d.layout,d.objects,false,d.pos)
+		elif not roster.is_empty() and roster.back().kind=="morgas" \
+				and roster.size()<=Plan.Forest.FIELD_COUNT and d.layout.get("forest_target",0)<Plan.Forest.FIELD_COUNT:
+			# Count seats, not survivors. Never refill a kill on load, even if
+			# the original map was too crowded for the entire new population.
+			d.layout=d.layout.duplicate()
+			d.layout.forest_target=Plan.Forest.FIELD_COUNT
+			Plan.Forest.new().reinforce(d.layout,d.objects,d.pos,d.enemies)
 		_landscape=preload("res://scripts/world/field_paint.gd").new(d.layout.tiles[0].phase,Quality.read(run.settings))
 		_landscape.shrine=d.layout.boss
 		_boundary=Node3D.new()
@@ -76,6 +90,21 @@ func setup(state):
 		add_child(_boundary)
 	relief=d.layout.get("terrain",{})
 	_tier=Quality.read(run.settings)
+	# Prepare the view before the water mirror copies the camera environment.
+	if _landscape: forest_quality_changed.emit(_tier)
+	# Pre-v7 saves have no rendered beds under their wet cells. Keep their
+	# original material, also used by the standalone geometry tools.
+	if _landscape and not relief.is_empty() and camera and observer:
+		water_renderer=WaterRenderer.new()
+		water_renderer.name="ForestWater"
+		add_child(water_renderer)
+		water_renderer.setup(d.layout.tiles,camera,ForestWater,PackedVector3Array(),_tier)
+		_landscape.water.renderer=water_renderer
+		water_renderer.track(observer)
+		var soil: ShaderMaterial = _landscape.plane.material
+		soil.set_shader_parameter("distant_shallow",ForestWater.shallow_color)
+		soil.set_shader_parameter("distant_middle",ForestWater.middle_color)
+		soil.set_shader_parameter("distant_deep",ForestWater.deep_color)
 	_detail=relief.get("view_distance",27.)
 	_span=relief.get("chunk_size",8.)
 	for t in d.layout.tiles:
@@ -137,13 +166,18 @@ func _stream_distance(t:Dictionary,p:Vector3) -> float:
 # Looking downhill can project the valley floor several parcels past the
 # streaming radius. Reuse the exact rim here, without collision, props,
 # encounters or live vegetation. This pass never reveals the tactical map.
-func _distant(p:Vector3):
-	if relief.is_empty():return
+func update_horizon(p:Vector3,offset:Vector3):
+	# Intersect the view ray with valley level. Turning in place can move this
+	# point far outside the last terrain sweep without moving the player.
+	var valley:=p-offset*(maxf(0.,p.y)/offset.y)
+	if valley.distance_squared_to(_horizon_center)<9.: return
+	_horizon_center=valley
 	var shown:={}
-	var reach:=clampf(p.y,0.,80.)*.55
-	if reach>1.:
-		var valley:=p+Vector3(-reach,0,reach)
-		for t in d.layout.tiles:
+	# From low ground the nearest ridges can enter the corners during a turn.
+	# They are already in the local streaming window.
+	if not relief.is_empty():
+		var candidates:Array=d.layout.tiles if p.y>1. else _tile_window
+		for t in candidates:
 			if t.kind=="hidden" or _distance(t,valley)>29. or _distance(t,p)<_sight:continue
 			if _tiles.has(t.id) and _tiles[t.id].visible:continue
 			if not _horizon.has(t.id):
@@ -162,6 +196,7 @@ func _distant(p:Vector3):
 					var plane:=MeshInstance3D.new()
 					plane.mesh=_landscape.plane
 					proxy.add_child(plane)
+				if water_renderer: _exclude_ground(proxy)
 				add_child(proxy)
 				_horizon[t.id]=proxy
 			_horizon[t.id].visible=true
@@ -195,9 +230,17 @@ func _complete_stage():
 	_unpainted.erase(_staged_id)
 	_staged_id = -1
 
+# Terrain seen from below hides the mirrored scene. The reflection uses
+# only exposed banks, leaving the real ground, grass and far proxies in view.
+static func _exclude_ground(node: Node3D):
+	for mesh in node.get_children():
+		if mesh is VisualInstance3D and (mesh.name == &"Grass" or mesh.is_in_group("terrain_surface")):
+			mesh.layers=2
+
 func _build(node,t,mode,stage=false):
 	if t.get("field",false):
 		_landscape.build(node,t,mode)
+		if water_renderer and mode!=Castle.Build.COLLISION: _exclude_ground(node)
 		return Callable()
 	return Castle.build(node,t,mode,stage)
 
@@ -259,7 +302,7 @@ func _refresh(p: Vector3):
 		node.visible = show_tile
 		if dist<10 and show_tile:
 			_flames.append_array(node.get_meta("flames",EMPTY))
-	_distant(p)
+	_horizon_center=Vector3.INF
 	for id in _prop_window:
 		var o: Dictionary = d.objects[id]
 		if o.pos.distance_squared_to(p)>30*30:
@@ -279,11 +322,14 @@ func _refresh(p: Vector3):
 func set_environment_quality(tier: int):
 	if _landscape:
 		_tier=tier
+		forest_quality_changed.emit(tier)
+		if water_renderer and water_renderer.quality!=tier: water_renderer.quality=tier
 		_landscape.set_quality(tier)
 		_landscape.tick(d.elapsed,d.pos)
 
 func _animate(p: Vector3):
 	if _boundary: _boundary.visible=d.locked and not d.boss_dead
+	if water_renderer: water_renderer.sync(d.elapsed)
 	if _landscape: _landscape.tick(d.elapsed,p)
 	_spikes.clear()
 	for id in _near:

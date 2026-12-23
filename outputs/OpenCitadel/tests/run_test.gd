@@ -74,7 +74,7 @@ func _hero() -> void:
 	check(close_number(r.stats().atk,full.atk * 1.25), "half hp talent")
 	d.mp = 0
 	r.tick(1)
-	check(close_number(d.mp,2) and close_number(d.hp,full.hp / 2), "mana regen only")
+	check(close_number(d.mp,1.2) and close_number(d.hp,full.hp / 2), "mana regen only")
 	for i in 19:
 		r.charge()
 	check(not r.activate() and d.energy == 95, "ult insufficient")
@@ -95,10 +95,10 @@ func _skills() -> void:
 	check(r.grant_passive("echo") and not r.grant_passive("echo"), "unique passive")
 	r.charge()
 	check(d.energy == 8, "echo")
-	check(not r.double_jump(), "no natural second jump")
+	check(r.double_jump(), "natural second jump")
 	d.bag.append(r.make_gear("wings"))
 	d.bag.append(r.make_gear("boots"))
-	check(r.equip(0) and r.double_jump() and r.equip(0) and not r.double_jump(), "wing equipment")
+	check(r.equip(0) and r.double_jump() and r.equip(0) and r.double_jump(), "removing wing boots keeps the second jump")
 	check(r.grant_passive("feather") and r.equip(0) and r.equip(0) and r.double_jump(), "feather survives footwear swap")
 	d.bag.clear()
 	var foreign = r.book("wave")
@@ -151,7 +151,7 @@ func _inventory() -> void:
 	d.hp = r.stats().hp
 	check(not r.drink("hp") and d.bag.size()==20, "full hp no cost")
 	d.hp -= 31
-	check(r.drink("hp") and d.hp==r.stats().hp-1 and r.potion_count("hp")==19, "health potion")
+	check(r.drink("hp") and d.hp==r.stats().hp-6 and r.potion_count("hp")==19, "health potion")
 	check(r.pickup(dropped) and r.equip(19) and d.bag[19].uid == new_sword.uid, "old weapon pickup")
 	check(r.discard(19) and r.pickup(ground) and d.bag[19].affixes == new_sword.affixes, "reuse stable instance")
 	d.mp -= 25
@@ -182,13 +182,13 @@ func _economy() -> void:
 	check(r.sale_price(sword)==550 and sword.affixes==orig_affix and close_number(r.item_stats(sword).atk,13.0+orig_affix.get("atk",0)), "refund math and stable affixes")
 	check(r.sell(0) and d.gold == 550 and d.bag.is_empty() and not r.sell(0) and not r.forge(sword), "sold cannot reuse")
 	var potion_id = d.stock[0].uid
-	check(r.buy(0) and d.bag[0].uid==potion_id and d.gold==525 and d.stock.size()==5, "buy exactly once")
+	check(r.buy(0) and d.bag[0].uid==potion_id and d.gold==510 and d.stock.size()==5, "buy exactly once")
 	check(not r.sell(0), "cannot sell consumables")
 	r.earn(3100)
 	for i in 5:
 		check(r.forge(d.gear.weapon) and d.gear.weapon.level==i+1, "forge equipped %d" % i)
 	check(r.forge_cost(d.gear.weapon)==-1 and not r.forge(d.gear.weapon) and d.gear.weapon.paid == 3100, "forge max")
-	check(d.spent==3850 and d.gold == d.earned-d.spent, "ledger balanced")
+	check(d.spent==3865 and d.gold == d.earned-d.spent, "ledger balanced")
 	groups += 1
 
 func _rewards() -> void:
@@ -198,10 +198,11 @@ func _rewards() -> void:
 	for id in ["mob_a", "mob_b"]:
 		check(r.kill(id,"reward_fixture",0,p) and not r.kill(id,"reward_fixture",0,p), "enemy dedupe " + id)
 	check(d.level==2 and d.kills==2 and d.pending==1, "test route xp")
+	# Old saves can still contain a single shared seal in a clearing.
 	for id in ["a","b","c"]:
 		d.objects[id] = obj("chest")
 		d.objects[id].group = "oath"
-	check(r.open_chest("b") and d.choices.oath=="b" and d.objects.a.used and d.objects.c.used, "chest lock")
+	check(r.open_chest("b") and d.choices.oath=="b" and d.objects.a.used and d.objects.c.used, "legacy chest lock")
 	var cash = d.gold
 	check(not r.open_chest("a") and not r.open_chest("c") and d.gold==cash, "single chest")
 	var awards := []
@@ -225,10 +226,18 @@ func _rewards() -> void:
 	var loaded = Run.new(root_dir)
 	check(loaded.restore() and loaded.d.choices.oath=="b" and not loaded.open_chest("b") and loaded.d.defeated.size()==2, "no reward reset")
 	check("wings" in fresh().d.pool, "hidden equipment permanently in pool")
+	var field = fresh()
+	for id in ["oath_0","oath_1","oath_2"]:
+		field.d.objects[id] = obj("chest")
+		field.d.objects[id].group = id
+	check(field.open_chest("oath_1") and field.save() and field.restore(), "save one open field chest")
+	cash = field.d.gold
+	check(not field.open_chest("oath_1") and field.d.gold==cash, "field chest cannot pay twice on resume")
+	check(field.open_chest("oath_2") and field.open_chest("oath_0") and field.d.gold>=cash+60, "remaining field chests pay independently")
 	groups += 1
 
 func _altar() -> void:
-	# This ordinary seed offers feather for current HP.
+	# This ordinary seed takes current HP.
 	var r = fresh(363)
 	var d = r.d
 	d.objects.altar = obj("altar")
@@ -238,7 +247,14 @@ func _altar() -> void:
 	d.hp=price
 	check(not r.accept("altar") and d.hp==price and not d.objects.altar.used, "last life forbidden")
 	d.hp=price+1
-	check(r.accept("altar") and d.hp==1 and r.double_jump() and not r.accept("altar"), "altar grants once")
+	check(r.accept("altar") and d.hp==1 and not r.accept("altar"), "altar grants once")
+	check("echo" in d.passives or d.objects.size()==2, "altar grants a useful reward")
+	r = fresh()
+	d = r.d
+	d.objects.altar = obj("altar")
+	d.objects.altar.offer = {"cost":"hp","amount":15,"reward":"feather"}
+	check(r.save() and r.restore() and r.double_jump(), "old save inherits the second jump")
+	check("技能书" in r.offer("altar") and r.accept("altar") and r.d.hp==85 and r.d.objects.size()==2, "saved feather offer gives a book at the original price")
 	var costs := {}
 	for seed_value in range(1,70):
 		r = fresh(seed_value)
@@ -247,6 +263,7 @@ func _altar() -> void:
 		d.objects.altar = obj("altar")
 		r.earn(100)
 		var text = r.offer("altar")
+		check(d.objects.altar.offer.reward != "feather", "no redundant altar passive")
 		var cost = d.objects.altar.offer.cost
 		if not costs.has(cost):
 			check(r.save() and r.restore() and r.offer("altar")==text and r.accept("altar"), "confirm persisted " + cost)
@@ -272,6 +289,7 @@ func _angel() -> void:
 		check(r.kill("leader1","rank_fixture",2,Vector3.ZERO, 0.0 if scenario=="never" else 1.0), "rank 2 ledger " + scenario)
 		check(d.boss_dead and not d.locked and d.angel_rolled==(scenario in ["unhurt","never"]) and d.angel==(scenario=="unhurt"), "no damage " + scenario)
 		check(not r.kill("leader2","rank_fixture",2,Vector3.ZERO,1.0) and r.bless("angel")== (scenario=="unhurt") and not r.bless("angel"), "unique angel " + scenario)
+		if scenario=="unhurt": check(d.passives==["echo"], "blessing skips redundant feather")
 	groups += 1
 
 func _persistence() -> void:

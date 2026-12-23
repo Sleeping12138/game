@@ -17,24 +17,28 @@
 
 | 编号 | 资源 | 种子 354 地表高差 | 用途 |
 |---|---|---:|---|
-| 01 | [平缓草原](data/terrain/preset_01.tres) | 4.20 m | 练习移动与基础战斗 |
-| 02 | [森林丘陵](data/terrain/preset_02.tres) | 20.40 m | 密林、分层草坡与河岸 |
-| 03 | [高山峡谷](data/terrain/preset_03.tres) | 86.10 m | 深谷与高崖，测试极端落差 |
-| 04 | [综合自然地形](data/terrain/preset_04.tres) | 64.80 m | 默认探索地图，含可走的盘山路 |
+| 01 | [平缓草原](data/terrain/preset_01.tres) | 4.80 m | 练习移动与基础战斗 |
+| 02 | [森林丘陵](data/terrain/preset_02.tres) | 21.30 m | 密林、分层草坡与河岸 |
+| 03 | [高山峡谷](data/terrain/preset_03.tres) | 86.40 m | 深谷与高崖，测试极端落差 |
+| 04 | [综合自然地形](data/terrain/preset_04.tres) | 65.40 m | 默认探索地图，含可走的盘山路 |
 
 ## 检查器调参
 
 | 目标 | 设置与含义 |
 |---|---|
-| 扩大地图 | `map_width`、`map_depth` 为不规则大陆的横纵生成包络。8 米基础地块按 `chunk_size` 的 8、16 或 24 米组合加载。边缘跳台可超出包络。|
+| 扩大地图 | `map_width`、`map_depth` 控制大陆的东西和南北跨度，可设为 240～352 米。四套预设默认均为 340 × 340 米，可探索面积约为原来 240 × 240 米地图的两倍，随种子略有变化。8 米基础地块按 `chunk_size` 的 8、16 或 24 米组合加载。边缘跳台可超出生成范围。|
 | 改变水平尺度 | `cell_size` 控制山体轮廓的水平采样尺度，可选 1、2、4 米。河岸、台阶、物理地表与寻路固定为 1 米细格，避免粗采样抹掉窄路。|
 | 抬高主峰 | 同时增加 `mountain_height` 和 `max_height`，后者限制绝对高度。默认 61.5 与 72 米。增加山高时建议预留约 5 米丘陵基底余量。`min_height` 限制水下河床。|
-| 增减山群 | `mountain_density` 控制山群候选数量，0 关闭大山。正值按约四倍密度取整，另择址布置登山路线，受空地间距影响。`mountain_frequency` 增大时大尺度山脊噪声变化更快。|
+| 增减山群 | `mountain_density` 为 0 时关闭大山。开启时保留一座主峰，次峰数量随密度和地图面积增加，受空地间距影响。登山路线单独选址。`mountain_frequency` 增大时大尺度山脊噪声变化更快。|
 | 配置山坡 | `terrain_amplitude` 调丘陵起伏，`hill_frequency` 调丘陵疏密。`terrain_roughness` 加大轮廓扰动，`flat_area_ratio` 增加平坦区域倾向。|
 | 配置断层 | 增大 `cliff_density` 与 `cliff_height` 提高断层出现的强度与可见范围。`canyon_depth` 加深谷切，`plateau_density` 增加平台比例，`terrace_width` 扩宽台面。|
 | 配置台阶 | `height_step` 是山地量化单位，默认 0.30 米。`auto_step_height` 是接地自动跨越上限，默认 0.38 米。必经路每级最大取该上限减 0.005 米。单跳初速 8 m/s，重力 20 m/s²，60 Hz 实际升高约 1.67 米，起跳距离和身体半径也影响落点。|
-| 河湖和植被 | `water_level` 控制桥区基础水位，沿河降阶，山间池独立定水位。`lake_density` 调额外湖池，`river_width` 调河道宽度。`tree_density` 控制补植山松，`grass_density` 控制草量。地标与额外林木分别处理。|
+| 河湖和植被 | `water_level` 控制桥区基础水位，沿河降阶，山间池独立定水位。`lake_density` 调额外湖池，`river_width` 调河道宽度。`tree_density` 控制额外林木，`grass_density` 控制草量。默认预设 04 使用 `tree_density = 1.75` 和 `cluster_trees = true`，每张新地图约 600 棵云杉，包含地标树。|
 | 控制可见范围 | `view_distance` 是精细地表显示半径上限。远处谷底使用简化代理，物件、敌人与地图揭雾仍独立判定。|
+
+### 云杉分布
+
+启用 `cluster_trees` 后，密度超过 1 的部分会在已有树林内分组补植。每个 8 米地块的目标为路旁 2～3 棵、河湖岸边 3～5 棵、适合生长的山坡和林地 5～10 棵。地形、通道、怪物与宝箱预留位置会减少实际数量。新增树木避开出生空地和首领场地。密度设为 1 可恢复原始分布，设为 0 仅保留地标树。已保存地图继续沿用原来的树位。
 
 ## 独立场景
 

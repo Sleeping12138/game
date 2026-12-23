@@ -4,6 +4,8 @@ const TREE = preload("res://scenes/environment/tree.tscn")
 const Pine = preload("res://scripts/environment/tree_instance.gd")
 const NEAR_RADIUS = [6.5, 10.0, 15.0]
 const BASE_HEIGHT := 4.5
+# The slimmer spruce fits the existing footprints at a taller planting height.
+const PLANTING_SCALE := 1.55
 var material: ShaderMaterial = Pine.PALETTE.duplicate()
 var sprig_material: ShaderMaterial = Pine.SPRIGS.duplicate()
 var _trees: Array[Pine] = []
@@ -25,14 +27,14 @@ func build_grove(root:Node3D,t:Dictionary) -> void:
 	var rng:=RandomNumberGenerator.new()
 	rng.seed=int(t.seed)^0x667272
 	for j in places.size():
-		var scale:=rng.randf_range(.71,1.33)
+		var scale:=rng.randf_range(.71,1.33) * PLANTING_SCALE
 		var shape:=Basis(Vector3.UP,rng.randf_range(0.,TAU)).scaled(Vector3.ONE*scale)
 		trees.set_instance_transform(j,Transform3D(shape,places[j]))
 	var node:=MultiMeshInstance3D.new()
 	node.name="Pines"
 	node.multimesh=trees
 	node.material_override=material
-	node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	node.extra_cull_margin=.16
 	root.add_child(node)
 	_groves[trees.get_instance_id()]=Vector2(t.pos.x,t.pos.z)
@@ -59,6 +61,8 @@ func _init(phase: float, quality: int = 1) -> void:
 
 func build(root: Node3D, t: Dictionary, height: float) -> Node3D:
 	var tree: Pine = TREE.instantiate()
+	# The trunk and canopy cast one silhouette. Needle sprigs stay unshadowed.
+	tree.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	tree.position = t.block
 	tree.rotation.y = deg_to_rad(float(int(t.get("seed", 0)) % 359))
 	tree.scale = Vector3.ONE * height / BASE_HEIGHT

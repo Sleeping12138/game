@@ -9,6 +9,7 @@ const PACK = preload("res://assets/ui/skill_bar/pack.svg")
 const FLASKS = preload("res://assets/ui/skill_bar/flasks.svg")
 const ICONS = {"wave":0, "spin":1, "dash":2, "roar":3, "ult":4}
 const SIZE := Vector2(864,152)
+const MAX_SCALE := 0.8
 const CENTER := Vector2(76,76)
 const RADIUS := 57.0
 const SLICES := 128
@@ -154,6 +155,11 @@ func _flask(h, i:int):
 	var tint := Color.WHITE if count>0 else Color(.67,.66,.72)
 	if hover: tint = Color(1.19,1.18,1.18)
 	h.draw_texture_rect_region(FLASKS,Rect2(p-Vector2(29,30),Vector2(58,58)),Rect2(i*128,0,128,128),tint)
+	var cd:float=h.d.get("potion_cd",0.)
+	if i==0 and cd>0.:
+		h.draw_circle(p,23,Color("100e19d8"))
+		h.draw_arc(p,22,-PI*.5,TAU*(1.-cd/h.run.Nightmare.POTION_DELAY)-PI*.5,40,h.GOLD,2.,true)
+		_label(h,p,"%.1f"%(ceilf(cd*10.)*.1),20,CREAM,50)
 	_key(h,p+Vector2(-19,-28),key,27)
 	_label(h,p+Vector2(18,24),"×%d"%count,16,CREAM if count else Color("aaa9ac"),39)
 
@@ -217,7 +223,7 @@ func _slot(h, i:int):
 
 func draw(h):
 	var free_width:float = h.size.x-2.*(h.margin+(265. if h.pad.mobile else 184.))
-	scale = minf(1.08 if h.pad.mobile else 1.,free_width/SIZE.x)
+	scale = minf(MAX_SCALE,free_width/SIZE.x)*0.6
 	origin = Vector2(h.cx-SIZE.x*scale*.5,h.size.y-SIZE.y*scale-6).round()
 	tip = ""
 	h.draw_set_transform(origin,0.,Vector2.ONE*scale)
@@ -227,7 +233,9 @@ func draw(h):
 	for i in 2: _flask(h,i)
 	for i in 4: _slot(h,i)
 	var hover := _button(h,Rect2(725,8,132,136),"bag","背包    %d / %d"%[h.d.bag.size(),h.run.Def.BAG_SIZE])
-	h.draw_texture_rect(PACK,Rect2(712,0,152,152),false,Color(1.25,1.21,1.15) if hover else Color.WHITE)
+	var pack_size := Vector2(152,152)*0.7
+	var pack_rect := Rect2(Vector2(788,76)-pack_size*.5,pack_size)
+	h.draw_texture_rect(PACK,pack_rect,false,Color(1.25,1.21,1.15) if hover else Color.WHITE)
 	if not h.pad.mobile:
 		_key(h,Vector2(788,134),"bag",78)
 	if h.d.bag.size()>=h.run.Def.BAG_SIZE:

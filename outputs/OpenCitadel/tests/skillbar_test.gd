@@ -92,7 +92,7 @@ func exercise(touch):
 	for id in ["hp","mp"]:
 		var before = d[id]
 		await tap(id)
-		check(d[id] >= before + run.Def.POTIONS[id].amount and run.potion_count(id) == 0, "drink "+id)
+		check(d[id] >= before + run.potion_amount(id) and run.potion_count(id) == 0, "drink "+id)
 	await tap("ult")
 	check(d.ult > 0. and d.energy == 0, "charged ultimate")
 

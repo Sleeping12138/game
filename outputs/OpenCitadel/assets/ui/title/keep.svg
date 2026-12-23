@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="264" height="128" viewBox="0 0 152 74">
+  <defs>
+    <linearGradient id="sun" x2="0" y2="1">
+      <stop stop-color="#ffedba"/><stop offset=".55" stop-color="#ffd789"/><stop offset="1" stop-color="#cc893e"/>
+    </linearGradient>
+    <g id="antler" fill="url(#sun)">
+      <path d="M66 62C44 57 43 50 32 48C16 46 8 40 3 31C12 39 21 43 32 43C21 34 16 23 17 10C20 23 26 31 36 37C33 29 34 23 37 16C36 26 39 36 46 42C50 46 52 51 55 53Z"/>
+      <path d="M61 64C53 61 44 54 37 54L18 53Q28 59 38 59Q47 60 52 64L59 68Z"/>
+      <path d="M40 9l2.2 4-3 2zM9 22l5 4 1 6-5-4zM2 49l8-1 4 4-9-1z"/>
+    </g>
+  </defs>
+  <g fill="url(#sun)">
+    <use xlink:href="#antler"/><use xlink:href="#antler" transform="translate(152 0) scale(-1 1)"/>
+    <path d="M76 1L78 8L84 10L78 12L76 19L74 12L68 10L74 8Z"/>
+    <path d="M76 19L86 34H83V43H87V39H84L92 26L100 39H97V48L89 54V47H86V55L80 58V52Q80 48 76 46Q72 48 72 52V58L66 55V47H63V54L55 48V39H52L60 26L68 39H65V43H69V34H66Z
+      M74 40V34Q76 30 78 34V40Z" fill-rule="evenodd"/>
+    <path d="M54 30Q58 15 69 13Q62 17 54 30M98 30Q94 15 83 13Q90 17 98 30"/>
+    <path d="M60 56L76 62L92 56L76 67Z M76 68L79 71L76 74L73 71Z"/>
+  </g>
+  <g fill="#ffe4a0"><path d="M50 20l1.4 3.5L55 25l-3.6 1.5L50 30l-1.4-3.5L45 25l3.6-1.5zM102 20l1.4 3.5L107 25l-3.6 1.5L102 30l-1.4-3.5L97 25l3.6-1.5z"/></g>
+</svg>

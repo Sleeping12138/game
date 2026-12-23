@@ -3,6 +3,7 @@ extends RefCounted
 const Book=preload("res://forest_skills/book.gd")
 const Skills=preload("res://data/forest_actions.gd").SKILLS
 const Enemies=preload("res://data/enemies.gd")
+const Nightmare=preload("res://data/nightmare.gd")
 const Texts=preload("res://i18n/zh_cn.gd")
 
 static func cause_name(cause:String) -> String:
@@ -36,7 +37,7 @@ static func compass(h):
 		marker(h,p,true)
 		h.tx(p.x+24,p.y,"祭场封锁  ·  "+("无伤" if d.flawless else "已受伤"),17,h.GOLD if d.flawless else h.PAPER)
 		return
-	var delta:Vector2=h.map_xy(destination(d)-d.pos)
+	var delta:Vector2=h.pad.view_xy(destination(d)-d.pos)
 	var v:=delta.normalized()
 	h.draw_arc(p,14,0.,TAU,32,h.EDGE,1.4,true)
 	if delta.length()>.5:
@@ -51,6 +52,16 @@ static func compass(h):
 static func effects(h):
 	var state:Dictionary=h.d.combat
 	var y:=72.
+	if h.d.get("nightmare",false):
+		var left_buffs:=Nightmare.remaining(h.d)
+		h.frame(Rect2(h.margin,y,211,35))
+		h.tx(h.margin+13,y+17,"噩梦",16,Color("ff986b"))
+		h.tx(h.margin+63,y+17,"鹿神祝福  %d/4"%left_buffs if not h.d.boss_dead else "鹿神已击败",16,h.GOLD if left_buffs else h.GREEN)
+		y+=40.
+		if state.get("mist_time",0.)>0.:
+			h.frame(Rect2(h.margin,y,211,35))
+			h.tx(h.margin+13,y+17,"毒雾   尽快离开绿圈",16,Color("c1fa77"))
+			y+=40.
 	var count:int=state.get("poison",0)
 	if count>0:
 		var tint:=Color("c1fa77")
@@ -71,6 +82,7 @@ static func effects(h):
 		y+=40.
 
 static func boss_cue(e:Dictionary,casts:Array) -> String:
+	if e.get("nightmare_cue","")!="": return e.nightmare_cue
 	if e.mode=="phase": return "鹿铃响起   ·   仍可攻击"
 	# The root wave outlives the hoof strike. Keep its jump cue until the
 	# moving hitbox ends, and count the two follow-ups from the saved cast.
@@ -109,13 +121,23 @@ static func boss(h,e:Dictionary):
 	h.draw_rect(Rect2(x+16,52,width,10),Color("40252c"))
 	h.draw_rect(Rect2(x+16,52,width*fraction,10),Color("bd3843"))
 	h.draw_rect(Rect2(x+16,52,width*fraction,3),h.RED)
-	for threshold in [.30,.60]:
+	for threshold in (Nightmare.BOSS_PHASES if h.d.get("nightmare",false) else [.30,.60]):
 		h.draw_rect(Rect2(x+15+width*threshold,50,2,14),h.GOLD)
 	if cue!="":
 		h.tx(x,78,cue,17,h.GREEN if e.mode=="recover" and e.skill!=35 else h.PAPER,w,true)
 
+const NIGHTMARE_COUNTERS={
+	19:"横移避开黑羽，被标记后尽快拉开与敌群的距离。",
+	31:"用普攻打断摇铃，阻止圣母给精英回血和加盾。",
+	34:"横移躲开冲锋，留意紧接着的回身横扫。",
+	35:"两道根浪先后到达，分别在波峰到脚边时起跳。",
+	36:"荆棘会持续伤人，沿两列之间的空隙移动。",
+	38:"避开交叉的两条银线，随后准备连跳两道根浪。"
+}
+
 static func bestiary(h,index:int):
-	var o:Vector2=h.window_box("幽暗森林   /   怪物图鉴",1080,640)
+	var hard:bool=h.d.get("nightmare",false)
+	var o:Vector2=h.window_box("噩梦  ·  幽暗森林   /   怪物图鉴" if hard else "幽暗森林   /   怪物图鉴",1080,640)
 	var x:=o.x+27.
 	h.tx(x,o.y+100,"林间怪物",17,h.MUTED)
 	h.tx(x,o.y+393,"精英",17,h.MUTED)
@@ -129,8 +151,10 @@ static func bestiary(h,index:int):
 	x=o.x+436.
 	var kind:String=Book.MODELS[index]
 	var info:Dictionary=Enemies.TYPES[kind]
+	var health:float=Nightmare.health(info.hp,info.rank) if hard else info.hp
+	var armor:float=Nightmare.boss_armor(h.d) if hard and info.rank==2 else info.armor
 	h.tx(x,o.y+117,info.name,26,h.GOLD)
-	h.tx(x+301,o.y+117,["普通","精英","首领"][info.rank]+"    生命 %d    护甲 %d"%[info.hp,info.armor],18,h.GREEN)
+	h.tx(x+301,o.y+117,["普通","精英","首领"][info.rank]+"    生命 %d    护甲 %d"%[ceili(health),armor],18,h.GREEN)
 	h.draw_line(Vector2(x,o.y+156),o+Vector2(1048,156),h.EDGE,1.)
 	var first:int=Book.FIRST[index]
 	for id in range(first,Book.FIRST[index+1]):
@@ -139,9 +163,11 @@ static func bestiary(h,index:int):
 		h.tx(x,y,action.name,20,h.GOLD)
 		h.tx(x,y+26,("折返 %.2f 秒" if id==38 else "起手 %.2f 秒")%action.wind,15,h.MUTED)
 		h.tx(x+123,y,Book.ROWS[id][7],16,h.MUTED,500)
-		h.tx(x+123,y+26,Texts.COUNTERS[id],18,h.PAPER,500)
+		var advice:String=NIGHTMARE_COUNTERS.get(id,Texts.COUNTERS[id]) if hard else Texts.COUNTERS[id]
+		h.tx(x+123,y+26,advice,18,h.PAPER,500)
 	if index==15:
-		h.tx(x,o.y+589,"鹿铃在开战时、生命降至 60% 和 30% 时响起。",17,h.GREEN)
+		var bells:="生命降至 70% 时召唤双狼，35% 时狂暴，外围荆棘向内蔓延。" if hard else "鹿铃在开战时、生命降至 60% 和 30% 时响起。"
+		h.tx(x,o.y+589,bells,17,h.GREEN)
 	else:
 		h.draw_line(Vector2(x,o.y+448),o+Vector2(1048,448),h.EDGE,1.)
 		h.tx(x,o.y+481,"林毒    每秒凋落一枚绿叶并扣血。再次中毒只补足三枚。",17,Color("c1fa77"))

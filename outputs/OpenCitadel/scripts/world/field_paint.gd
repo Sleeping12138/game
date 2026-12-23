@@ -352,35 +352,16 @@ func _sunken(b,p,k,r):
 func _landmark(b,t,r):
 	var p=t.block
 	var height=r.randf_range(3.6,5.6) if t.prop=="pine" else r.randf_range(2.65,4.55)
-	if t.prop=="pine" and (t.has("heights") or t.has("surface")):
+	if t.prop=="pine":
 		if t.has("surface"): _shadow(b,t,p)
 		else: b.add("oct",p+UP*.009,Vector3(height*.66,.013,height*.57),"#253f3f")
-		trees.build(b.root,t,height)
+		trees.build(b.root,t,height * Trees.PLANTING_SCALE)
 		return
 	var middle=p+UP*height*.5
-	if t.prop=="pine":
-		b.add("oct",p+UP*.54,Vector3(.68,1.13,.68),"#523936")
-		b.add("oct",p+UP*.009,Vector3(height*.66,.013,height*.57),"#253f3f")
-		var canopy=[["#183938","#21554b","#34745a","#50976b"],["#192e3a","#224d50","#326966","#579776"],["#233d36","#385749","#538057","#8ca45e"]][r.randi_range(0,2)]
-		var lean=Vector3(r.randf_range(-.09,.09),0,r.randf_range(-.09,.09))
-		for i in 3:
-			var size=(1.04-i*.22)*height*.59
-			var q=middle+UP*height*(-.094+i*.194)+lean*i
-			b.add("cone",q,Vector3(size,height*.436,size),canopy[i],UP*.31*i)
-			b.add("cone",q+UP*height*.089,Vector3(size*.89,height*.51,size*.89),canopy[i+1],UP*(i+.64))
-			for j in 6:
-				var yaw=TAU*j/6.+i*.63
-				var sprig=Vector3(cos(yaw),0,sin(yaw))
-				var point=q+sprig*size*.33-UP*height*r.randf_range(.085,.13)
-				b.add("cone",point,Vector3(size*.396,height*.26,size*.421),canopy[i+1] if j%3!=1 else canopy[i],Vector3(.18,-yaw,.27))
-		for j in 6:
-			var a=TAU*j/6.
-			b.box(p+Vector3(cos(a),.16,sin(a))*.43,Vector3(.57,.22,.2),"#493938",Vector3(0,-a,-.31))
-	else:
-		b.box(p+UP*.24,Vector3(1.25,.48,1.25),Castle.DARK)
-		b.box(p+UP*.53,Vector3(1.12,.14,1.12),Castle.TRIM)
-		b.box(middle+UP*.17,Vector3(.89,height-.72,.89),Castle.WALL[2])
-		b.box(middle+UP*(height*.5-.15),Vector3(1.12,.26,1.12),Castle.TRIM)
-		b.box(middle+UP*(height*.5-.019),Vector3(1.21,.064,1.02),Castle.MOSS)
-		b.box(middle+Vector3(.0,.07,-.46),Vector3(.6,height*.48,.07),Castle.RED)
-		b.box(middle+Vector3(.0,.15,-.5),Vector3(.21,.21,.05),Castle.GOLD,Z*.785)
+	b.box(p+UP*.24,Vector3(1.25,.48,1.25),Castle.DARK)
+	b.box(p+UP*.53,Vector3(1.12,.14,1.12),Castle.TRIM)
+	b.box(middle+UP*.17,Vector3(.89,height-.72,.89),Castle.WALL[2])
+	b.box(middle+UP*(height*.5-.15),Vector3(1.12,.26,1.12),Castle.TRIM)
+	b.box(middle+UP*(height*.5-.019),Vector3(1.21,.064,1.02),Castle.MOSS)
+	b.box(middle+Vector3(.0,.07,-.46),Vector3(.6,height*.48,.07),Castle.RED)
+	b.box(middle+Vector3(.0,.15,-.5),Vector3(.21,.21,.05),Castle.GOLD,Z*.785)

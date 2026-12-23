@@ -1,10 +1,10 @@
 extends MeshInstance3D
 ## The scene can run independently. In the field the factory owns the clock/materials.
-## Surface sampling and MultiMesh packing adapted from riverfjs/stylized-tree
+## MultiMesh packing adapted from riverfjs/stylized-tree
 ## godot/plant.gd, MIT, Copyright (c) 2026 riverfjs.
 
-const NEAR = preload("res://assets/environment/trees/pine.glb")
-const FAR = preload("res://assets/environment/trees/pine_far.glb")
+const NEAR = preload("res://assets/environment/trees/spruce.glb")
+const FAR = preload("res://assets/environment/trees/spruce_far.glb")
 const PALETTE = preload("res://assets/environment/trees/tree.tres")
 const SPRIGS = preload("res://assets/environment/trees/tree_sprigs.tres")
 const COUNTS = [6, 12, 20]
@@ -51,34 +51,32 @@ static func _scatter(count: int) -> MultiMesh:
 	result.custom_aabb = detailed.get_aabb().grow(0.62)
 	if count == 0:
 		return result
-	# Sample the outward-facing, sloped parts of the whorls by area.
-	var faces := detailed.get_faces()
-	var cumulative := PackedFloat64Array()
-	var triangles := PackedInt32Array()
-	var total := 0.0
-	for i in range(0, faces.size(), 3):
-		var area := (faces[i+2] - faces[i]).cross(faces[i+1] - faces[i])
-		if area.y <= 0.0 or minf(faces[i].y, minf(faces[i+1].y, faces[i+2].y)) < 1.1:
-			continue
-		total += area.length() * 0.5
-		cumulative.append(total)
-		triangles.append(i)
+	# Attach small shoots along each folded branch's solid midrib, never in its cut-outs.
+	var arrays := detailed.surface_get_arrays(0)
+	var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var uv: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV]
+	var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+	var ribs: Array[Vector2i] = []
+	for i in range(0, indices.size(), 3):
+		for j in 3:
+			var a := indices[i+j]
+			var b := indices[i+(j+1)%3]
+			# Each half-atlas cell has a vertical stem at U = 0.25 or 0.75.
+			if absf(fposmod(uv[a].x, 0.5) - 0.25) > 0.002 or absf(uv[b].x - uv[a].x) > 0.002:
+				continue
+			if uv[b].y > uv[a].y and points[a].distance_squared_to(points[b]) > 0.10:
+				ribs.append(Vector2i(a, b))
+	if ribs.is_empty():
+		push_error("Tree mesh has no branch midribs for the sprigs.")
+		result.instance_count = 0
+		return result
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 78329
 	for i in count:
-		var idx := triangles[mini(cumulative.bsearch(rng.randf() * total), triangles.size()-1)]
-		var a := faces[idx]
-		var b := faces[idx+1]
-		var c := faces[idx+2]
-		var n := (c-a).cross(b-a).normalized()
-		var r := sqrt(rng.randf())
-		var t := rng.randf()
-		var p := a*(1.0-r) + b*r*(1.0-t) + c*r*t
-		var axis := Vector3.UP if absf(n.y) < 0.9 else Vector3.RIGHT
-		var x := axis.cross(n).normalized()
-		var y := n.cross(x)
-		var size := rng.randf_range(0.26, 0.44)
-		result.set_instance_transform(i, Transform3D(Basis(x*size, y*size, n*size), p + n*0.016))
+		var rib := ribs[floori((i + 0.5) * ribs.size() / count)]
+		var p := points[rib.x].lerp(points[rib.y], rng.randf_range(0.35, 0.78))
+		var size := rng.randf_range(0.10, 0.17)
+		result.set_instance_transform(i, Transform3D(Basis.IDENTITY.scaled(Vector3.ONE * size), p))
 		result.set_instance_color(i, Color.WHITE)
 		result.set_instance_custom_data(i, Color(rng.randf(), float(i%8 == 3), smoothstep(0.2, 4.5, p.y), 0))
 	return result

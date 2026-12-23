@@ -5,3 +5,5 @@
 [resource]
 script = ExtResource("1")
 preset_id = 4
+tree_density = 1.75
+cluster_trees = true

@@ -1,11 +1,65 @@
-extends "res://scripts/combat/forest_casts.gd"
+extends "res://scripts/combat/nightmare_boss.gd"
 ## Decision loop. The world gives us an active set, the saved cast list ticks
 ## separately so a web, egg or blessing can outlast the next decision.
 const LEASH=16.
+const NIGHTMARE_LEASH:=25.
+const NIGHTMARE_ATTACKERS:=4
 const CONTROL=[3,7,25]
+const PATROL_RADIUS:=3.6
+const ENTRANCE_RADIUS:=2.
+const SHRINE_RADIUS:=1.8
+
+func can_engage(e:Dictionary)->bool:
+	# Direct hits, raven calls and naturally alerted enemies share the same cap.
+	if not d.get("nightmare",false) or e.rank==2 or e.owner=="morgas": return true
+	var attackers:=0
+	for ally in c.near:
+		if ally.aggro and not ally.dead and ally.rank<2 and ally.id!=e.id:
+			attackers+=1
+	return attackers<NIGHTMARE_ATTACKERS
+
+func _sense(e:Dictionary)->float:
+	var radius:float=Stats.TYPES[e.kind].sense
+	if not _nightmare_ai(e): return radius
+	return clampf(radius*1.4,9.,12.)
+
+func _raven_call(e:Dictionary,gap:float)->bool:
+	if s.mark<=0. or gap>16. or e.owner!="" or not _nightmare_ai(e): return false
+	var raven:Dictionary=d.enemies.get(s.raven,{})
+	return not raven.is_empty() and not raven.dead and e.pos.distance_to(raven.pos)<=14.
+
+func _ally(e:Dictionary,kinds:Array)->Dictionary:
+	var nearest:Dictionary={}
+	var distance:=9.
+	for other in c.near:
+		if other.id==e.id or other.dead or not other.aggro or other.lost>0.: continue
+		if other.kind not in kinds or other.get("tutorial",false): continue
+		var gap:float=e.pos.distance_to(other.pos)
+		if gap<distance:
+			distance=gap
+			nearest=other
+	return nearest
+
+func _can_combine(e:Dictionary,id:int)->bool:
+	if id not in CONTROL and Skills[id].power<=0.: return true
+	if s.pull>0. or (id in CONTROL and s.web>0.): return false
+	# Separate windups and leave time to respond after a pull or a web.
+	for a in s.casts:
+		if a.done or a.broken>=0. or a.owner==e.id: continue
+		if a.id not in CONTROL and Skills[a.id].power<=0.: continue
+		if a.t<.28 or absf(a.wind-a.t-Skills[id].wind)<.24: return false
+		if (id in CONTROL or a.id in CONTROL) and a.t<a.wind+a.flight: return false
+	# Let a nearby spider pin the player before the mushroom starts its attack.
+	if id in [5,6] and s.web<=0. and s.web_immunity<=0.:
+		var spider:=_ally(e,["venom_spider"])
+		if not spider.is_empty() and spider.mode=="idle" and spider.wait<=0. and _ready_skill(spider,7):
+			var gap:=flat(spider.pos-hero.global_position).length()
+			if gap>=2. and gap<=5.: return false
+	return true
 
 func _ready_skill(e:Dictionary,id:int)->bool:
 	if e.cool.get(id,0.)>EPS: return false
+	if _nightmare_ai(e) and not d.locked and not _can_combine(e,id): return false
 	if id==7 and (has_cast(25) or has_cast(6)): return false
 	if id==6 and has_cast(7): return false
 	if id in CONTROL:
@@ -82,6 +136,7 @@ func choose(e:Dictionary,gap:float)->Array:
 	return options.filter(func(id): return _ready_skill(e,id))
 
 func boss_choice(e:Dictionary,gap:float)->Array:
+	if d.get("nightmare",false): return _nightmare_choice(e,gap)
 	if e.first_tide and _ready_skill(e,35): return [35]
 	var options:=[]
 	var wall:Vector3=flat(hero.global_position-d.layout.boss)
@@ -109,7 +164,9 @@ func boss_choice(e:Dictionary,gap:float)->Array:
 	return options
 
 func _phase(e:Dictionary):
-	var stage:=3 if e.hp<=e.max_hp*.3 else (2 if e.hp<=e.max_hp*.6 else 1)
+	var nightmare:bool=d.get("nightmare",false)
+	var thresholds:=Nightmare.BOSS_PHASES if nightmare else [.60,.30]
+	var stage:=3 if e.hp<=e.max_hp*thresholds[1] else (2 if e.hp<=e.max_hp*thresholds[0] else 1)
 	if stage<=e.phase: return
 	# Finish just the currently active hit. No pending second hit or ghost
 	# survives a threshold. An attack that has not released is cancellable.
@@ -131,9 +188,11 @@ func _phase(e:Dictionary):
 	e.first_silver=stage==3
 	e.repeats=0
 	e.wait=0.
+	if nightmare: _nightmare_phase(e)
 	c.feedback.emit("bell/%d"%stage)
 
 func _rest(e:Dictionary):
+	if e.rank==2 and d.get("nightmare",false): e.nightmare_cue=""
 	e.skill=0
 	e.cast=0
 	e.age=0.
@@ -151,6 +210,8 @@ func _advance_cast(a:Dictionary,dt:float):
 		return
 	var prev:float=a.t-a.wind
 	a.t+=dt
+	if a.t<0.: return
+	if a.get("delayed",false) and a.t<dt: c.feedback.emit("wind/%d"%a.id)
 	if a.broken>=0.:
 		a.broken+=dt
 		return
@@ -168,7 +229,7 @@ func _advance_cast(a:Dictionary,dt:float):
 	if e.cast!=a.uid: return
 	if a.duration<=a.t and a.finish>a.t+EPS:
 		e.mode="recover"
-		e.time=Skills[a.id].rest
+		e.time=_recovery(e,a.id)
 		e.cast=0
 		return
 	e.age=a.t
@@ -188,36 +249,145 @@ func _advance_cast(a:Dictionary,dt:float):
 
 func _notice(e:Dictionary,gap:float,dt:float)->bool:
 	if e.rank==2: return d.locked
+	if e.owner=="morgas" and d.get("nightmare",false):
+		e.aggro=d.locked and not d.boss_dead
+		return e.aggro
 	if d.locked or c._hero_safe: return false
 	if e.owner!="" and (not d.enemies.has(e.owner) or d.enemies[e.owner].dead):
 		e.dead=true
 		c._retire(e.id)
 		return false
-	if not e.aggro and (e.wait>0. or gap>Stats.TYPES[e.kind].sense): return false
+	if not e.aggro and (e.wait>0. or (gap>_sense(e) and not _raven_call(e,gap))): return false
 	var h:=hero.global_position
 	var visible:bool=world.visible_at(e.pos) and c.clear_line(e.pos+Y*minf(1.21,Stats.TYPES[e.kind].h*.76),h+Y*.76)
 	if not e.aggro:
-		if not visible: return false
-		var count:=0
-		for other in c.near:
-			if other.dead or not other.aggro or other.owner!="": continue
-			if other.rank==1 and e.rank==1: return false
-			count+=1
-		if count>=2: return false
+		if not visible or not can_engage(e): return false
+		if not _nightmare_ai(e):
+			var count:=0
+			for other in c.near:
+				if other.dead or not other.aggro or other.owner!="": continue
+				if other.rank==1 and e.rank==1: return false
+				count+=1
+			if count>=2: return false
 		e.aggro=true
 		e.wait=.22
 	if visible:
 		e.last=h
 		e.lost=0.
 	else: e.lost+=dt
-	if e.lost>=3.25 or gap>LEASH or flat(h-e.home).length()>LEASH+1.:
+	var hard:=_nightmare_ai(e)
+	var leash:=NIGHTMARE_LEASH if hard else LEASH
+	if e.lost>=3.25 or gap>leash or flat(h-e.home).length()>(leash if hard else leash+1.):
 		disengage(e)
 		return false
 	return true
 
-func _steer(e:Dictionary,dt:float,gap:float):
+func _patrol_route(e:Dictionary,to:Vector3)->bool:
+	var start:=flat(e.pos)
+	var end:=flat(to)
+	if start.distance_squared_to(end)<1. or not dry(to): return false
+	# Keep the entire leg outside the opening clearing, including the
+	# middle of a chord between two otherwise safe endpoints.
+	var origin:=flat(d.layout.spawn)
+	var clear_radius:=_sense(e)+.9
+	if origin.distance_to(Geometry3D.get_closest_point_to_segment(origin,start,end))<clear_radius: return false
+	for trap in patrol_hazards:
+		if trap.distance_to(Geometry3D.get_closest_point_to_segment(trap,start,end))<Stats.SPIKE_RADIUS+.45: return false
+	if e.rank==2 and not in_bounds(to,1.): return false
+	if c.trails: return c.trails.direct(e.pos,to,Stats.TYPES[e.kind].r>.55)
+	return continuous(e.pos,to)
+
+func _next_patrol(e:Dictionary):
+	# Local, repeatable choices leave the combat and drop streams untouched.
+	# Only test short straight legs. The flood-search budget belongs to combat.
+	var seed_value:=hash([e.id,e.home,e.patrol_leg])
+	e.patrol_leg+=1
+	var radius:=SHRINE_RADIUS if e.rank==2 else PATROL_RADIUS
+	# Keep the two sentries near the start on their respective forks and
+	# leave the first river crossing out of their normal patrols.
+	if flat(e.home-d.layout.spawn).length()<11.: radius=ENTRANCE_RADIUS
+	for i in 8:
+		var angle:=deg_to_rad(float(seed_value%360)+i*137.5)
+		var distance:=radius*(.72+.28*float((seed_value>>8)%100)/100.) if i<4 else 1.35
+		var target:=ground(e.home+Vector3(cos(angle),0.,sin(angle))*distance)
+		if _patrol_route(e,target):
+			e.patrol_to=target
+			return
+	e.patrol_pause=1.
+
+func _patrol(e:Dictionary,dt:float):
+	if e.dead or e.owner!="" or e.aggro or d.locked or e.mode!="idle" or e.cast or e.stun>0. or e.wait>0.: return
+	if e.patrol_pause>0.:
+		e.patrol_pause=maxf(0.,e.patrol_pause-dt)
+		return
+	if not e.has("patrol_to"):
+		_next_patrol(e)
+		if not e.has("patrol_to"): return
+	var delta:=flat(e.patrol_to-e.pos)
+	var speed:=.8 if e.rank==2 else clampf(Stats.TYPES[e.kind].speed*.5,.7,1.6)
+	if _nightmare_ai(e) and e.rank<2: speed*=1.2
+	var motion:=delta.limit_length(dt*speed)
+	# Even when the aggro cap is full, don't let an idle walker overlap
+	# the player. Monster bodies only collide with the map.
+	var to_hero:=flat(hero.global_position-e.pos)
+	var blocked:bool=to_hero.dot(motion)>0. and (to_hero-motion).length()<Stats.TYPES[e.kind].r+.6
+	for other in c.near:
+		if other.id==e.id or other.dead: continue
+		var offset:=flat(other.pos-e.pos)
+		var gap:float=Stats.TYPES[e.kind].r+Stats.TYPES[other.kind].r+.25
+		if offset.dot(motion)>0. and (offset-motion).length_squared()<gap*gap:
+			blocked=true
+			break
+	if blocked or delta.length()<.05 or not walk(e,motion):
+		e.erase("patrol_to")
+		e.stride=0.
+		e.patrol_pause=.45+float(hash([e.id,e.patrol_leg])%100)*.01
+		return
+	e.face=motion.normalized()
+	e.stride=fposmod(e.stride+dt*speed*.72,1.)
+
+# Move into position before locking an aim. Never steer a released attack.
+# Reject dangerous detours and let ordinary navigation handle the approach.
+func _formation_target(e:Dictionary,gap:float)->Vector3:
+	var h:=hero.global_position
+	var partner:Dictionary
+	var offset:float
+	match e.kind:
+		"goblin_guard":
+			partner=_ally(e,["goblin_archer"])
+			offset=1.5
+		"goblin_archer":
+			if gap<3.3: return h
+			partner=_ally(e,["goblin_guard"])
+			offset=6.
+		"forest_wolf":
+			partner=_ally(e,["cursed_raven","briar_rider","old_treant","venom_spider","goblin_guard"])
+			offset=3.
+		"fen_frog":
+			partner=_ally(e,["goblin_archer","goblin_guard","toxic_mushroom","forest_wolf","old_treant"])
+			offset=2.8
+		_: return h
+	if partner.is_empty(): return h
+	var axis:=flat(partner.pos-h).normalized()
+	var current:=flat(e.pos-h).normalized()
+	var facing:=current.dot(axis)
+	if e.kind=="forest_wolf":
+		if facing<.5 or gap<=2.45: return h
+		axis=Y.cross(axis)
+		if axis.dot(current)<0.: axis=-axis
+	elif facing<=0.: return h
+	elif e.kind=="fen_frog" and (gap<=3. or facing>.94): return h
+	var goal:=ground(h+axis*offset)
+	if not dry(goal) or flat(e.pos-goal).length()<.35: return h
+	if c.trails:
+		if not c.trails.direct(e.pos,goal): return h
+	elif not continuous(e.pos,goal): return h
+	return goal
+
+func _steer(e:Dictionary,dt:float,gap:float,focus:Vector3):
 	var speed:float=Stats.TYPES[e.kind].speed
-	var focus:Vector3=e.last if e.lost>0. else hero.global_position
+	var hard:=_nightmare_ai(e)
+	if hard: speed=3.5 if e.rank==2 else speed*1.2
 	var dir:=flat(focus-e.pos).normalized()
 	if dir.length_squared()<.1: dir=e.face
 	var retreat:bool=(e.kind=="moss_slime" and gap<1.25) or (e.kind=="giant_hornet" and gap<1.65) or (e.kind=="goblin_archer" and gap<3.3)
@@ -233,7 +403,7 @@ func _steer(e:Dictionary,dt:float,gap:float):
 		dir=dir.rotated(Y,PI*.5)
 		speed*=.26
 	elif c.trails and e.rank!=2:
-		dir=c.trails.direction(e,focus,LEASH,Stats.TYPES[e.kind].r>.55)
+		dir=c.trails.direction(e,focus,NIGHTMARE_LEASH if hard else LEASH,Stats.TYPES[e.kind].r>.55)
 	if dir.is_zero_approx():
 		if e.rank<2 and e.owner=="" and gap>1.:
 			e.unreachable+=dt
@@ -253,15 +423,92 @@ func _steer(e:Dictionary,dt:float,gap:float):
 		e.stride=fposmod(e.stride+dt*maxf(1.,speed*.61),1.)
 	else: e.stride=0.
 
+# Only the launch state is saved, never physics nodes or collision queries.
+# Keep already released projectiles, wards, eggs and web anchors independent.
+func launch_enemy(e:Dictionary,height:float,direction:Vector3)->bool:
+	var profile:Dictionary=AIR_PROFILE.get(e.kind,{})
+	var count:int=e.get("v3_air",{}).get("count",0)
+	if e.dead or e.rank==2 or profile.get("immune",false) or count>=profile.get("max_launches",1): return false
+	height*=1.-profile.get("resist",.5 if e.rank==1 else 0.)
+	if height<=EPS or not c.actors.has(e.id): return false
+	var anchor:=ground(e.pos)
+	if not dry(anchor): return false
+	# Preserve height when interrupting a frog, slime or flying dive.
+	var lift:=maxf(0.,e.pos.y+e.lift-anchor.y)
+	var body:CharacterBody3D=c.actors[e.id].body
+	if body.test_move(body.global_transform,Y*.04): return false
+	var cast:=active(e)
+	if cast.get("released",false) and cast.id in SHOTS: e.cast=0
+	interrupt(e,profile.get("stun",.33))
+	e.follow=0
+	e.stride=0.
+	e.lift=lift
+	place(e,anchor)
+	sync_air_shape(e)
+	e.v3_air={"count":count+1,"vy":sqrt(2.*AIR_GRAVITY*height),
+		"drift":flat(direction).normalized()*1.9*knock_scale(e)}
+	return true
+
+func _fly_enemy(e:Dictionary,dt:float):
+	var air:Dictionary=e.v3_air
+	var body:CharacterBody3D=c.actors[e.id].body
+	# Later hits may redirect a juggle but never reset gravity or award a hit.
+	if e.recoil.length_squared()>.01:
+		air.drift=e.recoil.limit_length(1.9)
+		e.recoil=ZERO
+	var feet:float=e.pos.y+e.lift
+	var delta:Vector3=air.drift*dt
+	if not delta.is_zero_approx():
+		var next:=ground(e.pos+delta)
+		# Stay over a legal landing. Check the swept body at its airborne height
+		# too, so a short push cannot pass through a wall above the floor.
+		# Allow the first upward tick to clear a slope before drifting over it.
+		# Verify the full drop before accepting a new landing column, so even
+		# a low prop under an airborne body cannot be crossed on descent.
+		var drop:=feet-next.y
+		if drop>=0.:
+			var tx:=body.global_transform
+			if can_walk(e,next) and not body.test_move(tx,delta) and (drop<=EPS or not body.test_move(tx.translated(delta),-Y*drop)):
+				place(e,next)
+				e.lift=drop
+				sync_air_shape(e)
+				air.drift=air.drift.move_toward(ZERO,dt*8.)
+			else:
+				air.drift=ZERO
+	var dy:float=(air.vy-.5*AIR_GRAVITY*dt)*dt
+	air.vy-=AIR_GRAVITY*dt
+	if dy>0.:
+		var hit:=KinematicCollision3D.new()
+		if body.test_move(body.global_transform,Y*dy,hit):
+			dy=clampf(hit.get_travel().y,0.,dy)
+			air.vy=0.
+	e.lift+=dy
+	# The field ground sampler includes slopes and the top faces of platforms.
+	if e.lift<=EPS and air.vy<=0.:
+		_land_enemy(e)
+		e.stun=maxf(e.stun,.1)
+	else:
+		e.stun=maxf(e.stun,dt)
+		sync_air_shape(e)
+
 func _think(e:Dictionary,dt:float):
 	e.clock+=dt
 	for key in ["stun","flash","weaken","wait","exposed","after_silk","after_tongue","follow_for"]:
 		e[key]=maxf(0.,e[key]-dt)
 	for key in e.cool: e.cool[key]=maxf(0.,e.cool[key]-dt)
 	if e.repeat_step>0.: e.repeat_step=maxf(0.,e.repeat_step-dt)
+	if e.has("v3_air"):
+		_fly_enemy(e,dt)
+		return
 	if e.rank==2 and d.locked: _phase(e)
 	var gap:=flat(hero.global_position-e.pos).length()
-	if not _notice(e,gap,dt): return
+	if not _notice(e,gap,dt):
+		_patrol(e,dt)
+		return
+	if e.has("patrol_to"):
+		e.erase("patrol_to")
+		e.stride=0.
+		e.face=flat(hero.global_position-e.pos).normalized()
 	if e.mode=="phase":
 		e.time-=dt
 		if e.time<=EPS: _rest(e)
@@ -280,11 +527,14 @@ func _think(e:Dictionary,dt:float):
 		e.recoil=e.recoil.move_toward(ZERO,dt*19.)
 	if e.wait>0.: return
 	if e.follow_for<=0.: e.follow=0
+	var focus:Vector3=e.last if e.lost>0. else hero.global_position
 	if e.lost<=0.:
+		if _nightmare_ai(e) and not d.locked and e.owner=="": focus=_formation_target(e,gap)
 		for id in choose(e,gap):
+			if id in [3,13] and focus!=hero.global_position: continue
 			var target:Vector3=s.marked_at if id==20 and s.raven==e.id and s.mark>0. else hero.global_position
 			if launch(e,id,target): return
-	_steer(e,dt,gap)
+	_steer(e,dt,gap,focus)
 
 func advance(dt:float):
 	if c._hero_safe and not d.locked: close_field()
@@ -303,7 +553,8 @@ func advance(dt:float):
 		clear_conditions()
 	for i in range(s.casts.size()-1,-1,-1):
 		var a:Dictionary=s.casts[i]
-		if a.t+EPS>=a.duration:
+		# Cancel a delayed wave or ghost even before its local clock reaches zero.
+		if a.duration<=0. or a.t+EPS>=a.duration:
 			var owner:Dictionary=d.enemies.get(a.owner,{})
 			if owner.get("cast",0)==a.uid: _rest(owner)
 			clear_guard(a)

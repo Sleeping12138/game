@@ -8,7 +8,6 @@ const Forest = preload("res://scripts/world/forest_spawns.gd")
 const VERSION = 7
 var config:Dictionary
 const OpenLand = preload("res://scripts/world/open_land.gd")
-const X = Vector3.RIGHT
 const Z = Vector3.BACK
 var rng = RandomNumberGenerator.new()
 var tiles: Array
@@ -45,13 +44,14 @@ func _dress():
 			"shop","forge","altar":
 				_object(t.kind,p,t.kind)
 			"reward":
-				for i in 3:
-					_object("chest",p+X*(i-1)*2.9,"oath_"+str(i),{"group":"oath"})
+				# Keep the optional clearing on its seeded route. The remaining
+				# chests get their own sites once the terrain and camps are known.
+				_object("chest",p,"oath_1",{"group":"oath_1"})
 			"hidden":
 				_object("letter",p,"letter")
 				_object("chest",p+t.normal*2.4,"vault",{"group":"vault"})
 
-func generate(seed_value: int, options=null) -> Dictionary:
+func generate(seed_value: int, options=null, nightmare:=true) -> Dictionary:
 	var resource=options if options!=null else Settings.preset(int(ProjectSettings.get_setting("terrain/preset",4)))
 	config=resource.values()
 	if config.world_seed>0:seed_value=config.world_seed
@@ -77,7 +77,7 @@ func generate(seed_value: int, options=null) -> Dictionary:
 			basin.river_width=config.river_width
 			basin.lake_density=config.lake_density
 			basin.apply(layout,objects)
-			if Highlands.new().build(layout,objects,config) and Forest.new().populate(layout,objects):
+			if Highlands.new().build(layout,objects,config) and Forest.new().populate(layout,objects,true,Vector3.INF,nightmare):
 				return layout
 		failed.append(rng.seed)
 	push_error("Invalid fallback "+str(seed_value))

@@ -4,6 +4,7 @@ extends SceneTree
 const Run = preload("res://scripts/run/run.gd")
 const World = preload("res://scripts/world/world.gd")
 const Combat = preload("res://scripts/combat/combat.gd")
+const POPULATION = World.Plan.Forest.FIELD_COUNT + 1
 const RETIRED = ["slime","guard","archer","bat","mushroom","knight","mage","boss"]
 var checks := 0
 var failed := 0
@@ -17,11 +18,7 @@ func check(ok: bool, label: String):
 		failed += 1
 		push_error(label)
 
-func verify():
-	var folder := "user://tests/retired_%d_%d" % [OS.get_process_id(),Time.get_ticks_usec()]
-	var run = Run.new(folder)
-	run.new_game(354)
-	var d = run.d
+func mount(run: Run) -> Combat:
 	var scene := Node3D.new()
 	root.add_child(scene)
 	var world = World.new()
@@ -29,11 +26,87 @@ func verify():
 	world.setup(run)
 	var hero := CharacterBody3D.new()
 	scene.add_child(hero)
-	hero.position = d.pos
+	hero.position = run.d.pos
 	var combat = Combat.new()
 	scene.add_child(combat)
 	combat.setup(run,world,hero)
-	check(d.layout.spawns.size()==49 and d.enemies.size()==49, "new forest roster")
+	return combat
+
+func check_reinforcements(run: Run, previous_count: int, won: bool):
+	run.new_game(354)
+	var c := mount(run)
+	var d := run.d
+	# Keep the old field slots and shrine. Put the hero on a proposed new
+	# spawn to exercise the arrival exclusion on both generations of saves.
+	var original: Array = d.layout.spawns.slice(0,previous_count)
+	original.append(d.layout.spawns.back())
+	d.pos = d.layout.spawns[previous_count].pos
+	d.safe_pos = d.pos
+	for s in d.layout.spawns.slice(previous_count,-1):
+		d.enemies.erase(s.id)
+	if previous_count==48:
+		d.layout.erase("forest_target")
+		for e in d.enemies.values():
+			e.erase("patrol_leg")
+			e.erase("patrol_pause")
+	else:
+		# A previous reinforcement pass has already added 24 patrols.
+		d.layout.forest_target = previous_count
+		d.enemies.forest_01.patrol_leg = 7
+		d.enemies.forest_01.patrol_pause = .6
+	d.layout.spawns = original.duplicate(true)
+	d.enemies.forest_01.hp -= 7.
+	d.enemies.forest_01.pos += Vector3.RIGHT*.2
+	var defeated_id: String = original[previous_count-1].id if previous_count==72 else "forest_00"
+	d.enemies.erase(defeated_id)
+	d.defeated[defeated_id] = true
+	d.kills = 1
+	if won:
+		d.boss_dead = true
+		d.enemies.morgas.dead = true
+		d.defeated.morgas = true
+		d.kills += 1
+	c.get_parent().free()
+	check(run.save() and run.restore() and run.d.layout.spawns.size()==original.size(), "read previous forest population")
+	check(run.d.layout.get("forest_target",0)==(72 if previous_count==72 else 0), "read previous reinforcement marker")
+	# Prime the immutable terrain cache with the old roster before world setup.
+	check(run.save(), "cache previous layout")
+	d = run.d
+	var progress := [d.pos,d.safe_pos,d.hp,d.gold,d.xp,d.kills,hash(d.layout.tiles),hash(d.objects),hash(d.defeated)]
+	var guard: Dictionary = d.enemies.forest_01.duplicate(true)
+	c = mount(run)
+	var seated: Array = d.layout.spawns.duplicate(true)
+	check(progress==[d.pos,d.safe_pos,d.hp,d.gold,d.xp,d.kills,hash(d.layout.tiles),hash(d.objects),hash(d.defeated)], "keep terrain and progress")
+	var survivor: Dictionary = d.enemies.forest_01
+	check(survivor.hp==guard.hp and survivor.pos==guard.pos and survivor.home==guard.home, "keep wounded guard in place")
+	check(survivor.has("patrol_leg") and survivor.has("patrol_pause"), "initialize patrol state on old guards")
+	if previous_count==72:
+		check(survivor.patrol_leg==guard.patrol_leg and survivor.patrol_pause==guard.patrol_pause, "retain patrol progress")
+	check(not d.enemies.has(defeated_id), "never respawn defeated IDs")
+	check(seated.slice(0,previous_count)==original.slice(0,previous_count) and seated.back()==original.back(), "preserve existing homes and shrine")
+	check(seated.size()==POPULATION and d.enemies.size()==POPULATION-1, "add ordinary enemies once")
+	check(seated.slice(previous_count,-1).all(func(s): return s.pos.distance_to(d.pos)>8. and Combat.Stats.TYPES[s.kind].rank==0), "ordinary reinforcements avoid returning hero")
+	if won:
+		check(d.boss_dead and d.enemies.morgas.dead and run.can_exit_floor() and c.world.active(d.objects.portal), "keep shrine cleared and portal open")
+	c.get_parent().free()
+	check(run.save() and run.restore() and run.d.layout.spawns==seated, "persist updated roster past terrain cache")
+	check(run.d.layout.get("forest_target",0)==World.Plan.Forest.FIELD_COUNT, "persist updated reinforcement marker")
+	c = mount(run)
+	check(run.d.layout.spawns==seated and run.d.enemies.size()==seated.size()-1, "no duplicate reinforcements on reload")
+	check(run.d.defeated.has(defeated_id) and not run.d.enemies.has(defeated_id), "defeated patrol still absent on reload")
+	c.get_parent().free()
+	return true
+
+func verify():
+	var folder := "user://tests/retired_%d_%d" % [OS.get_process_id(),Time.get_ticks_usec()]
+	var run = Run.new(folder)
+	run.new_game(354)
+	var combat := mount(run)
+	var d = run.d
+	var scene := combat.get_parent()
+	var world = combat.world
+	var hero := combat.player
+	check(d.layout.spawns.size()==POPULATION and d.enemies.size()==POPULATION, "new forest roster")
 	for kind in RETIRED:
 		check(combat.spawn_enemy("legacy",kind,hero.position).is_empty(), "retired spawn "+kind)
 	await physics_frame
@@ -86,5 +159,8 @@ func verify():
 	resumed.d.angel = true
 	resumed.d.bag.append(resumed.make_gear("royal",3))
 	check(resumed.save() and resumed.restore() and resumed.d.boss_dead and resumed.d.angel and resumed.d.flawless and resumed.d.bag.back().id=="royal", "historical win and gear")
+	for count in [48,72]:
+		check(check_reinforcements(resumed,count,false)==true, "unfinished forest check completed, previous field count %d" % count)
+		check(check_reinforcements(resumed,count,true)==true, "cleared forest check completed, previous field count %d" % count)
 	print("Retired roster checks=%d failures=%d" % [checks,failed])
 	quit(int(failed>0))

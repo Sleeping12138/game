@@ -5,7 +5,22 @@ const Grid = preload("res://scripts/world/highlands.gd")
 const Basin = preload("res://scripts/world/watershed.gd")
 const N := Grid.N
 const ARENA_HALF := 8.8
+const FIELD_COUNT := 180 # Excludes Morgas and temporary summons.
+const FIELD_CHESTS := ["oath_0","oath_1","oath_2"]
+const CHEST_GAP := 40
+const ORIGINAL_COUNT := 48
+const FIRST_PATROLS := 72
+const PATROL_GAP := 11
+const CAMP_GAPS := [10,8,6,5]
 const ELITES := ["goblin_matron","briar_rider","broodmother","stone_giant"]
+const ELITE_SITES := {"goblin_matron":"ruin","briar_rider":"cover","broodmother":"grove","stone_giant":"ridge"}
+const ESCORTS := {
+	"goblin_matron":["goblin_guard","goblin_archer","goblin_guard"],
+	"briar_rider":["forest_wolf","cursed_raven","forest_wolf"],
+	"broodmother":["venom_spider","toxic_mushroom","venom_spider"],
+	"stone_giant":["old_treant","giant_hornet","old_treant"]
+}
+const MIST_COUNT := 6
 const GROUPS := [
 	["goblin_matron", "goblin_guard"],
 	["briar_rider"], ["broodmother"], ["stone_giant"],
@@ -26,6 +41,7 @@ var wet := PackedByteArray()
 var solid := PackedByteArray()
 var avoid := PackedByteArray()
 var shelter := PackedByteArray()
+var roadside := PackedByteArray()
 var previous := PackedInt32Array()
 var reserved := PackedByteArray()
 var occupied := PackedByteArray()
@@ -33,6 +49,8 @@ var sites := {"bank":[], "grove":[], "ruin":[], "ridge":[], "cover":[], "all":[]
 var limit: float
 var spawns := []
 var group := 0
+var spacing := 15
+var taken := {}
 
 func _pos(i:int) -> Vector3:
 	return Vector3(Grid.x_of(i)+.5,height[i],Grid.z_of(i)+.5)
@@ -56,13 +74,14 @@ func _survey(layout:Dictionary, objects:Dictionary, fresh:bool):
 	limit=layout.get("terrain",{}).get("auto_step_height",Basin.MAX_RISE)+.001
 	height.resize(N*N)
 	height.fill(Grid.EMPTY)
-	for mask in [solid, wet, avoid, shelter, occupied, reserved]:
+	for mask in [solid, wet, avoid, shelter, occupied, reserved, roadside]:
 		mask.resize(N*N)
 	for t in layout.tiles:
 		if not t.has("cell") or t.kind=="hidden": continue
 		var first:=Grid.at(t.pos)-4*N-4
 		var stepped:bool=t.has("ground")
 		var hill:bool=t.has("heights")
+		var trail:PackedByteArray=t.get("trail",PackedByteArray())
 		for z in 8:
 			for x in 8:
 				var i:=first+z*N+x
@@ -71,6 +90,9 @@ func _survey(layout:Dictionary, objects:Dictionary, fresh:bool):
 				elif hill: height[i]=Basin.floor_at(t,_pos(i))
 				else: height[i]=t.pos.y+Vector2(x-3.5,z-3.5).dot(t.grade)
 				if hill: wet[i]=int(t.depth[j]>0.)
+				# The generator marks the routes to the shrine and services
+				# with 88. Higher values belong to the optional summit hike.
+				if not trail.is_empty() and trail[j]==88: _disk(roadside,i,5)
 				if t.kind!="field" or not hill: avoid[i]=1
 		if t.has("block"):
 			_block(t.pos+t.block,.99,.99)
@@ -133,10 +155,18 @@ func _candidates(layout:Dictionary):
 				if shelter[i]: sites.cover.append(i)
 
 func _add(kind:String, i:int):
-	var id:="forest_%02d"%spawns.size()
+	var number:=spawns.size()
+	var id:="forest_%02d"%number
+	while taken.has(id):
+		number+=1
+		id="forest_%02d"%number
+	taken[id]=true
 	spawns.append({"id":id,"kind":kind,"pos":_pos(i),"group":group})
-	_disk(occupied,i,19 if kind in ELITES else 15)
-	# Leave a capsule-width approach and a clear square for the first attack.
+	_disk(occupied,i,19 if kind in ELITES else spacing)
+	_reserve_approach(i)
+
+func _reserve_approach(i:int):
+	# Leave a capsule-width approach and space to fight or interact.
 	_disk(reserved,i,2)
 	while previous[i]!=i:
 		reserved[i]=1
@@ -163,13 +193,17 @@ func _tutorial(kind:String, target:Vector3):
 	_add(kind,chosen)
 	return true
 
-func _pair(i:int, delta:int, steps:int) -> bool:
+func _lane(i:int, delta:int, steps:int) -> bool:
 	var last:=i+steps*delta
 	if not _clear(last) or absf(height[i]-height[last])>1.: return false
 	for s in range(1,steps):
 		var j:=i+s*delta
 		if not _clear(j) or absf(height[j]-height[i])>1.: return false
 		if absf(height[j]-height[j-delta])>limit: return false
+	return true
+
+func _pair(i:int, delta:int, steps:int) -> bool:
+	if not _lane(i,delta,steps): return false
 	for s in range(1,steps): _disk(reserved,i+s*delta,1)
 	return true
 
@@ -218,11 +252,7 @@ func _camp(kinds:Array, habitat:String) -> bool:
 
 func _choose(kinds:Array) -> bool:
 	var first:String=kinds[0]
-	match first:
-		"goblin_matron": return _camp(kinds,"ruin")
-		"briar_rider": return _camp(kinds,"cover")
-		"broodmother": return _camp(kinds,"grove")
-		"stone_giant": return _camp(kinds,"ridge")
+	if first in ELITE_SITES: return _camp(kinds,ELITE_SITES[first])
 	for key in HABITATS:
 		if first in HABITATS[key]: return _camp(kinds,key)
 	return false
@@ -235,32 +265,227 @@ func _groves(layout:Dictionary):
 		for j in range(t.forest.size()-1,-1,-1):
 			if reserved[Grid.at(t.pos+t.forest[j])]: t.forest.remove_at(j)
 
-func _encounters(layout:Dictionary) -> bool:
+# Endpoints share a dry, walkable approach to the centre. Each spoke is
+# short enough for the reserved discs to keep optional trees off the lane.
+func _formation(preferred:Array, steps:int, spokes:int) -> Array[int]:
+	for pool in [preferred,sites.all]:
+		if pool.is_empty(): continue
+		var start:=rng.randi_range(0,pool.size()-1)
+		for offset in pool.size():
+			var i:int=pool[(start+offset)%pool.size()]
+			if not _clear(i): continue
+			var cells:Array[int]=[i]
+			var first:=rng.randi_range(0,3)
+			for n in 4:
+				var delta:int=Grid.DIR[(first+n)%4]
+				if _lane(i,delta,steps): cells.append(i+delta*steps)
+			if cells.size()>spokes: return cells
+	return []
+
+func _nightmare(layout:Dictionary, objects:Dictionary) -> bool:
+	layout.guardians={}
+	layout.camps=[]
+	layout.mists=[]
+	# Keep the entrance, services, shrine approach and jump landings clear.
+	# Revealed 8 m parcels reach 28 m on each axis, including the corners.
+	_disk(occupied,Grid.at(layout.spawn),40)
+	for p:Vector3 in layout.objectives: _disk(occupied,Grid.at(p),13)
+	for o in objects.values():
+		if o.kind in ["chest","altar","shop","forge","wall"]:
+			_disk(occupied,Grid.at(o.pos),15)
+	for wave in 2:
+		for kind:String in ELITES:
+			var cells:=_formation(sites[ELITE_SITES[kind]],3,3)
+			if cells.is_empty(): return false
+			var chest_cell:int=cells.pop_back()
+			_disk(reserved,chest_cell,2)
+			var ids:Array[String]=[]
+			group+=1
+			for j in cells.size():
+				_add(kind if j==0 else ESCORTS[kind][j-1],cells[j])
+				ids.append(spawns.back().id)
+			if wave==0: layout.guardians[kind]=ids[0]
+			var chest:="camp_%02d"%layout.camps.size()
+			objects[chest]={"kind":"chest","pos":_pos(chest_cell),"used":false,"group":chest,"guards":ids.duplicate()}
+			layout.camps.append({"pos":_pos(cells[0]),"ids":ids,"chest":chest})
+	var trails:Array=sites.all.filter(func(i): return roadside[i]!=0)
+	for n in MIST_COUNT:
+		# Four clear spokes leave space to evade the two opposing attackers.
+		var cells:=_formation(trails,2,4)
+		if cells.is_empty(): return false
+		layout.mists.append(_pos(cells[0]))
+		_disk(reserved,cells[0],4)
+		group+=1
+		for j in [1,3]:
+			_add("venom_spider" if j==1 else "forest_wolf",cells[j])
+			spawns.back().ambush=true
+			spawns.back().mist=n
+	return true
+
+func _encounters(layout:Dictionary, objects:Dictionary, nightmare:bool) -> bool:
 	if not _tutorial("moss_slime",Vector3(-8.5,0,.5)): return false
 	if not _tutorial("goblin_guard",Vector3(8.5,0,-.5)): return false
 	_candidates(layout)
 	if not _bridge(layout) and not _camp(["fen_frog","goblin_archer"],"bank"): return false
+	if nightmare and not _nightmare(layout,objects): return false
 	for kinds in GROUPS:
+		if nightmare and kinds[0] in ELITES: continue
 		if not _choose(kinds): return false
-	while spawns.size()<48:
+	# Keep the original v7 seats and IDs stable for a given terrain seed.
+	while spawns.size()<ORIGINAL_COUNT:
 		var key:String=HABITATS.keys()[rng.randi_range(0,HABITATS.size()-1)]
 		var kinds:Array=HABITATS[key]
 		if not _camp([kinds[rng.randi_range(0,kinds.size()-1)]],key): return false
 	return true
 
-func populate(layout:Dictionary, objects:Dictionary, fresh:=true, arrival:=Vector3.INF) -> bool:
+func _reserve_camps(layout:Dictionary, arrival:Vector3, enemies:Dictionary, gap:int):
+	# Never re-use an old camp, even if its occupant is dead or chasing.
+	spacing=gap
+	occupied.fill(0)
+	_disk(occupied,Grid.at(layout.spawn),12)
+	if maxf(absf(arrival.x),absf(arrival.z))<Grid.MID:
+		_disk(occupied,Grid.at(arrival),12)
+	for s in spawns:
+		_disk(occupied,Grid.at(s.pos),15 if s.kind in ELITES else spacing)
+	for id in enemies:
+		taken[id]=true
+		var e:Dictionary=enemies[id]
+		if e.has("pos"): _disk(occupied,Grid.at(e.pos),spacing)
+
+func _patrols(layout:Dictionary, arrival:Vector3, enemies:Dictionary) -> bool:
+	if spawns.size()>=FIRST_PATROLS: return _outposts(layout,arrival,enemies)
+	rng.seed=int(layout.tiles[0].seed)^0x2f91bd
+	_reserve_camps(layout,arrival,enemies,PATROL_GAP)
+	# The two existing fork encounters remain isolated. Add life to the
+	# far side of the starting clearing, then spread out across biomes.
+	if spawns.size()<FIELD_COUNT: _tutorial("venom_spider",Vector3(.5,0,-12.5))
+	if spawns.size()<FIELD_COUNT: _tutorial("giant_hornet",Vector3(13.5,0,-12.5))
+	var biomes:=HABITATS.keys()
+	while spawns.size()<mini(FIELD_COUNT,FIRST_PATROLS):
+		var key:String=biomes[spawns.size()%biomes.size()]
+		var kinds:Array=HABITATS[key]
+		if not _camp([kinds[rng.randi_range(0,kinds.size()-1)]],key): break
+	return _outposts(layout,arrival,enemies)
+
+func _outposts(layout:Dictionary, arrival:Vector3, enemies:Dictionary) -> bool:
+	# Keep the original patrols intact. Prefer small encounters along
+	# walkable routes, then fill the remaining gaps in the wider forest.
+	rng.seed=int(layout.tiles[0].seed)^0x72eb1c
+	# Only tighten the gaps on cramped maps. Keep the player, facilities
+	# and elites clear on every pass, even on the old 240 m landscape.
+	for gap:int in CAMP_GAPS:
+		if spawns.size()>=FIELD_COUNT: break
+		_reserve_camps(layout,arrival,enemies,gap)
+		if gap==CAMP_GAPS[0]:
+			_tutorial("moss_slime",Vector3(-13.5,0,-11.5))
+			if spawns.size()<FIELD_COUNT: _tutorial("goblin_guard",Vector3(13.5,0,-11.5))
+		_scatter()
+	return spawns.size()==FIELD_COUNT
+
+func _scatter():
+	var routes:=[]
+	var forest:=[]
+	var habitats:={}
+	for key in HABITATS:
+		for i:int in sites[key]:
+			if occupied[i]: continue
+			habitats[i]=key
+			if roadside[i]: routes.append(i)
+			else: forest.append(i)
+	for pool in [routes,forest]:
+		while not pool.is_empty() and spawns.size()<FIELD_COUNT:
+			# Deterministic sampling without replacement or a global shuffle.
+			var slot:=rng.randi_range(0,pool.size()-1)
+			var i:int=pool[slot]
+			pool[slot]=pool.back()
+			pool.pop_back()
+			if occupied[i]: continue
+			var kinds:Array=HABITATS[habitats[i]]
+			var pick:=rng.randi_range(0,kinds.size()-1)
+			var partner:=-1
+			if spawns.size()+1<FIELD_COUNT and rng.randf()<.65:
+				var first:=rng.randi_range(0,3)
+				for n in 4:
+					var delta:int=Grid.DIR[(first+n)%4]
+					if _pair(i,delta,4):
+						partner=i+4*delta
+						break
+			group+=1
+			_add(kinds[pick],i)
+			if partner>=0: _add(kinds[(pick+1)%kinds.size()],partner)
+
+func _field_chests(layout:Dictionary, objects:Dictionary) -> bool:
+	# Encounters are final. Reuse the occupancy mask with chest clearances.
+	occupied.fill(0)
+	_disk(occupied,Grid.at(layout.spawn),40)
+	for s in spawns: _disk(occupied,Grid.at(s.pos),4)
+	for p in layout.get("mists",[]): _disk(occupied,Grid.at(p),10)
+	for id in objects:
+		var o:Dictionary=objects[id]
+		if id in FIELD_CHESTS: _disk(occupied,Grid.at(o.pos),CHEST_GAP)
+		elif o.kind in ["chest","altar","wall"]: _disk(occupied,Grid.at(o.pos),10)
+	# Centre the rotated chest on a flat 2 m square. Search every metre
+	# within each parcel so even a crowded mountain map can fit three.
+	var pool:Array[int]=[]
+	for t in layout.tiles:
+		if t.kind!="field": continue
+		var center:=Grid.at(t.pos)
+		for z in range(-3,4):
+			for x in range(-3,4):
+				var i:int=center+x+z*N
+				if occupied[i] or height[i]!=height[i-1] or height[i]!=height[i-N] or height[i]!=height[i-N-1]: continue
+				if _clear(i): pool.append(i)
+	var roll:=RandomNumberGenerator.new()
+	roll.seed=int(layout.tiles[0].seed)^0x436865
+	for id in FIELD_CHESTS:
+		if objects.has(id): continue
+		while not pool.is_empty():
+			var slot:=roll.randi_range(0,pool.size()-1)
+			var i:int=pool[slot]
+			pool[slot]=pool.back()
+			pool.pop_back()
+			if occupied[i]: continue
+			objects[id]={"kind":"chest","pos":_pos(i)-Vector3(.5,0,.5),"used":false,"group":id}
+			_disk(occupied,i,CHEST_GAP)
+			_reserve_approach(i)
+			break
+		if not objects.has(id): return false
+	return true
+
+func reinforce(layout:Dictionary, objects:Dictionary, arrival:Vector3, enemies:Dictionary) -> void:
+	var boss:Dictionary={}
+	for s in layout.spawns:
+		taken[s.id]=true
+		group=maxi(group,s.get("group",0))
+		if s.kind=="morgas": boss=s
+		else: spawns.append(s)
+	if spawns.size()>=FIELD_COUNT: return
+	_survey(layout,objects,false)
+	_flood(Grid.at(layout.spawn))
+	_candidates(layout)
+	if not _patrols(layout,arrival,enemies):
+		push_warning("Preserved saved terrain, found room for %d field enemies"%spawns.size())
+	if boss: spawns.append(boss)
+	layout.spawns=spawns
+
+func populate(layout:Dictionary, objects:Dictionary, fresh:=true, arrival:=Vector3.INF, nightmare:=true) -> bool:
 	rng.seed=int(layout.tiles[0].seed)^0x13fada
 	_survey(layout,objects,fresh)
 	_flood(Grid.at(layout.spawn))
 	if maxf(absf(arrival.x),absf(arrival.z))<Grid.MID: _disk(avoid,Grid.at(arrival),8)
-	if not _encounters(layout):
+	if not _encounters(layout,objects,fresh and nightmare):
 		if fresh: return false
 		# Never reroll a saved landscape or strand the player without a boss.
 		push_warning("Old field has room for only %d forest enemies before the shrine"%spawns.size())
+	elif not _patrols(layout,arrival,{}):
+		if fresh and not layout.get("fallback",false): return false
+		push_warning("Preserved terrain, found room for %d field enemies"%spawns.size())
 	var center:Vector3=layout.boss
 	if Vector2(arrival.x-center.x,arrival.z-center.z).length()<2.5:
 		center+=Vector3.RIGHT*(-4. if arrival.x>center.x else 4.)
 	spawns.append({"id":"morgas","kind":"morgas","pos":center,"group":group+1})
-	if fresh: _groves(layout)
+	if fresh:
+		if not _field_chests(layout,objects): return false
+		_groves(layout)
 	layout.spawns=spawns
 	return true

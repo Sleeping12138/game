@@ -39,7 +39,7 @@ func sync(c) -> void:
 	var state:Dictionary = c.state
 	var hero:Vector3 = c.player.global_position
 	for actor in c.actors.values():
-		if actor.body.visible: actor.model.contact(c.world,actor.body.global_position,c.trails!=null)
+		if actor.body.visible: actor.model.contact(c.world,actor.body.global_position,c.trails!=null,hero)
 	_hero.global_position = hero
 	_hero.begin_frame()
 	if state.get("poison",0)>0:

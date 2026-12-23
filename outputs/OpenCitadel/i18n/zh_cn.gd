@@ -4,7 +4,7 @@ extends RefCounted
 const ACTIONS={"up":"前进","left":"左移","down":"后退","right":"右移","attack":"攻击","jump":"跳跃","roll":"翻滚",
 	"s1":"技能一","s2":"技能二","s3":"技能三","ult":"战神降临","use":"互动","hp":"生命药水","mp":"魔法药水",
 	"bag":"背包","map":"地图","stats":"属性","pause":"暂停 / 返回"}
-const OBJECTS={"tablet":"读誓言碑","letter":"读换岗令","shop":"拜访商人","forge":"前往铁砧","altar":"查看献祭","chest":"选择宝箱","angel":"接受赐福","portal":"进入传送门","loot":"查看物品"}
+const OBJECTS={"tablet":"读誓言碑","letter":"读换岗令","shop":"拜访商人","forge":"前往铁砧","altar":"查看献祭","angel":"接受赐福","portal":"进入传送门","loot":"查看物品"}
 const STORY={
 	"prologue":"王城的钟停了。林中传来第一声鹿铃。",
 	"tablet":"「最后一人离城前，我不卸甲。换岗钟声响起前，我不离开。」\n红色鹿角标出鹿神祭场。无需清剿林中怪物，击败莫尔加斯便能开启传送门。",

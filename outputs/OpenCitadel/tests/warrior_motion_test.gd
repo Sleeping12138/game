@@ -102,7 +102,8 @@ func run():
 	root.add_child(hero)
 	var library := load("res://assets/warrior/KayKit.res") as AnimationLibrary
 	cycle(library.get_animation(&"Walking_B"), false)
-	cycle(library.get_animation(&"Running_A"), true)
+	var sprint_library := preload("res://assets/warrior/Sprint.res")
+	cycle(sprint_library.get_animation(&"SwordSprint"), true)
 	check_blended_feet()
 	slash(true)
 	for i in 14: hero.animate(1./60., false, false, 0., -1., 0.)

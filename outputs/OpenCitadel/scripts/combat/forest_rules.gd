@@ -3,6 +3,7 @@ extends RefCounted
 const Stats=preload("res://data/enemies.gd")
 const Skills=preload("res://data/forest_actions.gd").SKILLS
 const Motion=preload("res://data/movement.gd")
+const Nightmare=preload("res://data/nightmare.gd")
 const Hit=preload("res://data/hit_reaction.gd")
 const X=Vector3.RIGHT
 const Y=Vector3.UP
@@ -12,6 +13,15 @@ const EPS=.00001
 const EDGE=8.8
 const STEP=.18
 const FLIERS=["giant_hornet","cursed_raven"]
+# Per-type overrides for the fourth cut. Generics share the lab values.
+const AIR_GRAVITY:=20.
+const AIR_PROFILE={
+	"stone_giant":{"immune":true,"knock":0.},
+	"old_treant":{"resist":.4,"knock":.55},
+	"briar_rider":{"resist":.65,"knock":.28},
+	"broodmother":{"resist":.55,"knock":.32},
+	"goblin_matron":{"resist":.45,"knock":.45}
+}
 var c
 var s:Dictionary
 var d:Dictionary
@@ -19,6 +29,7 @@ var water
 var max_step:=.38
 var hero:CharacterBody3D
 var world
+var patrol_hazards:=PackedVector3Array()
 
 func attach(combat):
 	c=combat
@@ -29,6 +40,10 @@ func attach(combat):
 	if c.trails: max_step=c.trails.max_step
 	if world.get("_landscape"): water=world._landscape.water
 	if c.trails: c.trails.water=water
+	# The active spike list is empty between pulses. Avoid the whole trap
+	# while roaming, without changing trap damage during a chase.
+	for obj in d.objects.values():
+		if obj.kind=="spike": patrol_hazards.append(flat(obj.pos))
 	s.merge({"casts":[],"sequence":0,"poison":0,"poison_age":0.,"poison_next":0.,"poison_immunity":0.,
 		"web":0.,"web_immunity":0.,"mark":0.,"raven":"","marked_at":ZERO,"rolling":false,
 		"pull":0.,"pull_dir":ZERO,"rush_at":-10.,"rush_kind":0,"boss_delay":0.})
@@ -36,6 +51,7 @@ func attach(combat):
 
 func init_actor(e:Dictionary):
 	e.merge({"cool":{},"phase":1,"skill":0,"age":0.,"cast":0,"previous":0,"repeats":0,
+		"patrol_leg":0,"patrol_pause":0.,
 		"shield":0.,"shield_by":"","exposed":0.,"eggs":0,"used_once":false,"follow":0,"follow_for":0.,
 		"first_tide":false,"first_silver":false,"silver_last":false,"wall_dash":false,
 		"wait":0.,"unreachable":0.,"repeat_step":-1.,"after_tongue":0.,"after_silk":0.})
@@ -64,14 +80,17 @@ func in_bounds(p:Vector3,pad:=0.)->bool:
 	var v:Vector3=p-d.layout.boss
 	return maxf(absf(v.x),absf(v.z))<=EDGE-pad+EPS
 
-func restrict_player():
-	if not d.locked: return
+func bounded_position(pos:Vector3)->Vector3:
+	if not d.locked: return pos
 	var center:Vector3=d.layout.boss
-	var diff:=hero.global_position-center
-	var limit:=EDGE-.32
+	var diff:=pos-center
+	var limit:=EDGE-Motion.BODY_RADIUS
 	diff.x=clampf(diff.x,-limit,limit)
 	diff.z=clampf(diff.z,-limit,limit)
-	hero.global_position=center+diff
+	return center+diff
+
+func restrict_player():
+	if d.locked: hero.global_position=bounded_position(hero.global_position)
 
 func active(e:Dictionary)->Dictionary:
 	if e.cast:
@@ -111,15 +130,17 @@ func remove_casts(e:Dictionary):
 	e.cast=0
 
 func despawn_young(e:Dictionary):
-	if e.kind!="broodmother": return
+	if e.kind not in ["broodmother","morgas"]: return
 	for baby in d.enemies.values():
 		if baby.owner==e.id and not baby.dead:
+			baby.erase("v3_air")
 			baby.dead=true
 			baby.aggro=false
 			remove_casts(baby)
 			c._retire(baby.id)
 
 func on_death(e:Dictionary):
+	e.erase("v3_air")
 	remove_casts(e)
 	despawn_young(e)
 	if s.raven==e.id: clear_mark()
@@ -127,12 +148,31 @@ func on_death(e:Dictionary):
 		clear_conditions()
 		s.bolts.clear()
 
+func knock_scale(e:Dictionary)->float:
+	if e.rank==2: return 0.
+	return AIR_PROFILE.get(e.kind,{}).get("knock",.4 if e.rank==1 else 1.)
+
+# Position remains the navigation/loot anchor. Lift drives both the model and
+# the hurt capsule. Keep the physical shape aligned on load and pool reuse.
+func sync_air_shape(e:Dictionary):
+	if c.actors.has(e.id):
+		var shape:CollisionShape3D=c.actors[e.id].shape
+		shape.position.y=shape.shape.height*.5+.025+e.lift
+
+func _land_enemy(e:Dictionary):
+	if not e.has("v3_air"): return
+	e.erase("v3_air")
+	e.lift=Stats.TYPES[e.kind].get("lift",0.)
+	sync_air_shape(e)
+
 func disengage(e:Dictionary):
+	_land_enemy(e)
 	remove_casts(e)
 	despawn_young(e)
 	if e.dead: return
 	if s.raven==e.id: clear_mark()
 	e.aggro=false
+	e.erase("patrol_to")
 	e.mode="idle"
 	e.skill=0
 	e.lost=0.
@@ -166,6 +206,13 @@ func begin(dt:float):
 		c.feedback.emit("bell/1")
 	if d.locked:
 		restrict_player()
+		if Nightmare.blessed(d,"goblin_matron") and not boss.is_empty() and not boss.dead:
+			boss.regen_clock=boss.get("regen_clock",0.)+dt
+			if boss.regen_clock>=Nightmare.HEAL_PERIOD-EPS:
+				boss.regen_clock=maxf(0.,boss.regen_clock-Nightmare.HEAL_PERIOD)
+				if boss.hp<boss.max_hp:
+					boss.hp=minf(boss.max_hp,boss.hp+boss.max_hp*Nightmare.HEAL_FRACTION)
+					c.fx.burst(boss.pos+Y,Color("a9eb95"),18)
 	elif c._hero_safe:
 		close_field()
 	if not c._hero_safe:
@@ -173,7 +220,7 @@ func begin(dt:float):
 
 func _conditions(dt:float):
 	for k in ["web_immunity","poison_immunity"]: s[k]=maxf(0.,s[k]-dt)
-	var rolling:=Motion.phase(d.roll_cd)>=0.
+	var rolling:=Motion.phase(d.roll_cd,Motion.cooldown(d))>=0.
 	if s.web>0.:
 		s.web-=dt
 		if s.web<EPS or (s.rolling and not rolling):
@@ -213,7 +260,8 @@ func _conditions(dt:float):
 			s.pull-=delta
 
 func apply_web():
-	if s.web<=0. and s.web_immunity<=0. and not Motion.evading(d.roll_cd) and not Hit.immune(s):
+	if d.get("nightmare",false) and s.pull>0.: return
+	if s.web<=0. and s.web_immunity<=0. and not Motion.evading(d.roll_cd,Motion.cooldown(d)) and not Hit.immune(s):
 		s.web=1.8
 
 func poison():
@@ -223,22 +271,32 @@ func poison():
 		s.poison_next=1.
 	s.poison=3
 
+func nightmare_hit(e:Dictionary,action:int,raw:float,axis:Vector3)->bool:
+	if c._hero_safe or d.hp<=0.: return false
+	if d.get("nightmare",false) and not e.get("tutorial",false):
+		raw*=Nightmare.DAMAGE_SCALE[e.rank]
+		if e.rank==2 and action in [34,38] and Nightmare.blessed(d,"briar_rider"):
+			raw*=1.3
+	if e.weaken>0.: raw*=Stats.ROAR_POWER
+	var before:float=d.hp
+	c.hurt(raw,axis,e.kind)
+	if d.hp>=before: return false
+	if e.rank==2 and Nightmare.blessed(d,"broodmother"): poison()
+	return true
+
 func hit_hero(a:Dictionary,e:Dictionary,slot:=0):
 	if a.hits.has(slot) or c._hero_safe or d.hp<=0.: return
 	a.hits[slot]=false
 	var action:int=a.id
 	var raw:float=Skills[action].power
 	if action==38 and slot==0: raw=Skills[34].power
-	if e.weaken>0.: raw*=Stats.ROAR_POWER
-	var before:float=d.hp
 	var axis:Vector3=flat(hero.global_position-e.pos).normalized()
 	if action==3: axis=ZERO
-	c.hurt(raw,axis,e.kind)
-	if d.hp>=before: return
+	if not nightmare_hit(e,action,raw,axis): return
 	a.hits[slot]=true
 	a.hit=true
 	if action in [5,6,8,17,24]: poison()
-	if action==3 and s.pull<=0.:
+	if action==3 and s.pull<=0. and (not d.get("nightmare",false) or s.web<=0.):
 		s.pull=clampf(flat(e.pos-hero.global_position).length()-.9,0.,1.2)
 		s.pull_dir=flat(e.pos-hero.global_position).normalized()
 	if action==7:

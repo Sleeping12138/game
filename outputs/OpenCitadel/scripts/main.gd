@@ -1,10 +1,12 @@
 extends "res://scripts/view.gd"
 const Run = preload("res://scripts/run/run.gd")
+const UpgradeForest = preload("res://scripts/run/upgrade_forest.gd")
 const Combat = preload("res://scripts/combat/combat.gd")
 const HUD = preload("res://scripts/ui/hud.gd")
 const Music = preload("res://scripts/music.gd")
 const Texts=preload("res://i18n/zh_cn.gd")
 const OBJECTS=Texts.OBJECTS
+const CHEST_HOLD_SECONDS:=1.3
 const EnvironmentQuality = preload("res://scripts/environment/quality.gd")
 const Meter=preload("res://scripts/metrics.gd")
 var metrics=Meter.new()
@@ -17,6 +19,8 @@ var live=false
 var pages=[]
 var nearby=[]
 var current=""
+var _held_chest:=""
+var _chest_time:=0.
 var toast=""
 var lasting=0.0
 var stop=0.0
@@ -39,6 +43,7 @@ var scene_lights=[]
 var controller_time=0.0
 var leaving=false
 var last_cds=[0.,0.,0.]
+var _orbit_origin:=Vector2.INF
 
 func _ready():
 	super()
@@ -124,6 +129,7 @@ func start(seed_value:int,resume=false):
 			resumable=false
 			notify("没有可继续的存档")
 			return
+		UpgradeForest.upgrade(run.d)
 	else:
 		if resumable and run.restore() and not run.end_run("restart"): return
 		var locked_seed=World.Plan.Settings.preset(int(ProjectSettings.get_setting("terrain/preset",4))).world_seed
@@ -132,17 +138,26 @@ func start(seed_value:int,resume=false):
 	sound.reset_cues()
 	scene_lights.clear()
 	reset_stage()
-	world.setup(run)
+	world.setup(run,camera,player)
+	if resume: UpgradeForest.bind_guardians(run.d)
 	if world._landscape: player.bind_water(world._landscape.water)
+	if world.water_renderer:
+		player.shadow.layers=2
+		if player.swim: player.swim.wake.layers=4
 	player.auto_step_height=world.relief.get("auto_step_height",.38)
 	player.floor_snap_length=player.auto_step_height+.025
 	player.position=run.d.pos
 	player.face=run.d.face
 	player.velocity=run.d.get("motion",Vector3.ZERO)
 	player.jumps=run.d.get("jumps",0)
+	player.roll_period=run.Motion.cooldown(run.d)
 	player.roll_cooldown=run.d.get("roll_cd",0.)
 	if player.in_water():
 		player.stop_land_actions(pad)
+		# Old saves could have an active underwater jump. Keep downward motion.
+		if player.jumps>0 and player.velocity.y>0.:
+			player.velocity.y=0.
+			run.d.motion=player.velocity
 		run.d.roll_cd=player.roll_cooldown
 	player.outfit(run.d.gear)
 	camera.size=16 if run.d.layout.get("open_field",false) else 14
@@ -150,6 +165,8 @@ func start(seed_value:int,resume=false):
 	combat=Combat.new()
 	arena.add_child(combat)
 	combat.feedback.connect(feedback)
+	if world.water_renderer:
+		combat.child_entered_tree.connect(world.water_renderer.track_enemy)
 	combat.setup(run,world,player)
 	player.bind_combat(combat.state)
 	player.pose(0,false,combat.swing,run.d.ult>0)
@@ -158,15 +175,19 @@ func start(seed_value:int,resume=false):
 	pages.clear()
 	clear_actions()
 	stop=0
+	_clear_strike()
 	danger=0
 	last_cds=[0.,0.,0.]
 	toast=""
 	find_nearby()
 	if run.d.pending>0: push("level")
-	if resume: push("pause")
+	if resume:
+		push("pause")
+		# The menu suspended 3D rendering. Show the restored world behind the pause panel.
+		draw_once()
 	else:
 		save()
-		notify("幽暗森林  ·  红色鹿角标出鹿神祭场，可直接挑战")
+		notify("噩梦  ·  查看地图寻找守卫，或直接挑战鹿神")
 	sound.theme("explore")
 	if DisplayServer.get_name()!="headless":
 		measure_entry(started,metrics)
@@ -176,6 +197,9 @@ func measure_entry(started,meter):
 	meter.entry_ms=(Time.get_ticks_usec()-started)/1000.
 
 func clear_actions():
+	if live and is_instance_valid(combat) and combat.warrior:combat.warrior.cancel_input()
+	_end_orbit()
+	_held_chest=""
 	ui.pack.cancel_drag()
 	pad.clear()
 	waiting=""
@@ -247,6 +271,7 @@ func _notification(what):
 func shutdown():
 	if leaving: return
 	leaving=true
+	_end_orbit()
 	pad.clear()
 	set_physics_process(false)
 	set_process_input(false)
@@ -254,11 +279,48 @@ func shutdown():
 	await get_tree().create_timer(.26,true,false,true).timeout
 	get_tree().quit()
 
+func _end_orbit():
+	if _orbit_origin==Vector2.INF: return
+	var origin:=_orbit_origin
+	_orbit_origin=Vector2.INF
+	Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
+	if get_window().has_focus(): get_viewport().warp_mouse(origin)
+
+func _exit_tree():
+	_end_orbit()
+
+func _camera_button(event:InputEventMouseButton):
+	if not event.pressed or event.canceled:
+		if event.button_index==MOUSE_BUTTON_RIGHT: _end_orbit()
+		return
+	if _orbit_origin==Vector2.INF and ui.pick(event.position)!="": return
+	match event.button_index:
+		MOUSE_BUTTON_RIGHT:
+			_orbit_origin=event.position
+			Input.mouse_mode=Input.MOUSE_MODE_CAPTURED
+		MOUSE_BUTTON_MIDDLE:
+			reset_camera()
+			ui.queue_redraw()
+		MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN:
+			var steps:=event.factor if event.button_index==MOUSE_BUTTON_WHEEL_UP else -event.factor
+			set_zoom(_zoom*pow(.88,steps))
+
 func _input(event):
 	if not ready_for_input: return
 	if page()=="bag" and ui.pack.handle(ui,event): return
 	if event is InputEventMouseMotion and not pad.mobile:
+		if pad.fingers.get(-1)=="use" and not _over_chest(_held_chest,event.position):
+			pad.release(-1)
+		if _orbit_origin!=Vector2.INF:
+			if event.button_mask&MOUSE_BUTTON_MASK_RIGHT: orbit_camera(event.relative)
+			else: _end_orbit()
 		ui.queue_redraw()
+		return
+	if event is InputEventMouseButton and not pad.mobile and live and pages.is_empty():
+		if event.button_index!=MOUSE_BUTTON_LEFT:
+			_camera_button(event)
+			return
+		if _orbit_origin!=Vector2.INF and event.pressed: return
 	if event is InputEventKey:
 		ui.queue_redraw()
 		if event.echo: return
@@ -279,20 +341,37 @@ func _input(event):
 		elif page()=="bag" and key in ["hp","mp"] and not ui.pack.holding():
 			action(key)
 		elif page()!="": pad.clear()
-	elif event is InputEventScreenDrag: pad.drag(event.index,event.position)
+	elif event is InputEventScreenDrag:
+		if pad.fingers.get(event.index)=="attack" and ui.pick(event.position)!="attack":
+			cancel_attack_touch(event.index)
+		elif pad.fingers.get(event.index)=="use" and not _over_chest(_held_chest,event.position):
+			pad.release(event.index)
+		else: pad.drag(event.index,event.position)
 	elif event is InputEventScreenTouch or (event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT):
 		var finger=-1 if event is InputEventMouseButton else event.index
-		if not event.pressed:
-			pad.release(finger)
+		if not event.pressed or event.canceled:
+			if event.canceled and pad.fingers.get(finger)=="attack":
+				cancel_attack_touch(finger)
+			else:pad.release(finger)
 			return
 		var a=ui.pick(event.position)
 		if a=="":
+			if live and pages.is_empty() and _over_chest(current,event.position):
+				pad.touch(finger,"use",event.position)
+				interact(current)
+				return
 			if finger>=0 and page()=="" and event.position.x<ui.size.x*.47 and not pad.fingers.values().has("move"):
 				pad.touch(finger,"move",event.position)
 			return
 		if a in ["attack","jump","roll","s1","s2","s3","ult"] and page()=="":
 			pad.touch(finger,a,event.position)
 		else: action(a)
+
+func cancel_attack_touch(finger:int):
+	pad.release(finger)
+	if not pad.active("attack"):
+		pad.presses.erase("attack")
+		if live and combat.warrior:combat.warrior.cancel_input()
 
 func rebind(code):
 	var k=pad.keys.duplicate()
@@ -303,12 +382,36 @@ func rebind(code):
 	pad.bind(k)
 	clear_actions()
 
+func _in_reach(o:Dictionary) -> bool:
+	return world.active(o) and player.position.distance_squared_to(o.pos)<5.75 and absf(player.position.y-o.pos.y)<1.7 and world.visible_at(o.pos)
+
+func _over_chest(id:String,point:Vector2) -> bool:
+	var o:Dictionary=run.d.objects.get(id,{})
+	if o.get("kind")!="chest" or not _in_reach(o): return false
+	# The scene is drawn through a dynamically scaled viewport.
+	var center:Vector2=camera.unproject_position(o.pos+Vector3.UP*.5)*ui.size/Vector2(viewport.size)
+	return point.distance_to(center)<=maxf(36.,ui.size.y/camera.size)
+
+func _advance_chest(dt:float) -> bool:
+	if _held_chest=="": return false
+	var id:=_held_chest
+	if not pad.active("use") or not run.d.objects.has(id) or not _in_reach(run.d.objects[id]):
+		_held_chest=""
+		return false
+	_chest_time+=dt
+	if _chest_time+0.000001<CHEST_HOLD_SECONDS: return false
+	_held_chest=""
+	if not run.open_chest(id): return false
+	find_nearby()
+	ui.queue_redraw()
+	return true
+
 func find_nearby():
 	nearby.clear()
 	var d=run.d
 	for id in d.objects:
 		var o=d.objects[id]
-		if o.kind in OBJECTS and world.active(o) and player.position.distance_squared_to(o.pos)<5.75 and world.visible_at(o.pos) and absf(player.position.y-o.pos.y)<1.7:
+		if (o.kind=="chest" or o.kind in OBJECTS) and _in_reach(o):
 			nearby.append(id)
 	nearby.sort_custom(func(a,b): return d.objects[a].pos.distance_squared_to(player.position)<d.objects[b].pos.distance_squared_to(player.position))
 	# Preserve the target of an open shop, altar or replacement prompt.
@@ -319,6 +422,10 @@ func find_nearby():
 			if d.objects[id].kind=="loot":
 				current=id
 				break
+	# Chests never open a selection panel, even beside a letter or another chest.
+	if nearby.size()>1:
+		if d.objects[current].kind=="chest": nearby.resize(1)
+		else: nearby=nearby.filter(func(id): return d.objects[id].kind!="chest")
 
 func can_pick_up_current()->bool:
 	return current!="" and run.d.bag.size()<Run.Def.BAG_SIZE and run.d.objects[current].kind=="loot"
@@ -327,6 +434,10 @@ func interact(id):
 	if id not in nearby: return
 	current=id
 	var o=run.d.objects[id]
+	if o.kind=="chest":
+		_chest_time=0.
+		_held_chest=id if pad.active("use") and run.Nightmare.guards_left(run.d,o)==0 else ""
+		return
 	if o.kind=="altar":
 		run.offer(id)
 		save()
@@ -355,7 +466,7 @@ func action(cmd):
 		if a=="buy" and source!="stock": return
 		if a=="sell" and source!="bag": return
 		if current not in nearby or not d.objects.has(current) or d.objects[current].kind!=page(): return
-	if a in ["pickup","wear","study","chest","altar","letter","angel","portal","replace"]:
+	if a in ["pickup","wear","study","altar","letter","angel","portal","replace"]:
 		if current not in nearby or not d.objects.has(current) or not world.active(d.objects[current]): return
 		if a in ["pickup","wear","study"] and was!="loot": return
 		if a not in ["pickup","wear","study"] and was!=a: return
@@ -464,7 +575,6 @@ func action(cmd):
 			ok=run.wear_drop(current,true)
 			if ok: back()
 		"study": ok=run.learn_drop(current)
-		"chest": ok=run.open_chest(current)
 		"altar": ok=run.accept(current)
 		"angel": ok=run.bless(current)
 		"letter": ok=run.read_letter(current)
@@ -477,7 +587,7 @@ func action(cmd):
 		"buy": ok=run.buy(selected)
 		"sell": ok=run.sell(selected)
 	if ok:
-		if a in ["pickup","wear","replace","study","chest","altar","angel","letter","drop"]: back()
+		if a in ["pickup","wear","replace","study","altar","angel","letter","drop"]: back()
 		if (was=="bag" and a!="move_slot") or a=="drop":
 			selected=-1
 			source="bag"
@@ -499,23 +609,63 @@ func notify(msg):
 	lasting=2.5
 	ui.queue_redraw()
 
+# Camera recoil is transient. Physics continues to use the original stop clock.
+var strike_impulse := Vector2.ZERO
+var strike_age := 0.
+var strike_duration := 0.
+func _clear_strike():
+	strike_duration=0.
+	camera.h_offset=0.
+	camera.v_offset=0.
+
+func _kick(id:int, power:float):
+	# Two opposing downstrokes, a forward jab, then a rising finish.
+	var axes := [Vector2.ZERO,Vector2(.84,-.56),Vector2(-.74,-.68),Vector2(.97,.23),Vector2(.18,.98)]
+	strike_duration=[0.,.091,.104,.091,.147][id]
+	strike_age=0.
+	strike_impulse=axes[id]*minf(power*1.32,camera.size*.012)
+	_pulse(0.)
+
+func _pulse(dt:float):
+	if strike_duration<=0.:return
+	if not live or not run.settings.shake or not pages.is_empty():
+		_clear_strike()
+		return
+	strike_age+=dt
+	var f:=minf(strike_age/strike_duration,1.)
+	var impulse:=strike_impulse*(-cos(2.15*PI*f)*(1.-f)*(1.-f))
+	camera.h_offset=impulse.x
+	camera.v_offset=impulse.y
+	if f>=1.:_clear_strike()
+
 func feedback(kind):
-	sound.fx(kind)
+	var strike:=0
+	if kind=="hit" and combat.warrior and combat.warrior.hit_stop>0.:
+		strike=int(combat.warrior.s.action)
+		if strike>4:strike=0
+	sound.fx("impact%d"%strike if strike else kind)
 	if kind=="hurt":
 		player.flash=.18
 		danger=.28
-	if kind in ["hit","hurt","ult"]:
+	if kind=="hit" and combat.warrior and combat.warrior.hit_stop>0.:
+		stop=maxf(stop,combat.warrior.hit_stop)
+		if run.settings.shake:
+			if strike:_kick(strike,combat.warrior.hit_shake)
+			else:shake=maxf(shake,combat.warrior.hit_shake)
+	elif kind in ["hit","hurt","ult"]:
 		stop=maxf(stop,.038 if kind=="hit" else .058)
 		if run.settings.shake: shake=.09 if kind=="hit" else .14
 
 func _process(dt):
+	_pulse(dt)
 	sound.pause_cues(not pages.is_empty() or not live)
 	var group=-1
 	if live and pages.is_empty():
 		group=2 if run.d.locked else 3 if combat.aggro_count>=3 else 1 if combat.fighting else 0
 	metrics.track(group)
 	if pad.mobile: adjust_resolution(metrics.last_ms,group>=0)
-	var animated=group>=0 or (not live and page()!="result") or showing_defeat()
+	# The landscape covers the stage until the live knight preview is opened.
+	var animated=group>=0 or pages.has("choose") or showing_defeat()
 	var updating=viewport.render_target_update_mode==SubViewport.UPDATE_ALWAYS
 	if animated and not updating:
 		viewport.render_target_update_mode=SubViewport.UPDATE_ALWAYS
@@ -559,6 +709,8 @@ func _physics_process(dt):
 	pad.advance(dt)
 	if stop>0:
 		stop-=dt
+		# Hit stop freezes combat, but the interaction key is still held.
+		if _advance_chest(dt): save()
 		return
 	var d=run.d
 	var kills=d.kills
@@ -570,7 +722,8 @@ func _physics_process(dt):
 	var v=pad.move()
 	var sheet=run.tick(dt)
 	var move_speed:float=sheet.speed*(.75 if combat.state.get("web",0.)>0. else 1.)
-	if player.drive(dt,pad,move_speed,run.double_jump(),combat.state.dash<=0.):
+	var driver=combat.warrior if combat.warrior!=null else player
+	if driver.drive(dt,pad,move_speed,run.double_jump(),combat.state.dash<=0.):
 		sound.fx("roll")
 	d.roll_cd=player.roll_cooldown
 	var prev_hp=d.hp
@@ -582,7 +735,8 @@ func _physics_process(dt):
 	d.face=player.face
 	var slot=2 if pad.presses.has("s3") else 1 if pad.presses.has("s2") else 0 if pad.presses.has("s1") else -1
 	if d.hp>0:
-		combat.tick(dt,pad.active("attack") or pad.presses.has("attack"),slot,pad.presses.has("ult"))
+		var down=pad.active("attack") or (not combat.warrior and pad.presses.has("attack"))
+		combat.tick(dt,down,slot,pad.presses.has("ult"))
 	pad.presses.clear()
 	d.pos=player.position
 	if d.hp<=0:
@@ -595,8 +749,9 @@ func _physics_process(dt):
 		sound.fx("charged")
 		notify("能量已满  ·  战神降临可用")
 	if d.pending>0: push("level"); sound.fx("level")
+	_advance_chest(dt)
 	sound.theme("battle" if combat.fighting else "explore")
-	player.pose(dt,v.length_squared()>.01,combat.swing,d.ult>0)
+	if not combat.warrior:player.pose(dt,v.length_squared()>.01,combat.swing,d.ult>0)
 	follow(dt)
 	timeout+=dt
 	controller_time+=dt

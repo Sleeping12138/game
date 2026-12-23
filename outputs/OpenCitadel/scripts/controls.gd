@@ -6,8 +6,11 @@ const DEFAULT = {"up":KEY_W,"left":KEY_A,"down":KEY_S,"right":KEY_D,"attack":KEY
 const LABEL=preload("res://i18n/zh_cn.gd").ACTIONS
 const RIGHT = Vector3(-0.70710678,0,-0.70710678)
 const FORWARD = Vector3(-0.70710678,0,0.70710678)
+# The maps keep their original orientation. Movement and the compass rotate together.
+const DEFAULT_VIEW = Basis(RIGHT,Vector3.UP,-FORWARD)
 const Motion=preload("res://data/movement.gd")
 const DIRECTIONS=["left","right","up","down"]
+var view_axes := DEFAULT_VIEW
 var tap_left := 0.0
 var last_key := ""
 var run_key := ""
@@ -124,4 +127,7 @@ func active(a:String):
 
 func move()->Vector3:
 	var v = stick + Vector2(float(active("right"))-float(active("left")),float(active("down"))-float(active("up")))
-	return (RIGHT*v.x-FORWARD*v.y).limit_length(1.0)
+	return (view_axes.x*v.x+view_axes.z*v.y).limit_length(1.0)
+
+func view_xy(direction:Vector3)->Vector2:
+	return Vector2(direction.dot(view_axes.x),direction.dot(view_axes.z))

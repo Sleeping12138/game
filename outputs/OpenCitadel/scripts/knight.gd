@@ -22,8 +22,15 @@ var lamp := OmniLight3D.new()
 var shadow := MeshInstance3D.new()
 var face := Vector3.FORWARD
 var jumps := 0
+const FlipMotion = preload("res://scripts/flip_motion.gd")
+const FlipBurst = preload("res://scripts/environment/flip_burst.gd")
+var flip_motion: FlipMotion
+var flip_fx: FlipBurst
+var flip_age := -1.
+var flip_origin := Vector3.ZERO
 const Motion=preload("res://data/movement.gd")
 const ROLL_COOLDOWN=Motion.COOLDOWN
+var roll_period:=ROLL_COOLDOWN
 var roll_cooldown := 0.
 var sprinting := false
 var clock := 0.0
@@ -68,7 +75,7 @@ func _ready():
 	floor_constant_speed=true
 	var col=CollisionShape3D.new()
 	col.shape=CapsuleShape3D.new()
-	col.shape.radius=.32
+	col.shape.radius=Motion.BODY_RADIUS
 	col.shape.height=1.68
 	col.position.y=.84
 	add_child(col)
@@ -77,6 +84,9 @@ func _ready():
 	if use_blender_warrior:
 		avatar=GoldWarrior.new()
 		rig.add_child(avatar)
+		flip_motion=FlipMotion.new(avatar)
+		flip_fx=FlipBurst.new()
+		add_child(flip_fx)
 		weapon=avatar.socket
 		equipment=avatar.sockets
 		feet=[equipment["Foot.L"],equipment["Foot.R"]]
@@ -205,8 +215,8 @@ func stop_land_actions(pad):
 	sprinting=false
 	# An interrupted land roll goes straight to recovery. Its movement,
 	# invulnerability and pose all read this same clock.
-	if Motion.phase(roll_cooldown)>=0.:
-		roll_cooldown=ROLL_COOLDOWN-Motion.DURATION
+	if Motion.phase(roll_cooldown,roll_period)>=0.:
+		roll_cooldown=roll_period-Motion.DURATION
 		velocity.x=0.
 		velocity.z=0.
 
@@ -219,8 +229,8 @@ func drive(dt:float,pad,speed:float,double:bool,can_roll:bool)->bool:
 	if started:
 		var intent:Vector3=pad.roll_vector if pad.roll_vector.length_squared()>.001 else v
 		if intent.length_squared()>.001: face=intent.normalized()
-		roll_cooldown=ROLL_COOLDOWN
-	var elapsed:=ROLL_COOLDOWN-roll_cooldown
+		roll_cooldown=roll_period
+	var elapsed:=roll_period-roll_cooldown
 	roll_cooldown=maxf(0.,roll_cooldown-dt)
 	if roll_cooldown<.00001: roll_cooldown=0.
 	if locked:
@@ -245,20 +255,57 @@ func move_step(dt:float,v:Vector3,jump:bool,speed:float,double:bool):
 	if v.length_squared()>.001: face=v.normalized()
 	velocity.x=v.x*speed
 	velocity.z=v.z*speed
-	if is_on_floor(): jumps=0
+	var grounded:=is_on_floor()
+	# Before the first physics tick of a new or restored game, Godot has
+	# no floor contact yet. Only probe a stationary takeoff, never a fall.
+	if jump and not grounded and velocity.y==0.:
+		var contact:=KinematicCollision3D.new()
+		grounded=test_move(global_transform,Vector3.DOWN*.01,contact) and contact.get_normal().y>=cos(floor_max_angle)
+	if grounded: jumps=0
 	else: jumps=maxi(jumps,1)
-	if jump and (is_on_floor() or (double and jumps==1)):
+	if jump and not in_water() and (grounded or (double and jumps==1)):
 		jumps+=1
 		velocity.y=8
+		if jumps==2 and avatar:
+			flip_age=0.
+			flip_origin=global_position
+			combat_state.air_flip={"age":flip_age,"origin":flip_origin}
 	else:
+		if flip_age>=0.:
+			flip_age+=dt
+			combat_state.air_flip.age=flip_age
 		velocity.y-=20*dt
-		if is_on_floor() and velocity.y<=0.:
-			Stepper.try_step(self,Vector3(velocity.x,0.,velocity.z)*dt,auto_step_height)
+		if is_on_floor() and velocity.y<=0. and not v.is_zero_approx():
+			var limit:=auto_step_height
+			if water:
+				var depth:=water.level_at(global_position)-global_position.y
+				if depth>0.:
+					limit=minf(Motion.MAX_BANK_STEP,depth+Motion.BANK_ABOVE_WATER)
+			Stepper.try_step(self,Vector3(velocity.x,0.,velocity.z)*dt,limit)
 	move_and_slide()
+	if flip_age>=0. and (is_on_floor() or in_water() or flip_age>=FlipBurst.LIFE):
+		_end_flip()
+
+func _end_flip():
+	flip_age=-1.
+	combat_state.erase("air_flip")
+	flip_fx.clear()
 
 func bind_combat(state:Dictionary):
 	combat_state=state
 	if avatar:
+		var saved:Dictionary=state.get("air_flip",{})
+		if jumps==2 and not in_water() and saved.get("age",-1.)>=0. and saved.age<FlipBurst.LIFE:
+			flip_age=saved.age
+			flip_origin=saved.origin
+			# The first and last frames crossfade with the normal airborne pose.
+			avatar.lift=saved.get("lift",1.)
+			avatar.gait=saved.get("gait",0.)
+			avatar.sprint=saved.get("sprint",0.)
+			avatar.stride=saved.get("stride",0.)
+			avatar.idle.seek(saved.get("idle",0.),true)
+		elif not saved.is_empty() or flip_age>=0.:
+			_end_flip()
 		reaction=HurtMotion.new(avatar,state)
 		add_child(reaction.splash)
 
@@ -268,6 +315,12 @@ func bind_water(surface):
 		swim=SwimMotion.new(avatar,surface)
 		add_child(swim.wake)
 
+# Use the sampled bone, not a possibly one-frame-old BoneAttachment transform.
+func blade_frame()->Transform3D:
+	if avatar:
+		return avatar.bones.global_transform*avatar.bones.get_bone_global_pose(avatar.index["Weapon.R"])
+	return weapon.global_transform*Transform3D(GoldWarrior.BLADE_BASIS.inverse(),Vector3.ZERO)
+
 func pose(dt:float,moving:bool,swing:float,ult:bool):
 	clock+=dt
 	body.rotation.y=atan2(-face.x,-face.z)
@@ -276,12 +329,39 @@ func pose(dt:float,moving:bool,swing:float,ult:bool):
 	if disabled:
 		moving=false
 		swing=-1.
-	var phase:=-1. if disabled else Motion.phase(roll_cooldown)
+	var phase:=-1. if disabled else Motion.phase(roll_cooldown,roll_period)
 	rig.transform=GoldWarrior.roll_transform(phase)
 	if avatar:
+		flip_motion.clear_pose()
 		if reaction: reaction.clear_pose()
 		if swim: swim.clear_pose()
-		avatar.animate(dt,moving,not is_on_floor() and (jumps>0 or absf(velocity.y)>.1),velocity.y,swing,flash,sprinting,phase)
+		var state:Dictionary=combat_state.get("v3",{})
+		var label:String=state.get("clip","")
+		var attacking:=not disabled and phase<0. and not label.is_empty() and label!="Guard"
+		if attacking:
+			if label=="Wheel":rig.transform=GoldWarrior.AttackPose.wheel_transform(state.angle)
+			avatar.melee.sample(dt,state,Vector2(velocity.x,velocity.z).length(),avatar.blade_mesh)
+			avatar.sprint=0.
+			avatar.gait=0.
+			avatar.lift=0.
+			# Let the blade stay visible through the windup, charge and follow-through.
+			swing=clampf(swing,0.,.73)
+		else:
+			avatar.melee.release(avatar.blade_mesh)
+			if not state.is_empty():swing=-1.
+			avatar.animate(dt,moving,not is_on_floor() and (jumps>0 or absf(velocity.y)>.1),velocity.y,swing,flash,sprinting,phase)
+		if flip_age>=0.:
+			if attacking or disabled or phase>=0. or is_on_floor() or in_water():
+				_end_flip()
+			else:
+				var saved:Dictionary=combat_state.air_flip
+				saved.lift=avatar.lift
+				saved.gait=avatar.gait
+				saved.sprint=avatar.sprint
+				saved.stride=avatar.stride
+				saved.idle=avatar.idle.current_animation_position
+				flip_motion.sample(flip_age,swing)
+				flip_fx.sample(flip_age,flip_origin,global_position,face,body.scale.y)
 		if swim:
 			swim.update(dt,self,face,moving,not is_on_floor() and velocity.y>0.1,phase>=0.,swing,body.scale.y)
 		if reaction:

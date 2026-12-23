@@ -83,6 +83,12 @@ func verify():
 	check(h.shows("红色鹿角") and h.shows("71 米") and d.seen.size()==1,"unexplored goal and distance")
 	for mobile in [false,true]:
 		fixture.pad.mobile=mobile
+		h.queue_redraw()
+		await redraw(h)
+		check(not h.shows("右键转视角") and not h.shows("同向双击") and not h.shows("同向连推"),"no movement hints in play")
+		check(not h.shows("Esc") and h.shows("暂停")==mobile,"only touch play needs a pause button")
+		var corner=Vector2(h.size.x-h.margin-225,40)
+		check(h.pick(corner)==("pause" if mobile else "stats"),"top corner matches visible button")
 		await redraw(h,"help")
 		check(h.shows("怪物图鉴") and h.shows("鸦印"),"guide and statuses")
 		await redraw(h,"pause")
@@ -94,7 +100,19 @@ func verify():
 			for button in h.actions:
 				check(h.pick(button[0].get_center())==button[1],"field note button "+button[1])
 			for id in range(Book.FIRST[i],Book.FIRST[i+1]):
-				check(h.shows(Book.ROWS[id][0]) and h.shows(fixture.Texts.COUNTERS[id]),"skill %d"%id)
+				var counter:String=Forest.NIGHTMARE_COUNTERS.get(id,fixture.Texts.COUNTERS[id])
+				check(h.shows(Book.ROWS[id][0]) and h.shows(counter),"skill %d"%id)
+	d.nightmare=true
+	d.layout.guardians={"stone_giant":"rock"}
+	for i in range(1,16):
+		h.field_note=i
+		await redraw(h,"bestiary")
+	check(h.shows("生命 850") and h.shows("护甲 26") and h.shows("70%") and h.shows("35%") and h.shows("交叉"),"nightmare guide")
+	d.defeated.rock=true
+	await redraw(h,"bestiary")
+	check(h.shows("护甲 20"),"guide reflects broken stone blessing")
+	d.layout.erase("guardians")
+	d.defeated.erase("rock")
 	check(h.clipped.is_empty(),"guide clipped "+str(h.clipped))
 	d.combat={"poison":3,"web":1.8,"mark":3.}
 	await redraw(h)

@@ -40,7 +40,7 @@ func walk(to:Vector2):
 		p=app.player.position
 		if jumped:app.pad.release(1)
 		stalled=stalled+1 if last.distance_to(p)<.01 else 0
-		if stalled==6 and not jumped and app.player.is_on_floor():
+		if stalled==6 and not jumped and app.player.is_on_floor() and not app.player.in_water():
 			var rise:float=app.world.ground(p+v*.5)-p.y
 			if rise<1.6:
 				jumped=true

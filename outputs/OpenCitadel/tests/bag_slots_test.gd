@@ -100,9 +100,11 @@ func _consumables():
 	check(not r.drink("hp",r.bag_grid()[12]) and at(r,12)==second.uid, "full health prevents use")
 	r.d.hp = 10
 	check(not r.drink("hp",r.bag_grid()[2]) and not r.drink("hp",99) and r.d.hp==10, "wrong selection cannot consume another potion")
-	check(r.drink("hp",r.bag_grid()[12]) and r.d.hp==40 and at(r,0)==first.uid and at(r,12)=="", "use selected duplicate exactly")
+	check(r.drink("hp",r.bag_grid()[12]) and r.d.hp==35 and at(r,0)==first.uid and at(r,12)=="", "use selected duplicate exactly")
 	check(at(r,2)==book.uid and r.learn(r.bag_grid()[2]) and at(r,2)=="" and r.d.skills[0].id=="wave", "learn book without shifting")
-	check(r.drink("hp") and r.d.hp==70 and r.d.bag.is_empty() and valid(r), "quick drink still works")
+	check(not r.drink("hp") and at(r,0)==first.uid,"shared potion cooldown")
+	r.tick(5.)
+	check(r.drink("hp") and r.d.hp==60 and r.d.bag.is_empty() and valid(r), "quick drink still works")
 	return true
 
 func _equipment():

@@ -10,6 +10,35 @@ func check(ok:bool,n:String):
 		failures+=1
 		printerr("FAIL ",n)
 
+# Compare the default forest with the same world before the grouped planting pass.
+func check_groves(layout:Dictionary, objects:Dictionary):
+	var settings=Plan.Settings.preset(4)
+	settings.tree_density=1.
+	var base:=Plan.new()
+	var prior:=base.generate(354,settings)
+	check(layout.spawns==prior.spawns and objects==base.objects,"preserve encounters and objects")
+	var total:=0
+	var groups:=0
+	for t in layout.tiles:
+		if t.has("block") and t.prop=="pine":total+=1
+		if not t.has("forest"):continue
+		var old:PackedVector3Array=prior.tiles[t.id].forest
+		total+=t.forest.size()
+		for p in old:check(t.forest.has(p),"preserve original grove trees")
+		if t.forest.size()<=old.size():continue
+		if t.forest.size()>=5:groups+=1
+		for p in t.forest:
+			if old.has(p):continue
+			var q:Vector3=t.pos+p
+			var delta:Vector3=q-layout.boss
+			check(Vector2(q.x,q.z).length()>=13. and maxf(absf(delta.x),absf(delta.z))>=9., "clear glade and arena")
+			var i:=(floori(p.z)+5)*10+floori(p.x)+5
+			check(t.depth[i]<=0. and t.trail[i]==0, "dry ground off the trail")
+			for offset in [-11,-10,-9,-1,1,9,10,11]:
+				check(t.trail[i+offset]==0, "leave trail edges clear")
+	check(total>=550 and total<=650 and groups>=10,"default density and clustered stands")
+	print("seed=354 total trees=",total," dense stands=",groups)
+
 func _initialize():
 	for preset in range(1,5):
 		var times:=[]
@@ -55,7 +84,7 @@ func _initialize():
 						if t.depth[i]>0.:wet[t.levels[i]]=true
 						if t.ground[i+1]> -5.:cliff=maxf(cliff,absf(h-t.ground[i+1]))
 						if t.ground[i+10]> -5.:cliff=maxf(cliff,absf(h-t.ground[i+10]))
-			check(l.spawns.size()==49 and l.spawns.back().pos==l.boss and g.objects.has("portal"),"forest roster and portal")
+			check(l.spawns.size()==Plan.Forest.FIELD_COUNT+1 and l.spawns.back().pos==l.boss and g.objects.has("portal"),"forest roster and portal")
 			check(v.ok and v.targets>=5 and v.low>=config.min_height-.01 and v.high<=config.max_height+.01,"map height, routes")
 			check(wet.size()>=3 and canopy>0,"water and forest")
 			if preset>=3:
@@ -63,6 +92,7 @@ func _initialize():
 			if preset==1:check(relief<9.,"prairie")
 			signatures[signature]=true
 			print("preset=%d seed=%d %.2f ms low=%.2f high=%.2f span=%.2f steepest=%.2f levels=%d pines=%d repairs=%d retries=%d"%[preset,key,ms,v.low,v.high,relief,cliff,heights.size(),canopy,v.repairs,l.retries.size()])
+			if preset==4 and key==354:check_groves(l,g.objects)
 			if key==354:
 				config.grass_density=0.
 				config.tree_density=0.

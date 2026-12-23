@@ -67,10 +67,12 @@ func _shape():
 	var b=rng.randf_range(0,TAU)
 	var c=rng.randf_range(0,TAU)
 	var candidates={ORIGIN:true}
-	var sx:float=plan.config.map_width/240.
-	var sz:float=plan.config.map_depth/240.
-	for x in range(-20,21):
-		for y in range(-20,21):
+	var sx:float=plan.config.map_width/plan.Settings.BASE_SPAN
+	var sz:float=plan.config.map_depth/plan.Settings.BASE_SPAN
+	var half_x:=ceili(plan.config.map_width/(2.*STEP))
+	var half_z:=ceili(plan.config.map_depth/(2.*STEP))
+	for x in range(-half_x,half_x+1):
+		for y in range(-half_z,half_z+1):
 			var r=Vector2(x/sx,y/sz)
 			var d=r.angle()
 			var edge=11.25+1.27*sin(3*d+a)+1.01*sin(5*d+b)+.67*sin(8*d+c)+.4*sin(13*d+b)

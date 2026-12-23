@@ -89,7 +89,7 @@ func survey() -> bool:
 	var seam := measure_seams(parcels)
 	check(seam < EPS,"seam mismatch %f m" % seam)
 	check(not wet.has(cell_at(layout.spawn)), "player in water")
-	check(layout.spawns.size()==49 and gen.objects.has("portal"), "unexpected population or missing portal")
+	check(layout.spawns.size()==Plan.Forest.FIELD_COUNT+1 and gen.objects.has("portal"), "unexpected population or missing portal")
 	for s in layout.spawns:
 		check(not wet.has(cell_at(s.pos)),s.id+" in water")
 	for id in gen.objects:
@@ -201,7 +201,7 @@ func reachability(terrain: Dictionary, layout: Dictionary, objects: Dictionary):
 	check(exit_reached,"no land or ford route to exit")
 	for s in layout.spawns:
 		if s.kind!="morgas": check(seen.has(cell_at(s.pos)),"no terrain route to "+s.id)
-	for key in ["shop","forge","altar","oath_1"]:
+	for key in ["shop","forge","altar","oath_0","oath_1","oath_2"]:
 		if objects.has(key):
 			check(seen.has(cell_at(objects[key].pos)), "no terrain route to "+key)
 

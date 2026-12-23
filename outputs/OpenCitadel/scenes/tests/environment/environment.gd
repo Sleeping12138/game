@@ -22,8 +22,11 @@ func _ready():
 	run.new_game(map_seed)
 	run.settings.environment_quality = quality
 	# There is no combat controller to unlock an arena in this preview.
-	world.setup(run)
+	world.setup(run,camera,player)
 	if world._landscape: player.bind_water(world._landscape.water)
+	if world.water_renderer:
+		player.shadow.layers=2
+		if player.swim: player.swim.wake.layers=4
 	player.auto_step_height = world.relief.get("auto_step_height",.38)
 	player.floor_snap_length = player.auto_step_height+.025
 	world._landscape.grass.density = grass_density
@@ -57,7 +60,7 @@ func _physics_process(dt):
 	if frozen: return
 	pad.advance(dt)
 	run.d.elapsed += dt
-	player.drive(dt, pad, 5., false, true)
+	player.drive(dt, pad, 5., run.double_jump(), true)
 	world.tick(dt, player)
 	run.d.pos = player.position
 	player.pose(dt, pad.move().length_squared() > .001, -1., false)

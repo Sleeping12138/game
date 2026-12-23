@@ -6,3 +6,6 @@
 shader = ExtResource("1")
 shader_parameter/wind_speed = 1.0
 shader_parameter/wind_strength = 1.0
+shader_parameter/jade = Color(0.33, 0.54, 0.47, 1)
+shader_parameter/honey = Color(0.51, 0.68, 0.57, 1)
+shader_parameter/sway_angle = 13.0

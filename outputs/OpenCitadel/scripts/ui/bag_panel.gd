@@ -314,10 +314,14 @@ func _shortcuts():
 		else:
 			var count=h.run.potion_count(key)
 			_icon(key,center,40,Color.WHITE if count else Color("ffffff55"))
+			var cd:float=h.d.get("potion_cd",0.) if key=="hp" else 0.
+			if cd>0.:
+				h.draw_circle(center,18,Color("100e19d8"))
+				h.tx(center.x-21,center.y,"%.1f"%(ceilf(cd*10.)*.1),16,LIGHT,42,true)
 			h.tx(r.end.x-18,r.end.y-12,count,17,DARK)
 			h.tx(r.end.x-19,r.end.y-14,count,17,LIGHT)
 			if count: h.actions.append([r,key])
-			if over: tip=h.run.Def.POTIONS[key].title+(" · 点击饮用" if count else " · 暂无")
+			if over: tip=h.run.Def.POTIONS[key].title+(" · 冷却中" if cd>0. else (" · 点击饮用" if count else " · 暂无"))
 		if label.length()>4: label=label.left(3)+"…"
 		var w=maxf(19,h.font.get_string_size(label,0,-1,13).x+6)
 		_fill(Rect2(r.position+Vector2(3,3),Vector2(w,19)),SLATE)

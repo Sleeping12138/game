@@ -4,6 +4,9 @@ render_mode diffuse_lambert, specular_disabled;
 uniform float phase;
 uniform float elapsed;
 uniform int quality = 1;
+uniform vec3 distant_shallow : source_color = vec3(.2863,.5608,.5137);
+uniform vec3 distant_middle : source_color = vec3(.1529,.4196,.4078);
+uniform vec3 distant_deep : source_color = vec3(.0706,.2471,.2824);
 uniform vec3 player = vec3(0.,-1000.,0.);
 #include "res://shaders/environment/relief_window.gdshaderinc"
 varying vec3 player_delta;
@@ -125,7 +128,8 @@ void fragment(){
 			// A far valley has no wave mesh. Retain its depth palette and
 			// shoreline in the terrain draw until full detail is streamed.
 			float deep=smoothstep(.03,.68,COLOR.g+.067*variation);
-			base=mix(vec3(.29,.81,.80),vec3(.14,.39,.666),deep);
+			base=mix(distant_shallow,distant_middle,smoothstep(.0,.55,deep));
+			base=mix(base,distant_deep,smoothstep(.54,1.,deep));
 			base+=vec3(.065,.074,.077)*step(.78,g);
 		}
 	} else if (UV.x>1.5) {

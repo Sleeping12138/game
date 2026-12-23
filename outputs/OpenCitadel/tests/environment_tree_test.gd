@@ -17,6 +17,19 @@ func check(ok: bool, label: String) -> void:
 		printerr("FAIL ", label)
 
 
+# The wide transparent corners of near cards are absent from the distant geometry.
+# Compare the actual branch tips, which are on the centreline of each atlas tile.
+func branch_tips(mesh: Mesh) -> PackedVector3Array:
+	var attrs := mesh.surface_get_arrays(0)
+	var points: PackedVector3Array = attrs[Mesh.ARRAY_VERTEX]
+	var uv: PackedVector2Array = attrs[Mesh.ARRAY_TEX_UV]
+	var tips := PackedVector3Array()
+	for i in points.size():
+		if absf(fposmod(uv[i].x, 0.5) - 0.25) < 0.002 and fposmod(uv[i].y, 0.5) > 0.49:
+			tips.append(points[i])
+	return tips
+
+
 func test() -> void:
 	var field := Node3D.new()
 	root.add_child(field)
@@ -25,6 +38,38 @@ func test() -> void:
 	var b = pines.build(field, {"block": Vector3(0, 0, 0), "seed": 37}, 4.5)
 	var c = pines.build(field, {"block": Vector3(4, 0, 0), "seed": 73}, 4.5)
 	check(field.find_children("*", "CollisionObject3D", true, false).is_empty(), "decorative only")
+	var atlas := pines.material.get_shader_parameter("atlas") as Texture2D
+	check(atlas != null and atlas.get_size() == Vector2(128, 128), "shared spruce atlas")
+	var grove := Node3D.new()
+	field.add_child(grove)
+	var places := PackedVector3Array([Vector3.ZERO, Vector3(2, 0.4, 1)])
+	pines.build_grove(grove, {"forest": places, "pos": Vector3.ZERO, "seed": 12})
+	var batch := grove.get_node("Pines") as MultiMeshInstance3D
+	check(batch.material_override == pines.material and batch.multimesh.instance_count == 2, "one shared grove batch")
+	pines.tick(0, Vector3.ZERO)
+	check(batch.multimesh.mesh == b.mesh, "grove uses detailed spruce")
+	check(b.mesh.get_faces().size() / 3 + 20 * 3 <= 300, "high quality triangle budget")
+	var near_bounds: AABB = b.mesh.get_aabb()
+	pines.tick(0, Vector3(50, 0, 0))
+	check(batch.multimesh.mesh == b.mesh and not b.near, "grove switches to distant spruce")
+	var far_bounds: AABB = b.mesh.get_aabb()
+	check(absf(near_bounds.position.y) < 0.01 and absf(far_bounds.position.y) < 0.01, "root pivots")
+	check(absf(near_bounds.end.y - far_bounds.end.y) < 0.01, "consistent LOD height")
+	var near_tips := branch_tips(Trees.Pine.detailed)
+	var far_tips := branch_tips(Trees.Pine.distant)
+	check(near_tips.size() == 41 and far_tips.size() == 40, "spruce sprays")
+	var matched := 0
+	for tip in far_tips:
+		for point in near_tips:
+			if tip.distance_to(point) < 0.01:
+				matched += 1
+				break
+	check(matched == far_tips.size(), "distant branch tips match folded branches")
+	for mesh in [Trees.Pine.detailed, Trees.Pine.distant]:
+		check(mesh.get_surface_count() == 1, "single surface")
+		var attrs: Array = mesh.surface_get_arrays(0)
+		check(attrs[Mesh.ARRAY_TEX_UV] != null and attrs[Mesh.ARRAY_COLOR] != null, "spruce UV and shade")
+	grove.free()
 	for quality in 3:
 		pines.set_quality(quality)
 		pines.tick(1.75, Vector3.ZERO)

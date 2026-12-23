@@ -76,6 +76,7 @@ func _archer(f, short_shot: bool) -> void:
 	var muzzle: Vector3 = f.muzzle
 	var endpoint: Vector3 = f.aim
 	var axis := muzzle.direction_to(endpoint)
+	if axis.is_zero_approx(): axis=Vector3.BACK
 	var color := Color("ff8840") if short_shot else Color("c9f075")
 	var bank := .76 if short_shot else .13
 	var progress: float = f.w
@@ -479,7 +480,7 @@ func _glide(f) -> void:
 # Raven plumage. A cut silhouette on each side of the quill is still
 # legible edge-on because the barbs are slightly folded around the shaft.
 func _feather(f, tip: Vector3, axis: Vector3, length_m: float, roll: float, fade: float) -> void:
-	if fade < .01 or length_m <= .01:
+	if fade < .01 or length_m <= .01 or axis.is_zero_approx():
 		return
 	var side := axis.cross(f._view)
 	if side.length_squared() < .01:

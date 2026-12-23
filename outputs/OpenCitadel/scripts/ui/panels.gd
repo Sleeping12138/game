@@ -1,35 +1,5 @@
 extends "res://scripts/ui/canvas.gd"
 
-func title_page(choose):
-	var w=size.x*.44
-	draw_rect(Rect2(0,0,w,size.y),Color("0d1424f8"))
-	for i in 48:
-		draw_rect(Rect2(w+i*3,0,3,size.y),Color(.051,.078,.141,.97*(48-i)/48.))
-	var x=w*.5-161+margin*.5
-	var y=cy-238
-	for i in 44:
-		var p=Vector2(w+fposmod(47*i+sin(app.scene_time+i)*20,size.x-w),size.y-fposmod(119*i+app.scene_time*(13+i%9),size.y))
-		draw_rect(Rect2(p,Vector2.ONE*(2+i%4)),Color(GOLD,.18+.18*sin(i+app.scene_time)))
-	tx(x,y,"城 堡 原 野    /    独 立 试 玩",17,GOLD)
-	draw_line(Vector2(x,y+28),Vector2(x+325,y+28),Color("866c49"),1)
-	diamond(Vector2(x+322,y+28),5,GOLD)
-	tx(x-4,y+92,"见习骑士" if choose else "暮堡换岗",65,PAPER)
-	if not choose:
-		tx(x,y+160,app.Texts.STORY.prologue,17,MUTED)
-		btn(x,y+222,324,61,"新的冒险","choose",true)
-		btn(x,y+297,324,56,"继续游戏" if app.resumable else "暂无存档","continue",false,app.resumable)
-		btn(x,y+367,155,52,"战绩","history")
-		btn(x+169,y+367,155,52,"设置","settings")
-		btn(x,y+434,155,49,"操作指南","help",false,true,18)
-		btn(x+169,y+434,155,49,"退出","quit",false,true,18)
-	else:
-		tx(x,y+166,"战士    /    初始武器  ·  生锈铁剑",19,GREEN)
-		tx(x,y+215,"不屈     生命越低，攻击越高",19,PAPER)
-		para(x,y+257,"战神降临     满能量变身 10 秒，提升攻击、攻速、速度和攻击范围，受到的伤害降低 30%。",338,18)
-		btn(x,y+362,324,60,"进入幽暗森林","new",true)
-		btn(x,y+437,324,48,"返回","back",false,true,18)
-		btn(cx+169,cy+224,157,48,"转身查看","turn",false,true,18)
-
 func attributes(level):
 	var o=window_box("选择一项成长   ·   还有 %d 次"%d.pending if level else "战士属性     /     等级 %d"%d.level,1000,604,not level)
 	var s=run.stats()
@@ -65,7 +35,7 @@ func attributes(level):
 			y+=36
 			tx(x,y,"%s  Lv.%d     %d 魔法  /  %d 秒"%[spec.title,skill.level,spec.mp,spec.cd],18)
 		y+=56
-		tx(x,y,"被动    ·    "+("可二段跳" if run.double_jump() else "一段跳"),20,GOLD)
+		tx(x,y,"被动    ·    "+("天生二段跳" if run.double_jump() else "一段跳"),20,GOLD)
 		for k in d.passives:
 			y+=38
 			y=para(x,y,run.PASSIVES[k].title+"   "+run.PASSIVES[k].desc,371,16)
@@ -79,6 +49,7 @@ func history():
 	var i=0
 	for h in run.profile.history.slice(0,8):
 		var label={"death":"阵亡","portal":"过关","restart":"重开"}[h.reason]
+		if h.get("nightmare",false): label="噩梦·"+label
 		var y=o.y+108+i*46
 		tx(o.x+34,y,label,19,RED if h.reason=="death" else GOLD)
 		tx(o.x+131,y,"%02d 分 %02d 秒    Lv.%d    击杀 %d    技能 %d    余额 %d    种子 %d"%[int(h.elapsed/60),int(h.elapsed)%60,h.level,h.kills,h.skills,h.gold,h.seed],18,PAPER)
@@ -100,7 +71,7 @@ func settings_page():
 	var tier=app.EnvironmentQuality.read(s)
 	btn(x,y+(131 if pad.mobile else 195),253,48,"环境品质   "+app.EnvironmentQuality.LABELS[tier],"environment_quality")
 	if pad.mobile:
-		para(x+315,y+15,"固定横屏\n左侧摇杆同向连推两次，第二次推住即可奔跑。右侧轻点翻滚或跳跃。攻击可长按，同时用第三指跳跃。点小地图查看全层，点背包换装，点属性查看技能。",497,21)
+		para(x+315,y+15,"固定横屏\n左侧摇杆同向连推两次，第二次推住即可奔跑。右侧可长按攻击，轻点翻滚或跳跃。空中再点跳跃可二段跳。水中不能跳跃、奔跑或翻滚。点小地图查看全层，点背包换装，点属性查看技能。",497,21)
 	else:
 		btn(x,y+131,253,48,"全屏   "+("开" if s.fullscreen else "关"),"fullscreen")
 		btn(x,y+259,253,48,"恢复默认键位","defaults")

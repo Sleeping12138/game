@@ -1,0 +1,24 @@
+[gd_resource type="Resource" load_steps=3 format=3]
+[ext_resource type="Script" path="res://scripts/warrior_v3/attack_data.gd" id="1"]
+[ext_resource type="AudioStream" path="res://assets/audio/charged.wav" id="2"]
+[resource]
+script = ExtResource("1")
+sound = ExtResource("2")
+clip = &"Heavy"
+title = "蓄力重击"
+duration = 0.76
+active = Vector2(0.25,0.61)
+chain = Vector2(0.41,0.73)
+advance = 0.32
+knock = 3.2
+lift = 0
+stop = 0.1
+shake = 0.094
+reach = 2.2
+arc = 153
+width = 0.29
+life = 0.26
+effect = "slam"
+next = 0
+cancel_jump = false
+multiplier = 1.4

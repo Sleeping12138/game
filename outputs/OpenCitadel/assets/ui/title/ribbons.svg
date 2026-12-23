@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="724" height="264" viewBox="0 0 372 136">
+  <defs>
+    <linearGradient id="edge" x2="0" y2="1">
+      <stop stop-color="#fff3bf"/><stop offset=".43" stop-color="#f8c776"/><stop offset="1" stop-color="#b17334"/>
+    </linearGradient>
+    <linearGradient id="gold" x2="0" y2="1">
+      <stop stop-color="#ffde92"/><stop offset=".24" stop-color="#ffcc72"/><stop offset=".83" stop-color="#ecaa50"/><stop offset="1" stop-color="#d48c38"/>
+    </linearGradient>
+    <linearGradient id="pine" x2="0" y2="1">
+      <stop stop-color="#1d3339"/><stop offset="1" stop-color="#08161c"/>
+    </linearGradient>
+    <linearGradient id="light">
+      <stop stop-color="#ffe095" stop-opacity="0"/><stop offset=".5" stop-color="#fff2b7" stop-opacity=".48"/><stop offset="1" stop-color="#ffe095" stop-opacity="0"/>
+    </linearGradient>
+    <path id="shape" d="M23 3H349L353 7Q354 15 363 16V24L370 34L363 44V52Q354 53 353 61L349 65H23L19 61Q18 53 9 52V44L2 34L9 24V16Q18 15 19 7Z"/>
+    <path id="inset" d="M25 7H347L349 9Q351 17 359 19V26L365 34L359 42V49Q351 51 349 59L347 61H25L23 59Q21 51 13 49V42L7 34L13 26V19Q21 17 23 9Z"/>
+    <g id="carving">
+      <path d="M16 34l7-7 7 7-7 7zm3 0l4 4 4-4-4-4z" fill-rule="evenodd"/>
+      <path d="M21 34l2-2 2 2-2 2zM32 34l6-2 27 2-27 2zM23 23Q26 15 35 14L47 14L33 17Z M23 45Q26 53 35 54L47 54L33 51Z"/>
+    </g>
+    <g id="pair"><use xlink:href="#carving"/><use xlink:href="#carving" transform="translate(372 0) scale(-1 1)"/></g>
+  </defs>
+  <use xlink:href="#shape" fill="url(#gold)" stroke="url(#edge)" stroke-width="2"/>
+  <use xlink:href="#shape" fill="url(#light)"/>
+  <use xlink:href="#inset" stroke="#a86730" stroke-width="1.1" fill="none"/>
+  <use xlink:href="#pair" fill="#935322"/>
+  <g transform="translate(0 68)">
+    <use xlink:href="#shape" fill="url(#pine)" fill-opacity=".95" stroke="#d5ad70" stroke-width="1.4"/>
+    <use xlink:href="#inset" stroke="#a58256" stroke-width=".8" stroke-opacity=".68" fill="none"/>
+    <use xlink:href="#pair" fill="#d4ae6c"/>
+  </g>
+</svg>

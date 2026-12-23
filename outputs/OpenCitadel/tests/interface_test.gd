@@ -42,14 +42,21 @@ func key(code,press=true):
 func tap(code):
 	key(code)
 	key(code,false)
-func visit(id):
+func approach(id):
 	var o=app.run.d.objects[id]
 	app.player.position=o.pos+Vector3(0,.06,-1.65)
 	app.player.velocity=Vector3.ZERO
 	await wait_frames(8)
+func visit(id):
+	await approach(id)
 	tap(KEY_E)
 	if app.page()=="nearby": await click("object/"+id)
-	check(app.page()==o.kind,"interact "+id)
+	check(app.page()==app.run.d.objects[id].kind,"interact "+id)
+func chest_marked(id):
+	var point=app.ui.map_xy(app.run.d.objects[id].pos)
+	for icon in app.ui._chart_icons(Vector2.ZERO,1.,true):
+		if icon[2]=="chest" and icon[0].is_equal_approx(point): return true
+	return false
 func stop():
 	app.set_physics_process(false)
 	app.sound.stop_all()
@@ -81,13 +88,14 @@ func test():
 	check(app.page()=="choose" and location("fixture").x<0 and location("new").x>=0,"only random adventure on selection page")
 	# Reproduce a normal roll with both optional sites and a skill book in each variant.
 	# The game still chooses the seed and handles the actual button press.
-	seed(220)
+	seed(221)
 	await click("new")
 	await wait_frames()
-	check(app.live and app.run.d.seed==1160081582 and app.pad.keys.attack==KEY_J,"random adventure")
+	check(app.live and app.run.d.seed==983186714 and app.pad.keys.attack==KEY_J,"random adventure")
 	print("Interface world seed=",app.run.d.seed," tiles=",app.run.d.layout.tiles.size())
 	var d=app.run.d
 	var run=app.run
+	check(not chest_marked("oath_0") and not chest_marked("oath_1") and not chest_marked("oath_2"),"fog hides all field chests")
 	tap(KEY_J)
 	await wait_frames(4)
 	check(app.combat.swing>0,"J single")
@@ -138,11 +146,30 @@ func test():
 	await visit("altar")
 	var deal=d.objects.altar.offer
 	await click("altar")
-	check(deal.cost=="hp" and run.double_jump() and d.hp==hp-deal.amount,"altar")
-	await visit("oath_1")
-	await click("chest")
-	check(d.objects.oath_0.used and d.objects.oath_2.used,"chest lock")
+	check(deal.cost=="hp" and deal.reward!="feather" and d.objects.altar.used and d.hp==hp-deal.amount,"altar")
+	await approach("oath_0")
+	check(location("use").x<0,"no chest hint")
+	app.toast=""
+	tap(KEY_E)
+	await wait_frames(3)
+	check(app.page()=="" and app.toast=="" and not d.objects.oath_0.used,"tap is silent and does not open")
+	key(KEY_E)
+	await wait_frames(20)
+	key(KEY_E,false)
+	await approach("oath_1")
+	check(chest_marked("oath_0") and chest_marked("oath_1"),"separate markers after exploration")
+	var before_open=d.gold
+	var elapsed=d.elapsed
+	key(KEY_E)
+	await wait_frames(72)
+	check(not d.objects.oath_1.used and d.gold==before_open and app.page()=="","hold must be continuous")
+	await wait_frames(12)
+	check(d.elapsed>elapsed and d.gold>before_open and app.toast=="" and app.page()=="" and location("use").x<0,"hold opens silently during play")
+	check(d.objects.oath_1.used and not d.objects.oath_0.used and not d.objects.oath_2.used,"only the opened chest is consumed")
+	check(chest_marked("oath_0") and not chest_marked("oath_1"),"only the opened marker disappears")
+	key(KEY_E,false)
 	await wait_frames()
+	check(location("use").x>=0,"ordinary loot interaction returns after release")
 	var bag_before=d.bag.size()
 	tap(KEY_E)
 	check(app.page()=="" and d.bag.size()==bag_before+1 and d.bag.back().kind=="book" and d.skills.is_empty(),"E stores book without learning")
@@ -181,6 +208,8 @@ func test():
 	boot()
 	await click("continue")
 	check(app.page()=="pause" and app.run.d.pending==2 and app.run.d.gear.weapon.id=="spear" and app.run.d.refreshes==2,"resume")
+	for chest_id in ["oath_0","oath_1","oath_2"]:
+		check(app.run.d.objects[chest_id]==d.objects[chest_id],"preserve field chest on resume "+chest_id)
 	await click("back")
 	await click("level/atk")
 	await click("level/atk")

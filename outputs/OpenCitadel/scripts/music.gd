@@ -30,7 +30,7 @@ func _finish_cues():
 	if cue_thread.is_started(): cues=cue_thread.wait_to_finish()
 
 func _ready():
-	for key in ["explore","battle","swing","hit","hurt","cast","nomana","ult","level","pickup","ready","charged"]:
+	for key in ["explore","battle","swing","hit","impact1","impact2","impact3","impact4","hurt","cast","nomana","ult","level","pickup","ready","charged"]:
 		var path="res://assets/audio/"+key+".wav"
 		if key=="battle" and ResourceLoader.load_threaded_request(path,"AudioStreamWAV")==OK:
 			pending[key]=path
@@ -78,6 +78,8 @@ func fx(key):
 	if not clips.has(key): return
 	current=(current+1)%voices.size()
 	voices[current].pitch_scale=pitch
+	# Shared pool. Restore the original gain for every other cue.
+	voices[current].volume_db = {"impact1":-11.0, "impact2":-10.6, "impact3":-11.1, "impact4":-9.5}.get(key,-6.)
 	voices[current].stream=clips[key]
 	voices[current].play()
 

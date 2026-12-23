@@ -1,0 +1,12 @@
+[gd_resource type="Resource" format=3]
+
+[ext_resource type="Script" path="res://systems/water/water_config.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+wave_amplitude = 0.021
+wave_frequency = 0.72
+wave_speed = 0.65
+flow_speed = 0.38
+foam_density = 0.8
+reflection_strength = 0.85

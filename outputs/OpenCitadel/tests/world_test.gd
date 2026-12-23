@@ -23,7 +23,7 @@ func _initialize():
 			return
 		retries.append_array(layout.retries)
 		if layout.fallback: fallbacks.append(i)
-		if layout.spawns.size()!=49 or layout.spawns.back().id!="morgas" or not plan.objects.has("portal"):
+		if layout.spawns.size()!=Plan.Forest.FIELD_COUNT+1 or layout.spawns.back().id!="morgas" or not plan.objects.has("portal"):
 			printerr("FAIL spawns or portal seed ",i)
 			quit(1)
 			return

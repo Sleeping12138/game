@@ -154,7 +154,7 @@ func run_test():
 	check(collider==app.player.find_children("*","CollisionShape3D",true,false)[0],"original collision")
 	check(shallow_strokes>=4 and strokes>32 and deck>75 and transitions==2 and emerged and seen_front,"full return route")
 	print("Shallow strokes (<10 cm)=",shallow_strokes," swim frames=",strokes," swing hit frames=",held_sword," deck frames=",deck," water transitions=",transitions," video frames=",frames)
-	await resume_and_jump()
+	await resume_and_block_jump()
 	await lake_attack()
 	app.set_physics_process(false)
 	app.sound.stop_all()
@@ -167,7 +167,7 @@ func run_test():
 	print("Swim checks=",checked," failures=",failures)
 	quit(int(failures>0))
 
-func resume_and_jump():
+func resume_and_block_jump():
 	var target:=Vector3(6.5,0.,8.5)
 	target.y = app.world.ground(target)
 	app.player.position=target
@@ -184,11 +184,12 @@ func resume_and_jump():
 	check(s.in_water and s.afloat==1. and not app.player.weapon.visible and app.page()=="pause","resume in water without a land pose")
 	app.back()
 	for i in 8: await physics_frame
-	app.pad.presses.jump=true
-	for i in 10: await physics_frame
-	check(not s.in_water and s.afloat==0. and app.player.weapon.visible,"jump clears water")
-	for i in 65: await physics_frame
-	check(s.in_water and s.afloat==1. and not app.player.weapon.visible,"land in water")
+	var at:Vector3=app.player.position
+	for attempt in 2:
+		app.pad.presses.jump=true
+		for i in 5: await physics_frame
+		check(app.player.is_on_floor() and app.player.position.distance_to(at)<.02 and app.player.jumps==0,"jump blocked after resume")
+		check(s.in_water and s.afloat==1. and not app.player.weapon.visible,"jump preserves swimming pose")
 	# Enter an 8 cm shoal from dry ground and reload a pre-change save.
 	app.player.position = Vector3.ZERO
 	app.player.velocity = Vector3.ZERO
@@ -212,11 +213,12 @@ func resume_and_jump():
 	app.player.position=shoal
 	app.player.velocity=Vector3.ZERO
 	for i in 120:
+		if i in [10,15,65,70]: app.pad.presses.jump=true
 		await physics_frame
 		var immersion: float = s.water.level_at(app.player.position)-app.player.position.y
 		check(immersion>0. and immersion<.03 and s.in_water and s.afloat==1. and not app.player.weapon.visible,"2 cm shoal through waves")
 	print("2 cm shoal verified for 120 physics frames")
-	app.player.position = Vector3(-18.5,-.3,-27.5)
+	app.player.position = app.run.d.layout.basin
 	app.player.velocity = Vector3.ZERO
 	for i in 35: await physics_frame
 	check(s.water.level_at(app.player.position)>0. and s.in_water and s.afloat==1.,"mountain lake")
@@ -230,8 +232,8 @@ func resume_and_jump():
 func lake_attack():
 	# Preset 1 has a 1.1 m pool. Keep the head up without moving the capsule.
 	ProjectSettings.set_setting("terrain/preset",1)
-	app.start(12)
-	var p := Vector3(-27.5,.30,-25.5)
+	app.start(35)
+	var p := Vector3(-27.5,.30,-23.5)
 	app.world._refresh(p)
 	app.world._animate(p)
 	app.player.position=p

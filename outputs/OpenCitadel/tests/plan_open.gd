@@ -22,7 +22,7 @@ func _initialize():
 		fallback+=int(d.fallback)
 		left+=d.tiles.size()
 		right+=d.links.size()
-		if d.spawns.size()!=49 or d.spawns.back().kind!="morgas" or d.spawns.back().pos!=d.boss or not plan.objects.has("portal"):
+		if d.spawns.size()!=Plan.Forest.FIELD_COUNT+1 or d.spawns.back().kind!="morgas" or d.spawns.back().pos!=d.boss or not plan.objects.has("portal"):
 			printerr("Unexpected spawns or missing portal ",i)
 			quit(1)
 			return

@@ -32,6 +32,10 @@ func tap(code:Key):
 func frames(n:int):
 	for i in n: await physics_frame
 
+func finish_roll():
+	# Include the first frame on which a fresh roll would be accepted.
+	await frames(ceili(app.player.roll_cooldown*Engine.physics_ticks_per_second)+1)
+
 func finger(id:int,point:Vector2,down:bool):
 	var e:=InputEventScreenTouch.new()
 	e.index=id
@@ -50,6 +54,37 @@ func center():
 	app.player.position=Vector3.UP*.02
 	app.player.velocity=Vector3.ZERO
 	await frames(6)
+
+func reload_jump():
+	app.action("pause")
+	app.start(0,true)
+	app.back()
+
+func default_jumps():
+	check(app.run.double_jump() and app.run.d.passives.is_empty() and not app.run.d.gear.has("feet"),"new hero has a double jump without gear")
+	key(KEY_K,true)
+	await frames(12)
+	key(KEY_K,true,true)
+	await frames(4)
+	key(KEY_K,false)
+	check(app.player.jumps==1 and app.player.velocity.y>0. and app.player.velocity.y<4.,"first frame takeoff and held key use one jump")
+	reload_jump()
+	check(app.player.jumps==1,"save keeps first jump")
+	tap(KEY_K)
+	await frames(16)
+	check(app.player.jumps==2 and app.player.position.y>2.5,"second press after resume launches again")
+	reload_jump()
+	var speed:float=app.player.velocity.y
+	tap(KEY_K)
+	await frames(1)
+	check(app.player.jumps==2 and app.player.velocity.y<speed,"reload cannot grant a third jump")
+	await frames(60)
+	check(app.player.is_on_floor() and app.player.jumps==0,"landing resets jump count")
+	reload_jump()
+	tap(KEY_K)
+	await frames(1)
+	check(app.player.jumps==1 and app.player.velocity.y>0.,"jump immediately after grounded resume counts as first")
+	await frames(55)
 
 func play():
 	var pad=app.pad
@@ -76,6 +111,7 @@ func play():
 	check(pad.keys.roll==KEY_L,"restore L")
 	app.back()
 	app.start(354)
+	await default_jumps()
 	await frames(8)
 	var p=app.player
 	var start:Vector3=p.position
@@ -141,7 +177,7 @@ func play():
 	start=p.position
 	tap(KEY_R)
 	await frames(12)
-	check(Move.evading(app.run.d.roll_cd) and p.position.distance_to(start)>1.,"stationary remapped roll uses last facing")
+	check(Move.evading(app.run.d.roll_cd,p.roll_period) and p.position.distance_to(start)>1.,"stationary remapped roll uses last facing")
 	check(p.rig.basis.y.y<-.3 and p.body.basis.y.y>.99,"visual somersault, upright capsule")
 	var stored=app.run.d.roll_cd
 	tap(KEY_ESCAPE)
@@ -156,10 +192,11 @@ func play():
 	pad.bind({})
 	await frames(25)
 	check(p.position.distance_to(start-pad.RIGHT*Move.DISTANCE)<.035 and p.rig.transform.is_equal_approx(Transform3D.IDENTITY),"resume lands at 3.8 m without repeated displacement")
+	var recovery:float=app.run.d.roll_cd
 	tap(KEY_L)
 	await frames(4)
-	check(app.run.d.roll_cd<.25,"recovery blocks second roll")
-	await frames(20)
+	check(recovery>0. and is_equal_approx(app.run.d.roll_cd,recovery-4./Engine.physics_ticks_per_second),"recovery blocks second roll")
+	await finish_roll()
 	await center()
 	tap(KEY_K)
 	await frames(4)
@@ -189,7 +226,7 @@ func play():
 	tap(KEY_J)
 	await frames(2)
 	check(app.combat.state.next>0. and app.combat.swing<0.,"cancel does not reset attack interval or resume old hits")
-	await frames(28)
+	await finish_roll()
 	check(p.roll_cooldown==0.,"holding L cannot loop rolls")
 	key(KEY_L,false)
 	await center()
@@ -210,7 +247,7 @@ func play():
 	await frames(36)
 	check(p.position.x < -1. and p.position.x > -1.14 and absf(p.position.z)<.02,"capsule stops against a thin solid wall")
 	wall.free()
-	await frames(24)
+	await finish_roll()
 	await center()
 	pad.mobile=true
 	app.ui.queue_redraw()
@@ -230,20 +267,20 @@ func play():
 	finger(2,point,true)
 	finger(2,point,false)
 	await frames(11)
-	check(p.roll_cooldown>.6 and not p.sprinting and Move.evading(d.roll_cd),"second finger rolls while stick held")
+	check(p.roll_cooldown>.6 and not p.sprinting and Move.evading(d.roll_cd,p.roll_period),"second finger rolls while stick held")
 	await frames(24)
 	check(p.sprinting and absf(p.velocity.length()-8.)<.02,"held movement resumes after roll")
 	finger(1,origin,false)
 	await frames(2)
 	check(not p.sprinting and pad.fingers.is_empty(),"touch release stops sprint")
-	await frames(25)
+	await finish_roll()
 	pad.mobile=false
 	tap(KEY_SPACE)
 	await frames(8)
 	check(d.energy==0 and d.ult>9.,"Space still triggers ultimate after landing")
 	tap(KEY_L)
 	await frames(12)
-	check(p.body.scale.is_equal_approx(Vector3.ONE*1.5) and Move.evading(d.roll_cd),"roll does not cancel ongoing ultimate")
+	check(p.body.scale.is_equal_approx(Vector3.ONE*1.5) and Move.evading(d.roll_cd,p.roll_period),"roll does not cancel ongoing ultimate")
 	var before=d.hp
 	p.position.y=-6.
 	await frames(1)

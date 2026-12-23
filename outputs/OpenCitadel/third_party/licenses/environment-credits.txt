@@ -19,7 +19,15 @@ https://github.com/taillight-games/godot-4-pixelated-water-shader/tree/e7caa575f
 Adapted displacement, noise parameters and height sampling. Rebuilt shore
 foam and buoyancy for the procedural map. MIT code. See taillight-water.txt.
 
-The three demo projects' art is excluded. Background credits for unbundled
+Water by MadManBroz (https://madmanbroz.com).
+Copyright (c) 2026 MadManBroz.
+https://github.com/madmanbros/godot-pixel-beach-water/tree/91b0d837064668bcf92aeef60eb42fb257dea6c4
+Adapted virtual pipe flow, foam advection, pixel water shading and mirrored
+reflections to streamed terrain with static beds and multiple levels. The
+erosion, sediment and beach demo content are excluded. MIT code. See
+pixel-beach-water.txt.
+
+The demo projects' art is excluded. Background credits for unbundled
 reference assets only: Grass assets by Dylearn, Cast Away Beach Diorama by
 Neil B (https://skfb.ly/opDrN), and specimen TEX LL00038242, University of
 Texas at Austin, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/).

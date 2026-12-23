@@ -40,20 +40,56 @@ func clocks(field) -> Array:
 		field.trees.material.get_shader_parameter("elapsed"),
 		field.trees.sprig_material.get_shader_parameter("elapsed")]
 
+func check_lighting(app: Game, forest: bool):
+	var env: Environment = app.camera.environment
+	var lights: Array[Node] = app.viewport.find_children("*", "DirectionalLight3D", false, false)
+	check(lights.size() == 1, "one primary sun")
+	if lights.size() != 1: return
+	var sun := lights[0] as DirectionalLight3D
+	if not forest:
+		check(sun.light_color.is_equal_approx(Color("fff0e4")) and is_equal_approx(sun.light_energy, 1.06), "title sunlight")
+		check(env.ambient_light_color.is_equal_approx(Color("9cb5e8")) and is_equal_approx(env.ambient_light_energy, .57), "title ambient light")
+		check(not env.fog_enabled and not sun.shadow_enabled, "title has no fog or real-time shadows")
+		return
+	check(sun.light_color.is_equal_approx(Color("95bbff")) and is_equal_approx(sun.light_energy, .33), "forest sunlight")
+	check(env.ambient_light_color.is_equal_approx(Color("7996de")) and is_equal_approx(env.ambient_light_energy, .182), "forest ambient light")
+	check(env.fog_enabled and env.fog_mode == Environment.FOG_MODE_DEPTH and env.fog_light_color.is_equal_approx(Color("365670"))
+		and is_equal_approx(env.fog_density, .42), "forest depth fog")
+	check(absf(env.fog_depth_begin - 165.28) <= .1 and absf(env.fog_depth_end - 187.28) <= .1, "forest fog follows the game camera distance")
+	check(env.background_color.is_equal_approx(Color("3c576d")), "moonlit forest backdrop")
+	var water = app.world.water_renderer
+	var mirror: Environment = water.mirror._mirror.environment
+	check(mirror.ambient_light_color.is_equal_approx(env.ambient_light_color)
+		and is_equal_approx(mirror.ambient_light_energy, env.ambient_light_energy), "moonlight in the reflection")
+	check(is_equal_approx(water.surface.get_shader_parameter("reflection_strength"), .5), "forest reflection intensity")
+	var tint := Color(.42,.52,.64)
+	var palette := {
+		"shallow": Color("498f83") * tint, "middle": Color("276b68") * tint,
+		"deep": Color("123f48") * tint, "abyss": Color("092831") * tint,
+		"foam": Color("c3e8d9") * Color(.48,.60,.73)
+	}
+	var soil: ShaderMaterial = app.world._landscape.plane.material
+	for key in palette:
+		var shade: Color = water.surface.get_shader_parameter(key + "_color")
+		check(shade.is_equal_approx(palette[key]), "forest water " + key)
+		if key in ["shallow", "middle", "deep"]:
+			check(shade.is_equal_approx(soil.get_shader_parameter("distant_" + key)), "far water " + key)
+	var tier := Quality.read(app.run.settings)
+	check(sun.shadow_enabled == (tier == Quality.HIGH), "forest shadows at tier %d" % tier)
+
 func verify():
 	var app := Game.new()
 	app.test_mode = true
 	app.save_folder = "user://environment_checks_" + str(OS.get_process_id()) + "_" + str(Time.get_ticks_usec())
 	root.add_child(app)
 	await physics_frame
-	app.action("settings")
-	app.action("environment_quality")
-	check(Quality.read(app.run.settings) == (Quality.read({})+1)%3, "menu settings before map creation")
-	app.back()
-	app.run.settings.environment_quality = 2
+	check(Quality.read({}) == Quality.HIGH and Quality.read(app.run.settings) == Quality.HIGH, "fresh display settings default to high on every platform")
+	check_lighting(app, false)
 	app.start(354)
 	for i in 186: await physics_frame
 	var field = app.world._landscape
+	check_lighting(app, true)
+	check(field.water.renderer.quality == Quality.HIGH and field.water.renderer.stats().reflection_width == 480, "default high water reflections")
 	var high := grass_count(app.world)
 	var tree_count: int = field.trees._trees.size()
 	check(high > 0 and tree_count > 0, "vegetation in opening view")
@@ -75,6 +111,7 @@ func verify():
 	for q in 3:
 		app.action("environment_quality")
 		check(Quality.read(Game.Run.new(app.save_folder).settings) == q, "quality preference persisted")
+		check_lighting(app, true)
 		check(field.water.active_buoys().size() <= field.water.LIMITS[q], "buoyancy limit")
 		check(field.water._surface.get_shader_parameter("quality") == q, "surface quality")
 		counts.append(grass_count(app.world))
@@ -104,6 +141,18 @@ func verify():
 	app.pad.release(0)
 	check(app.player.position.z > 7.5 and absf(app.player.position.y) < .04, "physical bridge crossing")
 	await photo("river")
+	app.action("home")
+	await physics_frame
+	check(app.page() == "menu", "return to title")
+	check_lighting(app, false)
+	app.action("settings")
+	app.action("environment_quality")
+	check(Quality.read(app.run.settings) == Quality.LOW, "title menu changes quality")
+	app.back()
+	app.action("continue")
+	await physics_frame
+	check(app.page() == "pause" and app.world._landscape.water.renderer.quality == Quality.LOW, "continue respects saved low preference")
+	check_lighting(app, true)
 	app.set_physics_process(false)
 	app.sound.stop_all()
 	await create_timer(.45, true, false, true).timeout

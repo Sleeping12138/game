@@ -37,7 +37,7 @@ func _input(e):
 	if e is InputEventScreenDrag: pad.drag(e.index,e.position)
 func _physics_process(dt):
 	if state!=1: return
-	player.move_step(dt,pad.move(),pad.presses.has("jump"),5,false)
+	player.move_step(dt,pad.move(),pad.presses.has("jump"),5,true)
 	if swing>=0:
 		swing+=dt
 		if swing>=.999: swing=-1

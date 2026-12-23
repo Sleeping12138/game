@@ -43,6 +43,23 @@ func routes(world, nav) -> Dictionary:
 	check(reached_arena,"shrine approach")
 	return distances
 
+func check_field_chests(world,nav,hops:Dictionary):
+	var d:Dictionary=world.d
+	var positions:Array[Vector3]=[]
+	for id in ["oath_0","oath_1","oath_2"]:
+		if not d.objects.has(id):
+			check(false,"missing "+id)
+			continue
+		var chest:Dictionary=d.objects[id]
+		var p:Vector3=chest.pos
+		var cell:=Nav.cell(p)
+		check(chest.kind=="chest" and chest.group==id and not chest.used and not chest.has("guards"),"independent "+id)
+		check(hops.has(cell) and nav.passable(cell,true) and absf(world.ground(p)-p.y)<.001,"reachable "+id)
+		check(not world.is_safe(p) and not world.visible_at(p),"exploration required "+id)
+		for other:Vector3 in positions:
+			check(((p-other)*FLAT).length()>=40.,"separate areas "+id)
+		positions.append(p)
+
 func inspect_world(preset:int, key:int):
 	sample="preset=%d seed=%d"%[preset,key]
 	run.new_game(key)
@@ -61,6 +78,7 @@ func inspect_world(preset:int, key:int):
 	world.setup(run)
 	var nav:=Nav.new(world,d)
 	var hops:=routes(world,nav)
+	check_field_chests(world,nav,hops)
 	var ranks:=[0,0,0]
 	var kinds:={}
 	var groups:={}
@@ -69,7 +87,10 @@ func inspect_world(preset:int, key:int):
 	for t in d.layout.tiles:
 		if t.has("cell"): tiles[t.cell]=t
 	var spawns:Array=d.layout.spawns
-	check(spawns.size()==49,"population")
+	var camp_centers:={}
+	for camp in d.layout.camps:
+		for id in camp.ids: camp_centers[id]=camp.pos
+	check(spawns.size()==181,"population")
 	for s in spawns:
 		var stats:Dictionary=Data.TYPES[s.kind]
 		ranks[stats.rank]+=1
@@ -93,11 +114,41 @@ func inspect_world(preset:int, key:int):
 			if s.group!=other.group:
 				check(gap>=10.,s.id+" overlaps "+other.id)
 			else:
-				check(gap>=3. and gap<=8.01 and nav.direct(s.pos,other.pos),s.id+" pair")
-	check(ranks==[44,4,1] and kinds.size()==15,"population mix")
-	check(groups.values().all(func(g):return g.size()<=2),"one or two per encounter")
+				# Adjacent escorts flank the leader. The two paths to the
+				# centre are clear even when a rock blocks the diagonal.
+				var connected:bool=nav.direct(s.pos,other.pos)
+				if not connected and camp_centers.has(s.id) and camp_centers.get(other.id)==camp_centers[s.id]:
+					connected=nav.direct(s.pos,camp_centers[s.id]) and nav.direct(camp_centers[s.id],other.pos)
+				check(gap>=3. and gap<=8.01 and connected,s.id+" pair")
+	check(ranks==[172,8,1] and kinds.size()==15,"nightmare population mix")
+	var nearby:=0
+	for s in spawns.slice(48,-1):
+		var radius:float=(s.pos*FLAT).length()
+		check(radius>=11.,s.id+" outside the entrance")
+		if radius<19.: nearby+=1
+	check(nearby>=2,"additional patrols near the entrance")
+	var along_trails:=0
+	for s in spawns.slice(72,-1):
+		var cell:=Nav.cell(s.pos)
+		for z in range(-5,6):
+			var found:=false
+			for x in range(-5,6):
+				if x*x+z*z>25: continue
+				var p:=Nav.center(cell+Vector2i(x,z))
+				var tile:Dictionary=tiles.get(Plan.Watershed._cell(p),{})
+				if not tile.has("trail"): continue
+				var index:=floori(p.x-tile.pos.x)+5+10*(floori(p.z-tile.pos.z)+5)
+				if tile.trail[index]==88:
+					found=true
+					break
+			if found:
+				along_trails+=1
+				break
+	check(along_trails>=10,"additional camps cover the main trails")
+	check(groups.values().all(func(g):return g.size()<=4),"at most four per encounter")
+	check(groups.values().filter(func(g):return g.size()>2).size()==8,"eight elite camps")
 	for pairing in [["fen_frog","goblin_archer"],["goblin_matron","goblin_guard"],["venom_spider","toxic_mushroom"],["forest_wolf","cursed_raven"]]:
-		check(pairing in groups.values(),"missing "+str(pairing))
+		check(groups.values().any(func(g):return g.slice(0,2)==pairing),"missing "+str(pairing))
 	check(spawns[0].kind=="moss_slime" and spawns[1].kind=="goblin_guard","tutorial order")
 	for s in spawns.slice(0,2):
 		check(groups[s.group].size()==1 and s.pos.length()>Data.TYPES[s.kind].sense and hops.get(Nav.cell(s.pos),99)<=24,"starter fork "+s.kind)
@@ -109,12 +160,30 @@ func inspect_world(preset:int, key:int):
 	world.free()
 	return true
 
+func compact_map():
+	sample="240 m forest"
+	var plan:=Plan.new()
+	var cfg=Plan.Settings.preset(3)
+	cfg.map_width=240
+	cfg.map_depth=240
+	var layout=plan.generate(354,cfg)
+	check(not layout.fallback and layout.spawns.size()==181,"full compact population")
+	# Resume where a new camp would have appeared, keeping the old roster.
+	var arrival:Vector3=layout.spawns[72].pos
+	var old:Array=layout.spawns.slice(0,72)
+	var boss:Dictionary=layout.spawns.back()
+	layout.spawns=old+[boss]
+	Plan.Forest.new().reinforce(layout,plan.objects,arrival,{})
+	check(layout.spawns.size()==181 and layout.spawns.slice(0,72)==old and layout.spawns.back()==boss,"retain compact map camps")
+	check(layout.spawns.slice(72,-1).all(func(s):return ((s.pos-arrival)*FLAT).length()>12.),"clear return point on compact map")
+
 func migration():
 	sample="migration"
 	run.new_game(354)
 	var d:Dictionary=run.d
 	var plan:=Plan.new()
-	d.layout=plan.generate(354)
+	d.layout=plan.generate(354,null,false)
+	d.erase("nightmare") # Legacy map without a roster or guardian assignments.
 	d.objects=plan.objects
 	d.pos=d.layout.spawns[0].pos
 	d.safe_pos=d.pos
@@ -127,7 +196,7 @@ func migration():
 	root.add_child(world)
 	world.setup(run)
 	check([d.pos,d.safe_pos,d.gold,d.hp,d.kills,d.layout.tiles,d.objects]==before,"retain map, position and progress")
-	check(d.layout.spawns.size()==49 and d.layout.spawns.all(func(s):return s.pos.distance_to(d.pos)>8.),"seat away from return position")
+	check(d.layout.spawns.size()==Plan.Forest.FIELD_COUNT+1 and d.layout.spawns.all(func(s):return s.pos.distance_to(d.pos)>8.),"seat away from return position")
 	var seated:Array=d.layout.spawns.duplicate(true)
 	check(run.save() and run.restore() and run.d.layout.spawns==seated,"persist migrated roster")
 	world.free()
@@ -171,6 +240,7 @@ func verify():
 	for preset in range(1,5):
 		for key in [1,14,354,888]:
 			check(inspect_world(preset,key)==true,"survey completed")
+	compact_map()
 	check(await migration()==true,"migration completed")
 	for slot in ["run","profile"]: run._store.clear(slot)
 	DirAccess.remove_absolute(folder)

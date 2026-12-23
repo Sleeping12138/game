@@ -3,6 +3,7 @@ extends Node3D
 ## including hit sets and lingering skill effects. Scene nodes are disposable.
 signal feedback(kind:String)
 const Motion=preload("res://data/movement.gd")
+const Nightmare=preload("res://data/nightmare.gd")
 const HitReaction = preload("res://data/hit_reaction.gd")
 const Stats = preload("res://data/enemies.gd")
 const Forest=preload("res://scripts/combat/forest.gd")
@@ -15,12 +16,15 @@ const Stepper = preload("res://scripts/world/stepper.gd")
 const TrailNav = preload("res://scripts/world/trail_nav.gd")
 const UP = Vector3.UP
 const PLAYER_H = 1.64
+const SEPARATION_SPEED := 5.0
 const WAKE_RADIUS = 19.0
 var run
 var world
 var player: CharacterBody3D
 var d: Dictionary
 var state: Dictionary
+const WarriorV3=preload("res://scripts/warrior_v3/controller.gd")
+var warrior:WarriorV3
 var swing = -1.0
 var fighting = false
 var aggro_count := 0
@@ -53,12 +57,17 @@ func setup(session, map, hero:CharacterBody3D) -> void:
 		}
 	state = d.combat
 	swing = state.swing
+	if player.has_method("blade_frame") and player.avatar:
+		warrior=WarriorV3.new(self)
+		swing=state.swing
 	add_child(forest_view)
 	rules.attach(self)
 	for spawn in d.layout.spawns:
 		if d.enemies.has(spawn.id) or d.defeated.has(spawn.id) or (spawn.kind=="morgas" and d.boss_dead): continue
 		var mob:=spawn_enemy(spawn.id,spawn.kind,spawn.pos)
-		if not mob.is_empty(): mob.group=spawn.get("group",-1)
+		if mob.is_empty(): continue
+		mob.group=spawn.get("group",-1)
+		if spawn.get("ambush",false): mob.mist=spawn.mist
 	for id in d.objects:
 		if d.objects[id].kind in ["barrel","pot","crate","wall"]:
 			_props.append(id)
@@ -73,6 +82,9 @@ func spawn_enemy(id:String, kind:String, at:Vector3, owner_id:String="") -> Dict
 		return {}
 	var t = Stats.TYPES[kind]
 	var hp = t.hp*(1+Stats.LEVEL_STEP*(d.floor-1))
+	var tutorial:=id in ["forest_00","forest_01"]
+	if d.get("nightmare",false) and not tutorial:
+		hp=Nightmare.health(hp,t.rank)
 	var aim = flat(d.layout.spawn-at).normalized()
 	if aim.is_zero_approx():
 		aim = Vector3.BACK
@@ -84,6 +96,9 @@ func spawn_enemy(id:String, kind:String, at:Vector3, owner_id:String="") -> Dict
 		"stun":0.0,"weaken":0.0,"sunder":false,"recoil":Vector3.ZERO,"flash":0.0,"trap":0.0,
 		"stride":0.0,"wind":0.0,"strike":0.0
 	}
+	if d.get("nightmare",false):
+		if tutorial: e.tutorial=true
+		if d.layout.get("guardians",{}).get(kind,"")==id: e.guardian=true
 	rules.init_actor(e)
 	d.enemies[id] = e
 	return e
@@ -114,17 +129,23 @@ func _mount(e:Dictionary) -> void:
 		add_child(body)
 		actor = {"body":body,"model":model,"shape":shape}
 	actors[e.id] = actor
+	rules.sync_air_shape(e)
 	_present(e)
 
 func _wake() -> void:
 	near.clear()
 	var hero_pos = player.global_position
+	var leash:=27. if d.get("nightmare",false) else 24.
 	for id in d.enemies:
 		var e = d.enemies[id]
 		if e.dead:
 			continue
+		if e.has("mist"):
+			if d.locked or not _inside_mist(d.layout.mists[e.mist]): continue
+			e.erase("mist")
+			fx.burst(e.pos+UP*.45,Color("c6ef67"),14)
 		var dist = e.pos.distance_squared_to(hero_pos)
-		if dist>24*24 and e.aggro and e.rank!=2: rules.disengage(e)
+		if dist>leash*leash and e.aggro and e.rank!=2: rules.disengage(e)
 		if dist>WAKE_RADIUS*WAKE_RADIUS and not e.aggro and not (d.locked and e.rank==2):
 			if actors.has(e.id):
 				_retire(e.id)
@@ -132,6 +153,38 @@ func _wake() -> void:
 		near.append(e)
 		if not actors.has(e.id):
 			_mount(e)
+
+func _inside_mist(center:Vector3)->bool:
+	var p:=player.global_position
+	return flat(p-center).length_squared()<=Nightmare.MIST_RADIUS**2 and absf(p.y-center.y)<2.0
+
+func _mists(dt:float):
+	var inside:=false
+	if not d.locked and not _hero_safe:
+		for center:Vector3 in d.layout.get("mists",[]):
+			if player.global_position.distance_squared_to(center)>400.: continue
+			if _inside_mist(center): inside=true
+			if not world.visible_at(center): continue
+			var time:float=d.elapsed
+			# Trace the edge over slopes. The haze rises and fades inside it.
+			var edge:=center+Vector3.RIGHT*Nightmare.MIST_RADIUS
+			edge.y=world.ground(edge)+.08
+			for i in range(1,33):
+				var dir:=Vector3.RIGHT.rotated(UP,TAU*i/32.)
+				var next:=center+dir*Nightmare.MIST_RADIUS
+				next.y=world.ground(next)+.08
+				fx.beam(edge,next,.044,Color("aed95fbb"))
+				var height:=UP*(.35+.14*sin(time*1.7+i*.7))
+				fx.quad(edge,next,next+height,edge+height,Color("97bd5726"))
+				var wisp:=center+dir.rotated(UP,time*.19)*(.25+fmod(i*1.24,2.45))
+				var t:=fmod(time*.54+i*.327,1.)
+				wisp.y=world.ground(wisp)+.06+t*.83
+				fx.beam(wisp-.48*dir,wisp+.48*dir,.35,Color(.69,.92,.28,.24*sin(t*PI)))
+				edge=next
+	state.mist_time=state.get("mist_time",0.)+dt if inside else 0.
+	if state.mist_time>=1.-.00001:
+		rules.poison()
+		state.mist_time=maxf(.00001,state.mist_time-1.)
 
 func _retire(id:String) -> void:
 	if not actors.has(id):
@@ -143,6 +196,7 @@ func _retire(id:String) -> void:
 	if not _pool.has(kind):
 		_pool[kind] = []
 	# 仅限制空闲池，场上数量始终由遭遇决定。默认 DISABLE_MODE_REMOVE 会移出物理空间。
+	actor.model.clear_reaction()
 	actor.body.hide()
 	actor.body.process_mode = Node.PROCESS_MODE_DISABLED
 	if _pool[kind].size() < MAX_IDLE_PER_KIND:
@@ -161,9 +215,9 @@ func _present(e:Dictionary) -> void:
 	model.set_hp(e.hp/e.max_hp,t.rank==1)
 	model.pose(e.face,e.clock,e.lift,e.stride,e.wind,e.strike,e.flash*6,e,rules.active(e))
 	if e.weaken>0:
-		fx.arc(e.pos+UP*(e.lift+.15),t.r+.12,.06,Effects.SPELL)
+		fx.arc(e.pos+UP*(e.lift+.15),t.r*Stats.visual_scale(e.kind)+.12,.06,Effects.SPELL)
 	if e.stun>0:
-		fx.arc(e.pos+UP*(e.lift+t.h+.23),.38,.08,Effects.GOLD,e.face.rotated(UP,e.clock*10),2.35)
+		fx.arc(e.pos+UP*(e.lift+t.h*Stats.visual_scale(e.kind)+.23),.38,.08,Effects.GOLD,e.face.rotated(UP,e.clock*10),2.35)
 
 func tick(dt:float, attack_held:bool, skill:int=-1, ult:bool=false) -> void:
 	if d.hp<=0 or dt<=0:
@@ -178,8 +232,9 @@ func tick(dt:float, attack_held:bool, skill:int=-1, ult:bool=false) -> void:
 	_hero_safe = world.is_safe(player.global_position)
 	_spikes = world.spikes()
 	rules.begin(dt)
+	if d.get("nightmare",false): _mists(dt)
 	var remaining:float=d.get("roll_cd",0.)
-	var rolling:=Motion.phase(remaining)>=0.
+	var rolling:=Motion.phase(remaining,Motion.cooldown(d))>=0.
 	var knocked_down:=HitReaction.locked(state)
 	if rolling or knocked_down:
 		# Cancel the swing, preserving its original cooldown and previous hits.
@@ -187,7 +242,7 @@ func tick(dt:float, attack_held:bool, skill:int=-1, ult:bool=false) -> void:
 		attack_held=false
 		skill=-1
 		ult=false
-		if Motion.evading(remaining) and not knocked_down:
+		if Motion.evading(remaining,Motion.cooldown(d)) and not knocked_down:
 			var at=player.global_position+UP*.16
 			fx.arc(at,.52,.066,Color(Effects.STEEL,.62),-d.face,.84)
 	if ult and run.activate():
@@ -196,10 +251,16 @@ func tick(dt:float, attack_held:bool, skill:int=-1, ult:bool=false) -> void:
 	_sheet = run.stats()
 	if skill>=0 and not _hero_safe:
 		_cast(skill)
+	var dashing:bool = state.dash>0.
 	_skills(dt)
 	_hero_safe = world.is_safe(player.global_position)
 	rules.restrict_player()
-	_swing(dt,attack_held)
+	if not rolling and not dashing and not _hero_safe:
+		_separate_bodies(dt)
+	if warrior:
+		warrior.step(dt,attack_held,rolling or knocked_down or dashing)
+	else:
+		_swing(dt,attack_held)
 	_traps(dt)
 	_bolts(dt)
 	rules.advance(dt)
@@ -207,6 +268,8 @@ func tick(dt:float, attack_held:bool, skill:int=-1, ult:bool=false) -> void:
 		if e.dead or d.hp<=0:
 			continue
 		_present(e)
+		if e.get("guardian",false) and not d.boss_dead and actors[e.id].body.visible:
+			fx.arc(e.pos+UP*.13,Stats.TYPES[e.kind].r+.27,.065,Color("ff975b"),e.face.rotated(UP,d.elapsed),2.72)
 		if e.aggro:
 			aggro_count += 1
 			fighting = true
@@ -232,11 +295,65 @@ func melee_line(a:Vector3,b:Vector3) -> bool:
 	return clear_line(a,b) and (not trails or trails.within_reach(a,b))
 
 func _target(e:Dictionary, lo:float, hi:float) -> bool:
-	if e.dead or _hero_safe or world.is_safe(e.pos) or (e.rank==2)!=d.locked:
+	if e.dead or _hero_safe or world.is_safe(e.pos) or (e.rank==2 or e.owner=="morgas")!=d.locked:
 		return false
 	var bottom = e.pos.y+e.lift
 	return lo <= bottom+Stats.TYPES[e.kind].h and hi>=bottom
 
+# Resolve only the inward component after movement. Remaining overlap (e.g.
+# after a roll) eases out at a fixed speed, independent of the number of foes.
+func _separate_bodies(dt:float) -> void:
+	var pos := player.global_position
+	var shift := Vector3.ZERO
+	var escape := Vector3.ZERO
+	var step := SEPARATION_SPEED*dt
+	var budget := step+flat(player.velocity).length()*dt
+	for e in near:
+		if e.has("v3_air"):continue
+		var delta := flat(pos+shift-e.pos)
+		var t:Dictionary = Stats.TYPES[e.kind]
+		# Allow for the larger silhouettes without putting even an unarmed
+		# strike out of reach or changing the navigation and damage capsules.
+		var radius:float = Motion.BODY_RADIUS+t.r*lerpf(1.,Stats.visual_scale(e.kind),.7)
+		if delta.length_squared()>=radius*radius or not _target(e,pos.y,pos.y+PLAYER_H): continue
+		# A shield advance is a walk. Rushes and leaps must finish their
+		# own swept hit tests before we push anyone out of the way.
+		if e.mode=="act" and e.skill in rules.MOBILE and e.skill!=10:
+			var cast:Dictionary = rules.active(e)
+			if not cast.is_empty() and cast.t<cast.wind+cast.flight: continue
+		if not melee_line(pos+UP*.72,e.pos+UP*.72): continue
+		var gap := delta.length()
+		var normal:Vector3 = delta/gap if gap>.0001 else d.face
+		var depth := minf(radius-gap,step+maxf(0.,-normal.dot(player.velocity))*dt)
+		# Keep committed attacks anchored to their telegraph. Smaller bodies
+		# yield more, elites barely move and the stag never yields.
+		if e.rank<2 and not e.cast:
+			var share := .03 if e.rank==1 else clampf(.65-t.r,.1,.45)
+			var push := minf(depth,step)*share
+			if push>.00001 and rules.walk(e,-normal*push): depth-=push
+		shift = (shift+normal*depth).limit_length(budget)
+		if depth*depth>escape.length_squared(): escape=normal*depth
+	if escape.length_squared()<.00000001: return
+	_nudge_player(shift)
+	# Opposing bodies or a wall can cancel the entire correction. Try the
+	# tangent, favouring the player's input and keeping both paths swept.
+	if flat(player.global_position-pos).length_squared()<escape.length_squared()*.01:
+		var side := escape.cross(UP).limit_length(step)
+		if side.dot(player.velocity)<0.: side=-side
+		_nudge_player(side)
+		if player.global_position.is_equal_approx(pos): _nudge_player(-side)
+
+func _nudge_player(motion:Vector3) -> void:
+	for i in 2:
+		var pos := player.global_position
+		var end := rules.bounded_position(pos+motion)
+		if pos.distance_squared_to(end)<.00000001: return
+		if world.ground(end)<world.ground(pos)-rules.max_step-.012 or world.is_safe(end): return
+		var hit := player.move_and_collide(end-pos)
+		if not hit: return
+		motion = hit.get_remainder().slide(hit.get_normal())
+
+# Fallback for unrigged actors. A live warrior only uses the V3 controller.
 func _swing(dt:float, pressed:bool) -> void:
 	state.next = maxf(0,state.next-dt)
 	if pressed and state.next<.00001:
@@ -274,6 +391,9 @@ func _swing(dt:float, pressed:bool) -> void:
 		if not state.charged and e.owner=="":
 			state.charged = true
 			run.charge()
+	_objects(pos,origin,reach,face)
+
+func _objects(pos:Vector3,origin:Vector3,reach:float,face:Vector3):
 	rules.hit_objects(reach,face,origin)
 	for id in _props:
 		var o = d.objects[id]
@@ -373,27 +493,44 @@ func _displace(v:Vector3, allow_step:=false) -> bool:
 func _hit(e:Dictionary, factor:float, direction:Vector3,ordinary:=false) -> void:
 	var crit = run.randf_combat()<_sheet.crit
 	var armor:float=0. if e.exposed>0. else Stats.TYPES[e.kind].armor
+	if e.rank==2 and e.exposed<=0. and d.get("nightmare",false):
+		armor=Nightmare.boss_armor(d)
 	if e.sunder and e.weaken>0:
 		armor *= Stats.ROAR_ARMOR
 	var raw = _sheet.atk*factor*(_sheet.mult if crit else 1.0)
-	_damage_enemy(e,rules.defend(e,raw*100.0/(100+armor),ordinary),crit,true)
+	var cut:int=warrior.s.action if warrior and ordinary and warrior.s.action in [1,2,3,4] else 0
+	_damage_enemy(e,rules.defend(e,raw*100.0/(100+armor),ordinary),crit,true,cut)
 	if e.rank<2 and not e.dead and e.mode not in ["wind","act"]:
 		e.recoil = direction*(1.42 if e.rank else 3.45)
 	_hero_hit = true
 
-func _damage_enemy(e:Dictionary, amount:float, crit:bool=false, provoked:bool=false) -> void:
-	if e.dead or amount<=0 or d.hp<=0 or (e.rank==2)!=d.locked:
+func _damage_enemy(e:Dictionary, amount:float, crit:bool=false, provoked:bool=false,cut:=0) -> void:
+	if e.dead or amount<=0 or d.hp<=0 or (e.rank==2 or e.owner=="morgas")!=d.locked:
 		return
 	e.hp = maxf(0,e.hp-amount)
 	e.flash = .15
-	if provoked:
+	if provoked and (e.aggro or rules.can_engage(e)):
 		e.aggro = true
 		e.lost = 0.0
 		e.last = player.global_position
-	var h = Stats.TYPES[e.kind].h
 	if world.visible_at(e.pos):
-		fx.damage(e.pos+UP*(e.lift+h),amount,Effects.GOLD if crit else Color.WHITE,crit)
-		fx.burst(e.pos+UP*(e.lift+h*.5),Effects.GOLD if crit else Effects.FIRE)
+		var h:float = Stats.TYPES[e.kind].h*Stats.visual_scale(e.kind)
+		# Tall enemies can extend above the camera and behind the boss HUD.
+		var label_at:Vector3=e.pos+UP*(e.lift+minf(h,4.))
+		if cut:
+			# Reserve a short column on the outer side of the target. Keep the
+			# launch path and health bar clear. The blade contact emits its own sparks.
+			var cam:=get_viewport().get_camera_3d()
+			if cam:
+				var right:=cam.global_basis.x
+				var sign_side:=1. if right.dot(e.pos-player.global_position)>=0. else -1.
+				var offset:=right*sign_side*(.77 if cut%2==0 else .68)
+				var sx:=cam.unproject_position(label_at+offset).x
+				var margin:=get_viewport().get_visible_rect().size.x*.055
+				if sx<margin or sx>get_viewport().get_visible_rect().size.x-margin:offset*= -1.
+				label_at+=offset+UP*.09
+		fx.damage(label_at,amount,Effects.GOLD if crit else Color.WHITE,crit,cut>0)
+		if not cut:fx.burst(e.pos+UP*(e.lift+h*.5),Effects.GOLD if crit else Effects.FIRE)
 	if e.hp<=0:
 		_die(e)
 
@@ -416,6 +553,8 @@ func _die(e:Dictionary) -> void:
 	else:
 		at.y = floor_y
 	run.kill(e.id,e.kind,e.rank,at)
+	if e.get("guardian",false) and not d.boss_dead:
+		run.message="鹿神祝福「%s」已解除  ·  剩余 %d/4"%[Nightmare.BLESSINGS[e.kind][0],Nightmare.remaining(d)]
 	if e.rank==2: run.message="击败幽林鹿神·莫尔加斯，青色传送门已开启"
 
 func hurt(amount:float, direction:Vector3, source:String, force_down:bool=false) -> void:
@@ -425,8 +564,10 @@ func hurt(amount:float, direction:Vector3, source:String, force_down:bool=false)
 	if dealt<=0:
 		return
 	if d.hp<=0:
+		if warrior:warrior.cancel()
 		state.erase("reaction")
 	elif HitReaction.receive(state,force_down):
+		if warrior:warrior.cancel()
 		# Keep spent resources, cooldowns and projectiles already in flight.
 		state.swing = -1.
 		swing = -1.

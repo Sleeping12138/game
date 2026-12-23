@@ -5,7 +5,11 @@ preset=4
 config/name="暮堡换岗 · 原野试玩"
 config/features=PackedStringArray("4.8", "GL Compatibility")
 run/main_scene="res://scenes/main.tscn"
-config/icon="res://assets/crest.svg"
+config/icon="res://assets/ui/title/warrior.png"
+boot_splash/bg_color=Color(0.012,0.046,0.065,1)
+boot_splash/image="res://assets/ui/title/dusk.png"
+boot_splash/fullsize=true
+boot_splash/use_filter=true
 config/quit_on_go_back=false
 config/auto_accept_quit=false
 

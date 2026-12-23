@@ -7,6 +7,16 @@ const TRAVEL={1:.46,2:.46,3:.18,4:.52,10:1.4,13:.5,16:1.,17:.42,18:.38,20:.46,22
 const WIDTH={13:1.1,17:.8,22:2.2,34:2.6,38:2.6}
 const MOBILE=[1,2,4,10,13,17,18,20,22,34,38]
 
+func _nightmare_ai(e:Dictionary)->bool:
+	return d.get("nightmare",false) and not e.get("tutorial",false)
+
+func _recovery(e:Dictionary,id:int)->float:
+	var delay:float=Skills[id].rest
+	if not d.get("nightmare",false): return delay
+	if e.rank==2:
+		return delay*Nightmare.BOSS_RECOVERY*(.58 if e.phase==3 else 1.)
+	return delay*Nightmare.RECOVERY
+
 func _room_for(e:Dictionary,to:Vector3)->bool:
 	if not dry(to): return false
 	if not c.actors.has(e.id): return true
@@ -17,8 +27,9 @@ func _room_for(e:Dictionary,to:Vector3)->bool:
 
 func can_walk(e:Dictionary,p:Vector3)->bool:
 	if not dry(p) or absf(e.pos.y-p.y)>max_step+.012: return false
-	if e.rank==2 and not in_bounds(p,.58): return false
-	if e.rank!=2 and d.layout.has("boss") and not d.boss_dead and in_bounds(p): return false
+	if e.rank==2 or (e.owner=="morgas" and d.get("nightmare",false)):
+		if not in_bounds(p,.58): return false
+	elif d.layout.has("boss") and not d.boss_dead and in_bounds(p): return false
 	var raise:=maxf(0.,p.y-e.pos.y)
 	var body:CharacterBody3D=c.actors[e.id].body
 	var tx:=body.global_transform
@@ -73,9 +84,17 @@ func _corridor(a:Dictionary)->bool:
 	return false
 
 func _ward_target(e:Dictionary)->Dictionary:
+	if _nightmare_ai(e):
+		var wounded:Dictionary={}
+		for g in c.near:
+			if g.dead or g.rank!=1 or g.hp>=g.max_hp or e.pos.distance_to(g.pos)>6.: continue
+			if not c.clear_line(e.pos+Y,g.pos+Y*.8): continue
+			if wounded.is_empty() or g.hp/g.max_hp<wounded.hp/wounded.max_hp: wounded=g
+		if not wounded.is_empty(): return wounded
 	var ally:=e
 	for g in c.near:
 		if g.dead or g.kind not in ["goblin_guard","goblin_archer"] or e.pos.distance_to(g.pos)>6.: continue
+		if _nightmare_ai(e) and g.get("tutorial",false): continue
 		if not c.clear_line(e.pos+Y,g.pos+Y*.8): continue
 		if ally==e or g.hp/g.max_hp<ally.hp/ally.max_hp: ally=g
 	return ally
@@ -107,6 +126,8 @@ func _prepare(a:Dictionary,e:Dictionary,focus:Vector3)->bool:
 		a.dist=action.reach
 	if id==2: a.dist=-1.4
 	if id in [13,16,22,34,38]:
+		# Leave the hero within sweeping distance at the end of a nightmare charge.
+		if id==34 and d.get("nightmare",false): a.dist=minf(a.dist,gap+1.6)
 		a.dist=_walk_span(e.pos,direction,a.dist,e.rank==2)
 		if a.dist<.65: return false
 		if id in [13,22] and a.dist<action.reach-EPS:
@@ -177,13 +198,16 @@ func launch(e:Dictionary,id:int,focus:Vector3)->bool:
 		37: span=1.1+STEP
 		38: span=a.flight+1.2+a.dist/8.
 	a.recovery=a.wind+span
-	a.finish=a.recovery+action.rest
+	a.finish=a.recovery+_recovery(e,id)
 	a.duration=a.finish
 	if id==25: a.duration=a.wind+4.35
 	if id==26: a.duration=a.wind+3.25
 	if id==31: a.duration=a.wind+5.35
+	var cooldown_scale:=1.
+	if d.get("nightmare",false):
+		cooldown_scale=Nightmare.BOSS_COOLDOWN if e.rank==2 else Nightmare.SKILL_COOLDOWN
 	if id==38:
-		e.cool[34]=Skills[34].cd
+		e.cool[34]=Skills[34].cd*cooldown_scale
 		e.first_silver=false
 	if id in [34,38]:
 		e.silver_last=(id==38)
@@ -195,7 +219,7 @@ func launch(e:Dictionary,id:int,focus:Vector3)->bool:
 	if id in [13,20]:
 		s.rush_kind=id
 		s.rush_at=d.elapsed+a.wind+a.flight
-	e.cool[id]=action.cd
+	e.cool[id]=action.cd*cooldown_scale
 	if id==38: e.cool[id]+=a.wind+a.flight
 	var base:=34 if id==38 else id
 	e.repeats=e.repeats+1 if e.previous==base else 1
@@ -227,6 +251,10 @@ func _release(e:Dictionary,a:Dictionary):
 				return
 			ally.shield=12. if ally==e else 18.
 			ally.shield_by=e.id
+			# The existing bell windup can still be interrupted with a basic hit.
+			if _nightmare_ai(e) and ally.rank==1 and ally.hp<ally.max_hp:
+				ally.hp=minf(ally.max_hp,ally.hp+ally.max_hp*.12)
+				c.fx.burst(ally.pos+Y,Color("82ed9e"),12)
 
 func _shot(e:Dictionary,a:Dictionary,prev:float,u:float):
 	var before:=clampf(prev/a.flight,0.,1.)
@@ -278,7 +306,7 @@ func _movement(e:Dictionary,a:Dictionary,u:float):
 		a.done=true
 		a.duration=a.t
 		e.mode="recover"
-		e.time=Skills[a.id].rest
+		e.time=_recovery(e,a.id)
 		e.cast=0
 		return
 	else:
@@ -296,7 +324,7 @@ func _movement(e:Dictionary,a:Dictionary,u:float):
 			if a.id==20 and s.raven==e.id: clear_mark()
 		if a.id==13:
 			# A landed rush never chains directly into the turn-around claw.
-			if a.hit: e.cool[14]=maxf(e.cool.get(14,0.),Skills[13].rest+.6)
+			if a.hit: e.cool[14]=maxf(e.cool.get(14,0.),_recovery(e,13)+.6)
 			else: e.follow=14
 		if a.id==22: e.follow=23
 		if a.id==17: e.follow=18
@@ -347,7 +375,7 @@ func resolve(e:Dictionary,a:Dictionary,u:float,prev:float):
 	if SHOTS.has(a.id):
 		_shot(e,a,prev,u)
 	elif a.id in MOBILE:
-		if prev<a.flight: _movement(e,a,u)
+		if a.flight>0. and prev<a.flight: _movement(e,a,u)
 		if a.id==38 and u>=a.flight+1.2:
 			var dist:=minf(a.dist,(u-a.flight-1.2)*8.)
 			var old:=maxf(0.,(prev-a.flight-1.2)*8.)
@@ -376,7 +404,8 @@ func resolve(e:Dictionary,a:Dictionary,u:float,prev:float):
 				var site:=ground(a.point+Y.cross(a.face)*(.37 if j else -.37))
 				if not dry(site): site=a.point
 				var baby:Dictionary=c.spawn_enemy("young_%s_%d"%[a.uid,j],"spiderling",site,e.id)
-				baby.aggro=true
+				# In nightmare, hatchlings acquire a free attack slot on their next tick.
+				baby.aggro=not _nightmare_ai(e)
 			a.spawned=true
 			a.done=true
 	elif a.id==31:

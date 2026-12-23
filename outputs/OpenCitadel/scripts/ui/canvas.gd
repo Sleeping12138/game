@@ -1,5 +1,7 @@
 extends Control
 const Forest=preload("res://scripts/ui/forest.gd")
+const Nightmare=preload("res://data/nightmare.gd")
+const Motion=preload("res://data/movement.gd")
 const INK=Color("101624")
 const PAPER=Color("f6efdc")
 const MUTED=Color("a5b6cc")
@@ -348,6 +350,35 @@ func make_chart(rect,stamp):
 		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,data)
 	return {"key":stamp,"mesh":mesh,"icons":_chart_icons(origin,zoom,false),"origin":origin,"zoom":zoom}
 
+func _guardian_badge(p:Vector2,n:int,active:bool):
+	var tint:=Color("ffae75") if active else MUTED
+	draw_circle(p,13,INK)
+	draw_arc(p,11.5,0.,TAU,32,tint,1.8,true)
+	tx(p.x-12,p.y,str(n),16,tint,24,true)
+
+func guardian_key(at:Vector2):
+	frame(Rect2(at,Vector2(262,489)),GHOST,EDGE)
+	tx(at.x+17,at.y+31,"鹿神祝福",22,GOLD)
+	tx(at.x+167,at.y+31,"%d / 4"%Nightmare.remaining(d),20,PAPER,80,true)
+	var n:=0
+	for kind in Nightmare.BLESSINGS:
+		var active:=Nightmare.blessed(d,kind)
+		var row:=at+Vector2(0,65+86*n)
+		n+=1
+		draw_line(row+Vector2(17,-7),row+Vector2(245,-7),EDGE)
+		_guardian_badge(row+Vector2(30,21),n,active)
+		tx(row.x+52,row.y+21,Forest.Enemies.TYPES[kind].name,17,PAPER if active else MUTED)
+		var buff:Array=Nightmare.BLESSINGS[kind]
+		tx(row.x+184,row.y+21,buff[0] if active else "已解除",16,Color("ffae75") if active else GREEN,64,true)
+		tx(row.x+52,row.y+53,buff[1],16,MUTED)
+	draw_line(at+Vector2(17,402),at+Vector2(245,402),EDGE)
+	if d.boss_dead:
+		tx(at.x+17,at.y+430,"鹿神已击败，祝福消散。",16,GREEN)
+		tx(at.x+17,at.y+459,"使用青色传送门结算。",16,MUTED)
+	else:
+		tx(at.x+17,at.y+430,"击败对应守卫可解除祝福。",16,GOLD)
+		tx(at.x+17,at.y+459,"也可直接进入鹿神祭场。",16,MUTED)
+
 func map_draw(rect,big=false):
 	frame(rect,Color("0a1020ee"),EDGE)
 	var stamp=[d.run_id,d.floor,rect,d.seen.size(),d.objects.size(),d.revision,d.angel]
@@ -382,6 +413,17 @@ func map_draw(rect,big=false):
 		goal=hero+toward*16.
 		if toward.is_zero_approx() or not rect.grow(-9.).has_point(goal):
 			goal=hero+hero.direction_to(rect.get_center())*16. if hero!=rect.get_center() else hero+Vector2.UP*16.
+	if big and d.get("nightmare",false):
+		var n:=0
+		for kind in Nightmare.BLESSINGS:
+			n+=1
+			if not Nightmare.blessed(d,kind): continue
+			var guardian=d.enemies.get(d.layout.guardians[kind],{})
+			if guardian.is_empty(): continue
+			var home=origin+map_xy(guardian.home)*zoom
+			var badge=_field_pin(home,pins,rect.grow(-14))
+			if badge!=home: draw_line(home,badge,GOLD,1.5,true)
+			_guardian_badge(badge,n,true)
 	for icon in chart.icons:
 		var p=icon[0]
 		if big and icon[2]!="loot":
@@ -423,37 +465,45 @@ func orb(pos,r,cmd,label,tint,info=""):
 	if info!="": tx(pos.x-r,pos.y+15,info,15,PAPER,2*r,true)
 	if cmd!="": actions.append([Rect2(pos-Vector2.ONE*r,Vector2.ONE*2*r),cmd])
 
-func movement_hud(x,end,y):
+func movement_hud(x,end,y,portrait:Rect2):
+	var sword:Dictionary=d.combat.get("v3",{})
+	var charging:bool=sword.get("charging",false)
+	var fill:float=sword.get("ratio",0.)
+	if charging and not pad.mobile:
+		var at=Vector2(cx-73.,cy+81.)
+		var tint=PAPER if fill>=.999 else GOLD
+		draw_rect(Rect2(at-Vector2(2,2),Vector2(150,9)),GHOST)
+		draw_rect(Rect2(at,Vector2(146*fill,5)),tint)
+		tx(at.x,at.y+20,"蓄满  ·  松开重击" if fill>=.999 else "蓄力  %d%%"%roundi(fill*100),16,tint,146,true)
 	var wet=app.player.in_water()
-	var sprint=app.player.sprinting
 	var cooldown=app.player.roll_cooldown
-	var restored=1.-clampf(cooldown/app.player.ROLL_COOLDOWN,0.,1.)
-	var tint=GREEN if not wet and cooldown<=0 else MUTED
-	if pad.mobile:
-		var moving=pad.fingers.values().has("move")
-		var center=pad.origin if moving else Vector2(x+145,y-149)
-		draw_circle(center,89,Color("131f346a"))
-		draw_arc(center,89,0,TAU,60,GREEN if sprint else Color("bdcfe285"),3 if sprint else 2)
-		draw_circle(center+pad.stick*70,34,Color(GREEN,.8) if sprint else Color("becde0aa"))
-		if not moving:
-			frame(Rect2(x+43,y-51,204,32))
-			tx(x+43,y-35,"水中不可奔跑或翻滚" if wet else "同向连推两次，推住奔跑",16,PAPER,204,true)
-		orb(Vector2(end-94,y-111),71,"attack","攻击",GOLD)
-		orb(Vector2(end-218,y-64),41,"jump","跳跃",PAPER)
-		var roll=Vector2(end-213,y-151)
-		orb(roll,41,"" if wet else "roll","翻滚",tint)
-		if not wet and cooldown>0: draw_arc(roll,39,-PI*.5,TAU*restored-PI*.5,48,GREEN,3,true)
-	else:
-		# Keep the movement reminders clear of the wider bottom bar.
-		var w=177.
-		frame(Rect2(x,y-113,w,95),Color("0b101bce"),Color("716247"))
-		tx(x+2,y-92,"攻击"+hint("attack")+"    跳跃"+hint("jump"),16,PAPER,w-4,true)
-		tx(x+2,y-64,"翻滚"+hint("roll")+"    互动"+hint("use"),16,tint,w-4,true)
-		if not wet and cooldown>0:
-			draw_rect(Rect2(x+21,y-51,54,2),EDGE)
-			draw_rect(Rect2(x+21,y-51,54*restored,2),GREEN)
-		var tip="奔跑中" if sprint else "同向双击并按住奔跑"
-		tx(x+2,y-36,"水中不可奔跑或翻滚" if wet else tip,15,GREEN if sprint else MUTED,w-4,true)
+	var recovering=not wet and cooldown>0.
+	var restored=1.-clampf(cooldown/Motion.cooldown(d),0.,1.) if recovering else 1.
+	if not pad.mobile:
+		# Keep the transient roll meter with the portrait, clear of the playfield.
+		if recovering:
+			var at=portrait.end-Vector2(73,5)
+			draw_rect(Rect2(at,Vector2(55,2)),EDGE)
+			draw_rect(Rect2(at,Vector2(55*restored,2)),GREEN)
+		return
+
+	var sprint=app.player.sprinting
+	var center=pad.origin if pad.fingers.values().has("move") else Vector2(x+145,y-149)
+	draw_circle(center,89,Color("131f346a"))
+	draw_arc(center,89,0,TAU,60,GREEN if sprint else Color("bdcfe285"),3 if sprint else 2)
+	draw_circle(center+pad.stick*70,34,Color(GREEN,.8) if sprint else Color("becde0aa"))
+	var strike=Vector2(end-94,y-111)
+	var label="攻击"
+	if charging:label="松开重击" if fill>=.999 else "蓄力"
+	elif sword.get("action",0)==6:label="风火轮"
+	elif sword.get("action",0)==5:label="重击"
+	elif sword.get("combo",0)>0:label="连击  %d"%sword.combo
+	orb(strike,71,"attack",label,GOLD)
+	if charging and fill>0.:draw_arc(strike,63,-PI*.5,TAU*fill-PI*.5,48,PAPER,4,true)
+	orb(Vector2(end-218,y-64),41,"" if wet else "jump","跳跃",MUTED if wet else PAPER)
+	var roll=Vector2(end-213,y-151)
+	orb(roll,41,"" if wet else "roll","翻滚",GREEN if not wet and cooldown<=0 else MUTED)
+	if recovering: draw_arc(roll,39,-PI*.5,TAU*restored-PI*.5,48,GREEN,3,true)
 
 func play_hud():
 	var x=margin
@@ -466,14 +516,16 @@ func play_hud():
 	map_draw(Rect2(end-165,20,165,153))
 	frame(Rect2(end-165,173,165,36))
 	tx(end-165,191,"地下一层  ·  %d 金"%d.gold,16,GOLD,165,true)
-	btn(end-268,20,91,45,"暂停"+hint("pause"),"pause",false,true,16)
-	var portrait=Rect2(end-268,73,91,100)
+	if pad.mobile:
+		btn(end-268,20,91,45,"暂停","pause",false,true,16)
+	var portrait=Rect2(end-268,73 if pad.mobile else 20,91,100)
 	frame(portrait,GHOST,GOLD if portrait.has_point(hovered) else EDGE)
-	draw_texture_rect(CREST,Rect2(end-255,78,65,65),false)
-	tx(portrait.position.x,154,"属性"+hint("stats"),16,PAPER,91,true)
+	draw_texture_rect(CREST,Rect2(portrait.position+Vector2(13,5),Vector2(65,65)),false)
+	tx(portrait.position.x,portrait.position.y+81,"属性"+hint("stats"),16,PAPER,91,true)
 	actions.append([portrait,"stats"])
 	if not pad.mobile: tx(end-164,153,"地图"+hint("map"),14,MUTED,163,true)
-	if app.current!="" and d.objects.has(app.current):
+	# Wait for release before offering the next action, including chest loot.
+	if app.current!="" and not pad.active("use") and d.objects.has(app.current) and d.objects[app.current].kind!="chest":
 		var ob=d.objects[app.current]
 		var label=app.OBJECTS[ob.kind] if ob.kind!="loot" else run.name_of(ob.item)
 		if app.can_pick_up_current(): label="拾取 "+label
@@ -481,5 +533,5 @@ func play_hud():
 		elif ob.kind=="loot": label="背包已满 · 查看"
 		var px=end-264 if pad.mobile else cx-128
 		btn(px,y-273 if pad.mobile else y-218,256,54,label+hint("use"),"use",true)
-	movement_hud(x,end,y)
+	movement_hud(x,end,y,portrait)
 	skill_bar.draw(self)

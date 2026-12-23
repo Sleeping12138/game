@@ -1,8 +1,9 @@
 extends RefCounted
 ## World-space lattice used by physics, the map and the landscape.
 ## The 8 m parcels share their border samples and a one-cell apron for shorelines.
-const SIZE := 353
-const MID := 176
+const GRID_SIZE := preload("res://scripts/world/terrain_settings.gd").GRID_SIZE
+const SIZE := GRID_SIZE + 1
+const MID := GRID_SIZE >> 1
 const WATER := -0.52
 const RISE := 0.42
 const DECK := Rect2(0,4,3,10)

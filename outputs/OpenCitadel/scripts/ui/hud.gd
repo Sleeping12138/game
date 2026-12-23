@@ -1,4 +1,5 @@
 extends "res://scripts/ui/panels.gd"
+const Title = preload("res://scripts/ui/title.gd")
 var pack = preload("res://scripts/ui/bag_panel.gd").new()
 
 func _process(dt):
@@ -19,8 +20,10 @@ func refresh_play():
 	var session=app.run.d
 	var controls=app.pad
 	var hero_pos=session.pos
-	var next=[session.run_id,session.revision,session.hp,session.mp,session.energy,
+	var sword=session.combat.get("v3",{})
+	var next=[sword.get("action",0),sword.get("combo",0),sword.get("charging",false),roundi(sword.get("ratio",0.)*100),session.run_id,session.revision,session.hp,session.mp,session.energy,
 		roundi(session.ult*10),session.xp,session.gold,session.level,session.bag.size(),
+		session.kills,ceili(session.get("potion_cd",0.)*10),session.combat.get("mist_time",0.)>0.,
 		session.angel,session.seen.size(),session.objects.size(),session.boss_dead,session.locked,session.flawless,
 		session.combat.get("poison",0),ceili(session.combat.get("web",0.)*10),ceili(session.combat.get("mark",0.)*10),
 		hero_pos.x,hero_pos.z,session.face,app.danger,app.current,app.nearby.size(),
@@ -28,7 +31,7 @@ func refresh_play():
 		app.player.in_water(),app.player.sprinting,ceili(app.player.roll_cooldown*30),app.lasting>0]
 	if session.locked and session.enemies.has("morgas"):
 		var boss=session.enemies.morgas
-		next.append_array([boss.hp,boss.max_hp,boss.phase,boss.skill,boss.mode,ceili(boss.time*10)])
+		next.append_array([boss.hp,boss.max_hp,boss.phase,boss.skill,boss.mode,ceili(boss.time*10),boss.get("nightmare_cue","")])
 	for skill in session.skills:
 		next.append(skill.id)
 		next.append(skill.level)
@@ -58,12 +61,15 @@ func _draw():
 	var panel=app.page()
 	if panel=="result" and app.showing_defeat(): return
 	if panel=="": play_hud()
-	elif panel in ["menu","choose"]: title_page(panel=="choose")
+	elif panel=="menu": Title.menu(self)
+	elif panel=="choose": Title.choose(self)
 	else:
+		if panel in ["history","help","settings"] and app.get("live")==false:
+			Title.landscape(self)
 		draw_rect(Rect2(Vector2.ZERO,size),Color("080f1bc5"))
 		match panel:
 			"pause":
-				window_box("冒险暂停",494,522,false)
+				window_box("冒险暂停  ·  噩梦" if d.get("nightmare",false) else "冒险暂停",494,522,false)
 				centered_button(cy-159,"继续探索","back",true)
 				btn(cx-178,cy-91,169,52,"操作指南","help")
 				btn(cx+9,cy-91,169,52,"怪物图鉴","bestiary")
@@ -74,8 +80,12 @@ func _draw():
 				center_line(cy+212,"地下一层   /   种子 %d   /   %02d:%02d"%[d.seed,int(d.elapsed/60),int(d.elapsed)%60],17,MUTED)
 			"level","stats": attributes(panel=="level")
 			"map":
-				var o=window_box(("幽暗森林" if d.layout.get("open_field",false) else "城堡地图")+"     /     种子 %d"%d.seed,1010,658)
-				map_draw(Rect2(o+Vector2(25,89),Vector2(960,489)),true)
+				var hard=d.get("nightmare",false)
+				var title="噩梦  ·  幽暗森林" if hard else ("幽暗森林" if d.layout.get("open_field",false) else "城堡地图")
+				var width=minf(1190.,size.x-32.) if hard else 1010.
+				var o=window_box(title+"     /     种子 %d"%d.seed,width,658)
+				map_draw(Rect2(o+Vector2(25,89),Vector2(width-329 if hard else 960,489)),true)
+				if hard: guardian_key(o+Vector2(width-287,89))
 				var goal="青色菱形  传送门" if d.boss_dead else "红色鹿角  鹿神祭场"
 				center_line(cy+284,"白点  当前位置和朝向      "+goal+"      青字  安全区或赐福      金色  事件和物品",18,MUTED)
 			"settings": settings_page()
@@ -122,10 +132,6 @@ func prompt(panel):
 	var ok=""
 	var cmd=panel
 	match panel:
-		"chest":
-			title="封印宝箱"
-			detail="三只宝箱共享同一把钥匙。打开眼前这只，其余宝箱将永久封闭。" if d.objects[app.current].group=="oath" else "箱盖上的锁已经锈蚀。打开这只独立的宝箱，收下里面的物品。"
-			ok="开箱"
 		"altar":
 			title="献祭石台"
 			detail=run.offer(app.current)
@@ -152,6 +158,7 @@ func prompt(panel):
 			detail="本局等级、装备、技能、金币和地图将被清除。已解锁的物品、战绩和设置保留。"
 			ok="确认放弃"
 			if panel=="restart": cmd="confirm_restart"
+			else: ok="开始噩梦冒险"
 		"discard":
 			title="丢弃"+run.name_of(app.item())+"？"
 			detail="物品将留在脚下，可再次拾取。"
@@ -172,18 +179,19 @@ func help_page():
 	var o=window_box("骑士手册",885,588)
 	btn(o.x+619,o.y+14,135,43,"怪物图鉴","bestiary",false,true,18)
 	var y=o.y+111
-	var text="左手拖动摇杆移动。同向连推两次，第二次推住即可奔跑。\n右手长按攻击，轻点跳跃、翻滚或技能。点小地图查看全层。"
+	var text="左手拖动摇杆移动。同向连推两次，第二次推住即可奔跑。\n右手轻点攻击可连击，长按后松开重击。点小地图查看全层。"
 	if not pad.mobile:
-		text="%s %s %s %s  移动转向    连按两次同一方向键，第二次按住即可奔跑。\n%s  挥剑（可长按）    %s  跳跃    %s  翻滚    %s  互动\n%s / %s / %s  主动技能    %s  战神降临    %s / %s  生命与魔法药水\n%s 背包    %s 全图    %s 属性    %s 暂停 / 返回"%[pad.key_title("up"),pad.key_title("left"),pad.key_title("down"),pad.key_title("right"),pad.key_title("attack"),pad.key_title("jump"),pad.key_title("roll"),pad.key_title("use"),pad.key_title("s1"),pad.key_title("s2"),pad.key_title("s3"),pad.key_title("ult"),pad.key_title("hp"),pad.key_title("mp"),pad.key_title("bag"),pad.key_title("map"),pad.key_title("stats"),pad.key_title("pause")]
+		text="%s %s %s %s  移动转向    连按两次同一方向键，第二次按住即可奔跑。\n%s  轻点连击，长按松手重击    %s  跳跃    %s  翻滚    %s  互动\n%s / %s / %s  主动技能    %s  战神降临    %s / %s  生命与魔法药水\n%s 背包    %s 全图    %s 属性    %s 暂停 / 返回"%[pad.key_title("up"),pad.key_title("left"),pad.key_title("down"),pad.key_title("right"),pad.key_title("attack"),pad.key_title("jump"),pad.key_title("roll"),pad.key_title("use"),pad.key_title("s1"),pad.key_title("s2"),pad.key_title("s3"),pad.key_title("ult"),pad.key_title("hp"),pad.key_title("mp"),pad.key_title("bag"),pad.key_title("map"),pad.key_title("stats"),pad.key_title("pause")]
+		text+="\n按住鼠标右键拖动可旋转视角、调整俯角。滚轮缩放，按中键复位。"
 	y=para(o.x+39,y,text,807,19,GREEN)
-	y=para(o.x+39,y+8,"沿移动方向翻滚，停步时向前滚。翻滚中段可躲过攻击。水中不可奔跑或翻滚。",807,19,GOLD)
-	y=para(o.x+39,y+10,"朝正前方挥剑，命中敌人可充能。跳过贴地的冲击波，避开地刺。\n金币自动入账。互动拾取最近一件，打开背包穿戴或学习。\n技能槽只有三个，学习后本局无法替换。商人和铁匠周围是安全区。",803,19,PAPER)
+	y=para(o.x+39,y+8,"空中再按一次跳跃可二段跳。翻滚中段可闪避。水中不能跳跃、奔跑或翻滚。",807,19,GOLD)
+	y=para(o.x+39,y+10,"四击挑飞后可跳起追击。空中按攻击放风火轮。蓄力 1.5 秒蓄满。\n金币自动入账。互动拾取最近一件，打开背包穿戴或学习。\n技能槽只有三个，学习后本局无法替换。商人和铁匠周围是安全区。",803,19,PAPER)
 	y=para(o.x+39,y+15,"红色鹿角标出鹿神祭场，可绕过沿途怪物直接挑战。踏入祭场后战区封锁。\n击败鹿神后可继续探索，主动使用青色传送门结算。死亡会结束本局。",803,19,GOLD)
 	para(o.x+39,y+15,"林毒会持续扣血，黏网可翻滚挣脱。中了鸦印就离开原地。\n打开怪物图鉴可查看每一招的起手动作和躲避方法。",803,18,MUTED)
 
 func result():
 	var won=app.outcome=="portal"
-	window_box("第一层结算",736,552,false)
+	window_box("第一层结算  ·  噩梦" if d.get("nightmare",false) else "第一层结算",736,552,false)
 	center_line(cy-129,"钟声再起" if won else "守望终止",45,GOLD if won else RED)
 	var cause=app.combat.state.cause
 	var why=Forest.cause_name(cause)

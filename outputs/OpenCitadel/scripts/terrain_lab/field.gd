@@ -8,7 +8,8 @@ var triangles := 0
 
 func assemble(layout: Dictionary, objects: Dictionary):
 	var data := {"layout":layout, "objects":objects, "seen":{}, "pos":layout.spawn,
-		"seed":layout.terrain.world_seed, "angel":false, "elapsed":0.}
+		"seed":layout.terrain.world_seed, "angel":false, "elapsed":0.,
+		"boss_dead":false, "locked":false, "enemies":{}}
 	setup({"d":data, "settings":{"environment_quality":2}})
 	_measure()
 	# Keep the real renderer, but there is no character to reveal.

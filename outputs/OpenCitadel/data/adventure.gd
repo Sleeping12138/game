@@ -4,6 +4,7 @@ const HEROES = {
 	"warrior": {
 		"title": "见习骑士",
 		"weapon": "rust",
+		"double_jump": true,
 		"base": {"hp": 100.0, "mp": 50.0, "atk": 10.0, "def": 5.0, "speed": 5.0, "haste": 1.0, "crit": 0.05, "mult": 1.5, "luck": 0.0},
 		"skills": ["wave", "spin", "dash", "roar"]
 	}
@@ -20,7 +21,7 @@ const SKILLS = {
 	"roar": {"title":"战吼", "hero":"warrior", "mp":15, "cd":8.0, "desc":"削弱周围敌人的攻击。二级延长持续时间，三级同时削弱防御。"}
 }
 const PASSIVES = {
-	"feather": {"title":"轻羽", "desc":"空中可再跳一次，与翼靴效果不叠加。"},
+	"feather": {"title":"轻羽", "desc":"赋予二段跳，不与天生二段跳或翼靴叠加。"},
 	"echo": {"title":"余响", "desc":"普攻击中时额外获得 3 点战神能量。"}
 }
 const MAX_SKILLS = 3
@@ -47,7 +48,7 @@ const EQUIPMENT = {
 	"gloves": {"title":"缠丝护手", "slot":"hands", "hero":"warrior", "base":{"haste":0.12}, "sale":55, "desc":"握柄处缠着灯芯般的金线。"},
 	"legs": {"title":"禁军护腿", "slot":"legs", "hero":"warrior", "base":{"def":5.0}, "sale":40, "desc":"护膝上刻着王城外墙的垛口。"},
 	"boots": {"title":"哨兵皮靴", "slot":"feet", "hero":"warrior", "base":{"speed":0.6}, "sale":45, "desc":"鞋帮磨得很薄，像是走了许多年的夜路。"},
-	"wings": {"title":"信使翼靴", "slot":"feet", "hero":"warrior", "base":{"speed":0.4}, "sale":90, "desc":"穿戴可二段跳，与轻羽不叠加。"},
+	"wings": {"title":"信使翼靴", "slot":"feet", "hero":"warrior", "base":{"speed":0.4}, "sale":90, "desc":"提升移动速度，跳跃次数仍为两次。"},
 	"neck": {"title":"月井坠饰", "slot":"neck", "hero":"*", "base":{"mp":15.0, "luck":4.0}, "sale":60, "desc":"远离月光，井水也在吊坠中发亮。"},
 	"ring": {"title":"岗哨戒指", "slot":"ring", "hero":"*", "base":{"crit":0.05}, "sale":55, "desc":"一枚小小的铜铃，是哨所的通行证。"}
 }

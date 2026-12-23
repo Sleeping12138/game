@@ -1,6 +1,6 @@
 extends "res://tests/routes.gd"
 ## godot --headless --fixed-fps 60 -s res://tests/open_walk.gd
-## Append -- --survey, -- --physical 14 or -- --direct 354 for individual checks.
+## Append -- --area, -- --survey, -- --physical 14 or -- --direct 354 for individual checks.
 ## Inherits the existing test input driver with an isolated save folder under .godot.
 ## A 1 m raster is sampled from the ground itself. No generator edges are read.
 const Plan = preload("res://scripts/world/layout.gd")
@@ -127,8 +127,8 @@ func validate_seed(value: int) -> float:
 		if not result.seen.has(Hike.Nav.cell(goal)):
 			printerr("FAIL seed ",value," unreachable target ",goal)
 			faults+=1
-	for key in ["shop","forge","altar","oath_1"]:
-		if key not in gen.objects and key not in ["shop","forge"]: continue
+	for key in ["shop","forge","altar","oath_0","oath_1","oath_2"]:
+		if key=="altar" and not gen.objects.has(key): continue
 		total_checks+=1
 		if not gen.objects.has(key) or approach(result.seen,gen.objects[key].pos)==null:
 			printerr("FAIL seed ",value," unreachable ",key)
@@ -208,7 +208,8 @@ func round_trip(points:PackedVector3Array,key:String):
 	check(not d.locked,"service route remains open")
 	if key in ["shop","forge"]: check(world.is_safe(player.position),"sanctuary "+key)
 	if key=="shop": check(run.refresh() and d.refreshes==1,"merchant free refresh")
-	if key=="oath_1": check(run.open_chest(key) and not run.open_chest("oath_0"),"single reward")
+	if key.begins_with("oath_"):
+		check(run.open_chest(key) and not run.open_chest(key),"open once "+key)
 	if key=="altar": check(not run.offer(key).is_empty() and not d.objects[key].used,"altar preview")
 	if key=="forge":
 		snapshot()
@@ -299,7 +300,7 @@ func field_walk(value: int):
 	for kind in ["ramp","bridge"]:
 		await crossing(kind)
 		if faults:return
-	for key in ["shop","forge","altar","oath_1"]:
+	for key in ["shop","forge","altar","oath_0","oath_1","oath_2"]:
 		if d.objects.has(key):
 			await round_trip(path_to(d.objects[key].pos),key)
 			if faults:return
@@ -336,12 +337,38 @@ func direct_field(value:int):
 	check(d.gear.weapon.id=="rust" and d.level>1 and d.kills==1,"direct route with initial gear and only Morgas defeated")
 	finish()
 
+func compare_area():
+	# Compare reachable square metres after placing obstacles, using identical seeds.
+	var old=Plan.Settings.preset(4)
+	old.map_width=240
+	old.map_depth=240
+	var current=Plan.Settings.preset(4)
+	var areas:Array[int]=[0,0]
+	var seeds=preload("res://tests/alpine_generation.gd").seeds
+	for value in seeds:
+		for i in 2:
+			var gen=Plan.new()
+			var layout=gen.generate(value,old if i==0 else current)
+			var result=scan(layout,gen.objects) if not layout.is_empty() else {}
+			if result.is_empty() or result.entry==null:
+				printerr("Missing route to shrine: ",value)
+				faults+=1
+				return
+			areas[i]+=result.seen.size()
+	var ratio:=float(areas[1])/areas[0]
+	print("Mean reachable m² over %d seeds: %.1f -> %.1f (%.3fx)"%[seeds.size(),float(areas[0])/seeds.size(),float(areas[1])/seeds.size(),ratio])
+	if absf(ratio-2.)>.1:
+		printerr("Expected approximately twice the reachable area")
+		faults+=1
+
 func test():
 	temp=ProjectSettings.globalize_path("res://.godot/"+temp.get_file())
 	var minimum=1.
 	var samples=100
 	var args=OS.get_cmdline_user_args()
-	if args.has("--direct"):
+	if args.has("--area"):
+		compare_area()
+	elif args.has("--direct"):
 		await direct_field(int(args[-1]))
 	elif args.has("--physical"):
 		await field_walk(int(args[-1]))
