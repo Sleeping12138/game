@@ -33,24 +33,24 @@ func reload_run():
 	app.back()
 
 func resources():
-	check(r.price(d.stock[0])==40 and r.price(d.stock[2])==15,"仅生命药水涨价")
+	check(r.price(d.stock[0])==50 and r.price(d.stock[2])==15,"仅生命药水涨价")
 	d.hp=40.
 	d.mp=10.
 	for i in 2: d.bag.append(r.potion("hp"))
 	app.action("hp")
-	check(d.hp==65. and d.potion_cd==5. and r.potion_count("hp")==1,"红药回复和冷却")
+	check(d.hp==65. and d.potion_cd==8. and r.potion_count("hp")==1,"红药回复和冷却")
 	app.action("bag")
 	app.action("select/0")
 	app.action("drink")
 	for i in 4: await physics_frame
-	check(d.hp==65. and d.potion_cd==5. and r.potion_count("hp")==1,"背包不能绕过冷却，暂停不计时")
+	check(d.hp==65. and d.potion_cd==8. and r.potion_count("hp")==1,"背包不能绕过冷却，暂停不计时")
 	app.back()
 	reload_run()
-	check(not r.drink("hp") and d.potion_cd==5.,"存档保留冷却")
+	check(not r.drink("hp") and d.potion_cd==8.,"存档保留冷却")
 	r.tick(1.)
-	check(is_equal_approx(d.mp,11.2),"每秒恢复 1.2 魔法")
-	r.tick(4.)
-	check(r.drink("hp") and d.hp==90.,"五秒后可再使用")
+	check(is_equal_approx(d.mp,11.),"每秒恢复 1.0 魔法")
+	r.tick(7.)
+	check(r.drink("hp") and d.hp==r.stats().hp,"八秒后可再使用，治疗不超过生命上限")
 	d.roll_cd=1.2-.1
 	check(r.hurt(10.)==0.,"翻滚的第 0.1 秒可闪避")
 	d.roll_cd=1.2-.4
@@ -81,9 +81,9 @@ func camps():
 	check(Rules.remaining(d)==4 and not r.open_chest(camp.chest),"四重祝福和营地封锁")
 	var other:Dictionary=d.enemies[d.layout.camps[4].ids[0]]
 	var guard:Dictionary=d.enemies[camp.ids[0]]
-	check(guard.max_hp==Stats.TYPES[guard.kind].hp*1.8 and guard.guardian,"强化精英守卫")
+	check(guard.max_hp==Stats.TYPES[guard.kind].hp*2.2 and guard.guardian,"强化精英守卫")
 	var escort:Dictionary=d.enemies[camp.ids[1]]
-	check(escort.max_hp==Stats.TYPES[escort.kind].hp*1.5,"强化普通随从")
+	check(escort.max_hp==Stats.TYPES[escort.kind].hp*1.7,"强化普通随从")
 	c._damage_enemy(other,other.hp)
 	check(guard.kind==other.kind and Rules.remaining(d)==4,"同种普通精英不能解除祝福")
 	c._damage_enemy(guard,guard.hp)
@@ -97,20 +97,21 @@ func camps():
 func probe(e:Dictionary,action:int)->float:
 	c.state.erase("reaction")
 	c.rules.clear_conditions()
-	d.hp=100.
+	var stats:Dictionary=r.stats()
+	d.hp=stats.hp
 	c.rules.nightmare_hit(e,action,10.,Vector3.ZERO)
-	return (100.-d.hp)*(100.+r.stats().def)/100.
+	return (stats.hp-d.hp)*(100.+stats.def)/100.
 
 func blessings():
 	warp(d.layout.boss-Z*5.)
 	var stag:Dictionary=d.enemies.morgas
-	check(d.locked and stag.hp==850. and Rules.remaining(d)==3,"可带祝福直接挑战")
+	check(d.locked and stag.hp==1150. and Rules.remaining(d)==3,"可带祝福直接挑战")
 	var ids:Dictionary=d.layout.guardians
 	var fallen:Dictionary=d.defeated.duplicate()
 	d.defeated.clear()
 	check(is_equal_approx(probe(d.enemies.forest_00,1),10.),"教学怪伤害不变")
-	check(is_equal_approx(probe(d.enemies[d.layout.camps[1].ids[1]],1),16.),"普通敌人伤害倍率")
-	check(is_equal_approx(probe(d.enemies[ids.stone_giant],1),18.),"精英伤害倍率")
+	check(is_equal_approx(probe(d.enemies[d.layout.camps[1].ids[1]],1),19.),"普通敌人伤害倍率")
+	check(is_equal_approx(probe(d.enemies[ids.stone_giant],1),21.),"精英伤害倍率")
 	check(is_equal_approx(probe(stag,34),23.4) and c.state.poison==3,"冲锋增伤且附带林毒")
 	c.state.erase("reaction")
 	c.rules.clear_conditions()
@@ -120,18 +121,18 @@ func blessings():
 	stag.hp=700.
 	stag.regen_clock=9.99
 	c.rules.begin(DT)
-	check(stag.hp==717.,"十秒触发回复 17 生命")
+	check(stag.hp==723.,"十秒触发回复 23 生命")
 	c._sheet=r.stats()
 	c._sheet.crit=0.
 	c._sheet.atk=126.
 	c._hit(stag,1.,X)
-	check(is_equal_approx(stag.hp,617.),"岩甲提升到 26 防御")
+	check(is_equal_approx(stag.hp,623.),"岩甲提升到 26 防御")
 	for id in ids.values(): d.defeated[id]=true
 	stag.regen_clock=9.99
 	c.rules.begin(DT)
-	check(is_equal_approx(stag.hp,617.),"回春解除后不再治疗")
+	check(is_equal_approx(stag.hp,623.),"回春解除后不再治疗")
 	c._hit(stag,1.,X)
-	check(is_equal_approx(stag.hp,512.),"解除岩甲后 20 防御")
+	check(is_equal_approx(stag.hp,518.),"解除岩甲后 20 防御")
 	check(is_equal_approx(probe(stag,34),18.) and c.state.poison==0,"解除冲锋和林毒")
 	d.defeated=fallen
 
@@ -163,7 +164,7 @@ func test():
 	await click("overwrite")
 	connect_game()
 	check(d.nightmare and Rules.remaining(d)==4 and hero.roll_period==1.2,"旧难度命令无效，覆盖后仍为噩梦")
-	check(r.price(d.stock[0])==40 and r.potion_amount("hp")==25 and d.enemies.morgas.hp==850.,"新局固定噩梦数值")
+	check(r.price(d.stock[0])==50 and r.potion_amount("hp")==25 and d.enemies.morgas.hp==1150.,"新局固定噩梦数值")
 	check(r.profile.history[0].nightmare,"战绩保留噩梦标记")
 	# Load an old snapshot through the actual Continue button.
 	d.erase("nightmare")
@@ -171,7 +172,7 @@ func test():
 	d.enemies.morgas.hp=195.
 	app.action("home")
 	await click("continue")
-	check(app.run.d.nightmare and app.player.roll_period==1.2 and app.run.d.enemies.morgas.hp==425.,"旧存档按生命比例切换到噩梦")
+	check(app.run.d.nightmare and app.player.roll_period==1.2 and app.run.d.enemies.morgas.hp==575.,"旧存档按生命比例切换到噩梦")
 	app.sound.stop_all()
 	app.free()
 	for i in 4: await process_frame

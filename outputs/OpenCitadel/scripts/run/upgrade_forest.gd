@@ -6,12 +6,14 @@ const Nightmare=preload("res://data/nightmare.gd")
 const OLD_ROLL_PERIOD:=.90
 
 static func upgrade(d:Dictionary) -> void:
-	if d.get("nightmare",false): return
+	var previous:bool=d.get("nightmare",false)
+	if previous and d.get("forest_balance",0)>=2: return
+	d.forest_balance=2
 	d.nightmare=true
 	# Keep elapsed roll time, including the original invulnerability window.
-	if d.get("roll_cd",0.)>0.:
+	if not previous and d.get("roll_cd",0.)>0.:
 		d.roll_cd+=Motion.cooldown(d)-OLD_ROLL_PERIOD
-	if not d.boss_dead and d.layout.get("open_field",false):
+	if not previous and not d.boss_dead and d.layout.get("open_field",false):
 		d._bind_forest_guardians=true
 	for id in d.enemies:
 		var e:Dictionary=d.enemies[id]
@@ -22,8 +24,10 @@ static func upgrade(d:Dictionary) -> void:
 			continue
 		var stats:Dictionary=Enemies.TYPES[e.kind]
 		var base:float=stats.hp*(1.+Enemies.LEVEL_STEP*(d.floor-1))
+		var health:=Nightmare.health(base,stats.rank)
+		if e.max_hp==health: continue
 		var fraction:=float(e.hp)/maxf(1.,e.max_hp)
-		e.max_hp=Nightmare.health(base,stats.rank)
+		e.max_hp=health
 		e.hp=e.max_hp*fraction
 
 static func bind_guardians(d:Dictionary) -> void:

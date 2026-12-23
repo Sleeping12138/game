@@ -1,7 +1,8 @@
 extends RefCounted
 ## The save holds all mutable records. Scene references never enter the snapshot.
 const Stats=preload("res://data/enemies.gd")
-const Skills=preload("res://data/forest_actions.gd").SKILLS
+const Timing=preload("res://data/forest_actions.gd")
+const Skills=Timing.SKILLS
 const Motion=preload("res://data/movement.gd")
 const Nightmare=preload("res://data/nightmare.gd")
 const Hit=preload("res://data/hit_reaction.gd")
@@ -16,6 +17,8 @@ const FLIERS=["giant_hornet","cursed_raven"]
 # Per-type overrides for the fourth cut. Generics share the lab values.
 const AIR_GRAVITY:=20.
 const AIR_PROFILE={
+	"cursed_bear":{"resist":.7,"knock":.24},
+	"bell_keeper":{"resist":.53,"knock":.4},
 	"stone_giant":{"immune":true,"knock":0.},
 	"old_treant":{"resist":.4,"knock":.55},
 	"briar_rider":{"resist":.65,"knock":.28},
@@ -52,6 +55,8 @@ func attach(combat):
 func init_actor(e:Dictionary):
 	e.merge({"cool":{},"phase":1,"skill":0,"age":0.,"cast":0,"previous":0,"repeats":0,
 		"patrol_leg":0,"patrol_pause":0.,
+		"v":ZERO,"fall":0.,"down":0.,"pull":0.,"grace":0.,"glide":0.,
+		"poise":100.,"guard_break":0.,
 		"shield":0.,"shield_by":"","exposed":0.,"eggs":0,"used_once":false,"follow":0,"follow_for":0.,
 		"first_tide":false,"first_silver":false,"silver_last":false,"wall_dash":false,
 		"wait":0.,"unreachable":0.,"repeat_step":-1.,"after_tongue":0.,"after_silk":0.})
@@ -130,20 +135,28 @@ func remove_casts(e:Dictionary):
 	e.cast=0
 
 func despawn_young(e:Dictionary):
-	if e.kind not in ["broodmother","morgas"]: return
+	if e.kind not in ["broodmother","morgas","goblin_matron"]: return
 	for baby in d.enemies.values():
 		if baby.owner==e.id and not baby.dead:
 			baby.erase("v3_air")
+			c.cc.release(baby)
 			baby.dead=true
 			baby.aggro=false
 			remove_casts(baby)
 			c._retire(baby.id)
 
+func spore_cloud(at:Vector3):
+	if not s.has("spores"): s.spores=[]
+	s.spores.append({"center":ground(at),"left":3.5})
+
 func on_death(e:Dictionary):
+	c.cc.release(e)
 	e.erase("v3_air")
 	remove_casts(e)
 	despawn_young(e)
 	if s.raven==e.id: clear_mark()
+	if e.kind=="toxic_mushroom" and d.get("nightmare",false):
+		spore_cloud(e.pos)
 	if e.rank==2:
 		clear_conditions()
 		s.bolts.clear()
@@ -167,11 +180,14 @@ func _land_enemy(e:Dictionary):
 
 func disengage(e:Dictionary):
 	_land_enemy(e)
+	c.cc.release(e,true)
 	remove_casts(e)
 	despawn_young(e)
 	if e.dead: return
 	if s.raven==e.id: clear_mark()
 	e.aggro=false
+	e.erase("charge_again")
+	e.erase("repeat_pounce")
 	e.erase("patrol_to")
 	e.mode="idle"
 	e.skill=0
@@ -191,6 +207,7 @@ func close_field():
 		if e.rank!=2 and not e.dead and (e.aggro or e.cast!=0 or e.mode!="idle"): disengage(e)
 	for a in s.casts: clear_guard(a)
 	s.casts.clear()
+	s.erase("spores")
 	s.bolts.clear()
 	clear_conditions()
 
@@ -221,6 +238,10 @@ func begin(dt:float):
 func _conditions(dt:float):
 	for k in ["web_immunity","poison_immunity"]: s[k]=maxf(0.,s[k]-dt)
 	var rolling:=Motion.phase(d.roll_cd,Motion.cooldown(d))>=0.
+	if d.ult>0. or s.get("art_invincible",false):
+		s.pull=0.
+		s.knock=ZERO
+	if d.ult>0.: s.web=0.
 	if s.web>0.:
 		s.web-=dt
 		if s.web<EPS or (s.rolling and not rolling):
@@ -236,7 +257,7 @@ func _conditions(dt:float):
 		if s.poison_next<=EPS:
 			s.poison-=1
 			s.poison_next+=1.
-			if not Hit.immune(s):
+			if not Hit.immune(s) and not s.get("art_invincible",false):
 				var dealt:float=c.run.hurt(2.)
 				if dealt>0.:
 					s.cause="poison"
@@ -260,19 +281,20 @@ func _conditions(dt:float):
 			s.pull-=delta
 
 func apply_web():
+	if d.ult>0. or s.get("art_invincible",false): return
 	if d.get("nightmare",false) and s.pull>0.: return
 	if s.web<=0. and s.web_immunity<=0. and not Motion.evading(d.roll_cd,Motion.cooldown(d)) and not Hit.immune(s):
 		s.web=1.8
 
 func poison():
-	if s.poison_immunity>0.: return
+	if s.poison_immunity>0. or s.get("art_invincible",false): return
 	if s.poison<=0:
 		s.poison_age=0.
 		s.poison_next=1.
 	s.poison=3
 
 func nightmare_hit(e:Dictionary,action:int,raw:float,axis:Vector3)->bool:
-	if c._hero_safe or d.hp<=0.: return false
+	if c._hero_safe or d.hp<=0. or s.get("art_invincible",false): return false
 	if d.get("nightmare",false) and not e.get("tutorial",false):
 		raw*=Nightmare.DAMAGE_SCALE[e.rank]
 		if e.rank==2 and action in [34,38] and Nightmare.blessed(d,"briar_rider"):
@@ -287,6 +309,8 @@ func nightmare_hit(e:Dictionary,action:int,raw:float,axis:Vector3)->bool:
 func hit_hero(a:Dictionary,e:Dictionary,slot:=0):
 	if a.hits.has(slot) or c._hero_safe or d.hp<=0.: return
 	a.hits[slot]=false
+	# Different projectiles may land together even with separated windups.
+	if d.get("nightmare",false) and not d.locked and d.elapsed<s.get("next_field_hit",0.): return
 	var action:int=a.id
 	var raw:float=Skills[action].power
 	if action==38 and slot==0: raw=Skills[34].power
@@ -295,8 +319,12 @@ func hit_hero(a:Dictionary,e:Dictionary,slot:=0):
 	if not nightmare_hit(e,action,raw,axis): return
 	a.hits[slot]=true
 	a.hit=true
-	if action in [5,6,8,17,24]: poison()
-	if action==3 and s.pull<=0. and (not d.get("nightmare",false) or s.web<=0.):
+	if d.get("nightmare",false) and not d.locked: s.next_field_hit=d.elapsed+.20
+	if d.ult<=0. and action==37 and slot==1 and e.phase==1 and d.get("nightmare",false):
+		s.knock=axis.normalized()*5.
+	if action in [5,6,8,17,24,41]: poison()
+	if action==52 and d.ult<=0.: s.knock=axis*6.
+	if d.ult<=0. and action==3 and s.pull<=0. and (not d.get("nightmare",false) or s.web<=0.):
 		s.pull=clampf(flat(e.pos-hero.global_position).length()-.9,0.,1.2)
 		s.pull_dir=flat(e.pos-hero.global_position).normalized()
 	if action==7:
@@ -309,11 +337,18 @@ func hit_hero(a:Dictionary,e:Dictionary,slot:=0):
 
 func interrupt(e:Dictionary,seconds:float):
 	var a:=active(e)
-	if not a.is_empty() and not (a.released and a.id in [25,26,31]):
+	if not a.is_empty() and not (a.released and a.id in [25,26,31,49]):
 		a.broken=0.
 		a.duration=a.t+.55
+		# Linked windups are cancelled along with their parent. Once
+		# detached, each egg can still be broken independently.
+		for echo in s.casts:
+			if echo.get("parent_cast",-1)==a.uid and not echo.released:
+				echo.duration=0.
+	if e.skill==22: e.erase("charge_again")
+	e.erase("repeat_pounce")
 	if e.skill==13: e.cool[14]=maxf(e.cool.get(14,0.),seconds+.6)
-	if e.skill in [1,4,17,20]:
+	if e.skill in [1,4,17,20,51]:
 		e.pos=ground(e.pos)
 	e.cast=0
 	e.stun=maxf(e.stun,seconds)
@@ -324,6 +359,9 @@ func interrupt(e:Dictionary,seconds:float):
 	e.strike=0.
 
 func defend(e:Dictionary,amount:float,ordinary:bool)->float:
+	if ordinary and e.skill in [46,47] and e.mode=="wind" and flat(hero.global_position-e.pos).normalized().dot(e.face)<-.38:
+		interrupt(e,1.35)
+		c.fx.burst(e.pos+Y*.92-e.face*.69,Color("ffda49"),12)
 	if ordinary and e.skill==31 and e.mode=="wind":
 		interrupt(e,1.6)
 	if e.skill==10 and e.mode=="act":
@@ -344,6 +382,19 @@ func defend(e:Dictionary,amount:float,ordinary:bool)->float:
 func hit_objects(reach:float,face:Vector3,origin:Vector3):
 	# Only an ordinary sword stroke can sever the silk anchors or smash a sac.
 	for a in s.casts:
+		if a.id==49 and a.released and not a.done and a.broken<0.:
+			# Cut the nearest reachable portion of the cord, including its middle.
+			for j in range(-9,10):
+				var strand:=ground(a.point+Y.cross(a.face)*Timing.WIRE_HALF*(j/9.))+Y*.37
+				var to_wire:=flat(strand-origin)
+				if to_wire.length()>reach+.15 or absf(strand.y-origin.y)>1.15: continue
+				if to_wire.length()>.2 and to_wire.normalized().dot(face)<Stats.SWORD_DOT: continue
+				if not c.melee_line(origin,strand): continue
+				a.broken=0.
+				a.duration=a.t+.55
+				c._hero_hit=true
+				c.fx.burst(strand,Color("ff7660"),8)
+				break
 		if not a.id in [25,26] or a.broken>=0. or not a.released or a.done: continue
 		for i in a.health.size():
 			var key:="fx_%d_%d"%[a.uid,i]

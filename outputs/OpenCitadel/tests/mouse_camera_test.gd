@@ -103,7 +103,7 @@ func play():
 	for dy in [-5000.,5000.]:
 		orbit(Vector2(0,dy))
 		await frames(24)
-		check(cam.basis.z.y>.48 and cam.basis.z.y<.98,"pitch stays above ground and below vertical")
+		check(cam.basis.z.y>=sin(deg_to_rad(22.))-.001 and cam.basis.z.y<.98,"pitch stays above ground and below vertical")
 	for i in 24: button(MOUSE_BUTTON_WHEEL_UP)
 	check(cam.size>span*.5 and cam.size<span*.6,"zoom has a close limit")
 	button(MOUSE_BUTTON_MIDDLE)

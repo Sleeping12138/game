@@ -1,8 +1,20 @@
 # 城堡原野试玩 · DuskKeep
 
-[OpenCitadel](outputs/OpenCitadel/project.godot) 是本项目唯一的开发、测试与打包工程。游戏采用 Godot 4.8 和 GDScript，幽暗森林已接入 10 种普通怪物、4 种精英和三阶段首领幽林鹿神·莫尔加斯，战斗包含 [38 个招式](Docs/Monsters/第一层-幽暗森林-怪物技能设计.md)。
+## 0.5.2 · 幽暗森林高树与新视角
 
-[操作与打包](outputs/OpenCitadel/README.md) · [旧版怪物图鉴存档](Docs/Monsters/README.md) · [开发进度](outputs/OpenCitadel/DEVELOPMENT_PROGRESS.md) · [测试记录](outputs/OpenCitadel/TEST_REPORT.md)
+双击桌面「城堡原野试玩」，进入幽暗森林即可看到新视角。继续游戏也生效。按住鼠标右键拖动可绕开前景，滚轮缩放，中键恢复默认构图。
+
+[湖岸实拍](Docs/Screenshots/OpenCitadel-canopy-hud.jpg) · [木桥实拍](Docs/Screenshots/OpenCitadel-canopy-bridge.jpg) · [操作说明](outputs/OpenCitadel/README.md) · [验收记录](outputs/OpenCitadel/TEST_REPORT.md)
+
+## 0.5.1 · 战士重击与瞬斩
+
+双击桌面「城堡原野试玩」进入原野。J 蓄满 1.5 秒，朝敌人松手。学会瞬斩后，在剑落地时按对应技能键，余震结束就能穿敌直刺。还有一层充能时，可按住反方向再次施放。
+
+[八帧实拍](Docs/Screenshots/OpenCitadel-strikes.jpg) · [电脑与触屏操作](outputs/OpenCitadel/README.md) · [Windows 和 Android 构建目录](outputs/OpenCitadelBuild/) · [测试报告](outputs/OpenCitadel/TEST_REPORT.md)
+
+[OpenCitadel](outputs/OpenCitadel/project.godot) 是本项目唯一的开发、测试与打包工程。游戏采用 Godot 4.8 和 GDScript，幽暗森林已接入 15 种普通怪物、6 种精英和四阶段首领幽林鹿神·莫尔加斯。图鉴收录 56 招，含[原有 38 招](Docs/Monsters/第一层-幽暗森林-怪物技能设计.md)和[新增七种怪物的 18 招](Docs/Monsters/幽暗森林-新增七种怪物.md)。
+
+[战士 15 招、拜师与狂刃风暴](outputs/OpenCitadel/README.md) · [旧版怪物图鉴存档](Docs/Monsters/README.md) · [开发进度](outputs/OpenCitadel/DEVELOPMENT_PROGRESS.md) · [测试记录](outputs/OpenCitadel/TEST_REPORT.md)
 
 ## 幽暗森林 · 当前工作区
 
@@ -29,11 +41,13 @@ godot --headless --path outputs/OpenCitadel --import
 godot --path outputs/OpenCitadel
 ```
 
-WASD 移动，连按两次同一方向键并按住可奔跑。J 攻击，K 跳跃（空中再按一次可二段跳），L 翻滚，空格施放大招，E 直接拾取最近一件物品或互动，Tab 打开背包，Esc 暂停。Android 横屏使用摇杆和触屏按钮。
+WASD 移动，连按两次同一方向键并按住可奔跑。J 攻击，K 跳跃（空中再按一次可二段跳），L 翻滚，U、I、O、P 施放战技，C 查看属性，满怒按空格施放狂刃风暴，E 直接拾取最近一件物品或互动，Tab 打开背包，Esc 暂停。Android 横屏使用摇杆和触屏按钮。
 
 电脑端按住鼠标右键拖动，左右旋转视角，上下调整俯角。滚轮缩放，按中键复位。WASD 始终按当前画面方向移动。
 
 ## 背包
+
+[幽暗森林掉落表与 11 件装备试穿](Docs/Monsters/幽暗森林/换装/README.md) · [新背包实拍](Docs/Monsters/幽暗森林/换装/inventory.png)
 
 靠近掉落物按一次 E 即可收入背包。物品栏共 20 格，穿戴中的装备单独放置。拖到空格可换位，拖到角色或对应装备位可穿戴。右键快速使用物品。手机端点选物品后可点操作按钮，也可直接拖动。
 

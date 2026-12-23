@@ -1,0 +1,32 @@
+Use case: stylized-concept
+Create one immaculate Chinese-language item pixel art showcase sheet for DuskKeep's fantasy forest dungeon inventory. This is a flat graphic showing the actual pixel art icons. Landscape orientation, near square 5:4. The pixel art is the star. Exactly 23 isolated loot icons in four ordered rows (5 + 6 + 6 + 6), each with its own small perfectly legible simplified Chinese caption directly centered underneath. Every icon is different. Do not omit a column. Full, even outer margins, horizontal baselines, precise alignment. No numbers, no item counts, no drop rates.
+Art direction: Beautiful authentic hand-clustered 16-bit RPG inventory sprites, designed as if on a compact 22x22 logical pixel canvas per item, scaled up with perfect nearest neighbor. Prominent chunky square pixels at a consistent scale, lively silhouette, deliberate one dark ink pixel contour, tight three-tone hue-shifted ramps with a few sharp ivory specular pixels, lighting from upper left. Objects are brilliantly readable even when tiny. Avoid microdetail, blur, painterly textures, gradients, antialiasing on sprites, realistic lighting and 3D render. Maintain a consistent scale between icons. Weapons each a single complete weapon angled from lower left handle to upper right striking end. 
+Layout: very dark desaturated midnight blue-slate uniform matte background. A restrained old RPG atlas style. Small centered heading "幽暗森林 · 战利品" in warm ivory between two simple short pixel-art gold twigs. Under the title, separate the four horizontal rows with hairline slate rules, each preceded by its small left-aligned section heading. No heavy panels, no individual boxes, no buttons, no landscapes. Keep all icons large with ample negative space. Set each item's EXACT caption in clean bold simplified Chinese, consistent size, using row ink colors below. Chinese captions stay on a single line. Only text on this sheet is the quoted words below and the heading above. Do NOT include the quote marks or any English. 
+Row 1: heading "普通战利品", five equally spaced icons across width with pearl gray captions. Left to right:
+"史莱姆凝胶" luminous plump lime green wobbly jelly mound with suspended bubbles, no face.
+"毒蜂尾针" sharp diagonal black barbed stinger with yellow and black striped base, amber venom droplet at point.
+"古老树皮" broken slab of warm reddish brown curled tree bark with green moss.
+"生锈的徽章" pitted rusty bronze shield-shaped insignia with cracked wing crest and frayed red ribbon.
+"破损的兽牙项链" snapped leather necklace with three little ivory teeth and a red bead, visibly broken at top.
+Row 2: heading "稀有战利品", SIX equal columns with sky blue captions. Left to right:
+"野猪獠牙" one sweeping crescent shaped ivory boar tusk, rough brown root.
+"剧毒腺囊" knotted organic purple membrane venom sac with chartreuse acid bubbling inside, no bottle.
+"古老矿石" jagged charcoal rock with metallic turquoise ore veins.
+"祭祀银币" a single thick shiny silver ancient coin stamped with a crescent.
+"熊王利爪" three long dark hooked bear claws bound at the base by brown fur.
+"破碎铜铃" tilted tarnished bronze bell, broken chunk missing, green patina.
+Row 3: heading "史诗战利品", SIX equal columns with lilac captions. Left to right:
+"黄金獠牙" ornate gleaming golden curved boar tusk with a ruby-studded band.
+"蛛母之眼" sinister round brilliant scarlet eye with vertical black slit pupil and dark purple chitin rim.
+"大地核心" hovering fractured dark stone polyhedron with blazing orange magma cracks, small orbiting rock chips.
+"黄金祭祀面具" archaic gold goblin mask with pointed ears, emerald brow gem and narrow eyes.
+"完整的熊王皮" whole brown pelt laid out flat with bear head above, pale chest patch and four paw ends.
+"亡魂结晶" elongated faceted icy cyan ghost crystal containing a tiny pale spectral face.
+Row 4: heading "专属武器", SIX equal columns with amber captions. Left to right:
+"獠牙骑士枪" single long knight lance with ivory tusk point, brass flared guard and red pennant.
+"蛛牙长剑" one slender acid green longsword with purple spider-fang crossguard.
+"碎山巨锤" huge rectangular obsidian rock maul with orange lava cracks on stout haft.
+"血祭重剑" single heavy broad crimson greatsword, blackened spine and golden winged crossguard.
+"熊王战斧" one heavy steel bearded battle axe with fur and leather haft and claw motifs.
+"丧钟巨镰" one spectral scythe with a distinct long curved icy turquoise blade and a small brass bell hanging near blade.
+Ensure especially that the last three rows each have SIX correctly captioned subjects in the exact order. No other text.

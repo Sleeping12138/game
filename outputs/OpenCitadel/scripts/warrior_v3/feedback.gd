@@ -26,8 +26,6 @@ var wheel := false
 var life := .22
 var stroke := .2
 var tone := GOLD
-var budget := 0.
-var ring_timer := 0.
 var last_flash := -1.
 var flare_age := 1.
 var grounded_cut := false
@@ -35,7 +33,6 @@ var flare_at := Vector3.ZERO
 var flare_id := 0
 const FLARE_LIFE := .082
 var particles := []
-var rings := []
 var rubble := []
 
 func setup(owner_combat) -> void:
@@ -78,9 +75,6 @@ func cut() -> void:
 	particles.clear()
 	flare_age=1.
 	rubble.clear()
-	rings.clear()
-	budget = 0.
-	ring_timer = 0.
 	last_flash = -1.
 	dirt.visible_instance_count = 0
 	if ribbon.get_surface_count(): ribbon.clear_surfaces()
@@ -88,25 +82,13 @@ func cut() -> void:
 func update(dt:float, state:Dictionary, spec, points:PackedVector3Array, impact:bool) -> void:
 	clock += dt
 	var id := int(state.get("action",0))
-	var charging := id==0 and bool(state.get("charging",false))
-	if id or charging:
-		tier = Quality.read(combat.run.settings)
-		var at:Vector3 = combat.player.global_position
-		var face:Vector3 = combat.player.face
-		var ratio := clampf(state.get("ratio",0.),0.,1.)
-		if points.size()>=4:
-			if charging: _gather(at,face,points[2],ratio,dt)
-			if id and spec:
-				_sample(dt,state,spec,points,at,face)
-		if impact and id in [4,5]:
-			# The area check is centered on the feet. The debris kicks up
-			# farther forward, where the weapon strikes the ground.
-			var size := 1.5 if combat.d.ult>0. else 1.
-			if id==5: rings.append([at,(1.32+.84*ratio)*size,0.])
-			_dust(at+face*(.91 if id==5 else .77)*size)
-	if not charging:
-		budget = 0.
-		ring_timer = 0.
+	# The long blade, tremors and charge particles share the skill FX clock.
+	if id and id!=5 and spec:
+		tier=Quality.read(combat.run.settings)
+		var at:Vector3=combat.player.global_position
+		var face:Vector3=combat.player.face
+		if points.size()>=4:_sample(dt,state,spec,points,at,face)
+		if impact and id==4:_dust(at+face*.77*(1.5 if combat.d.ult>0. else 1.))
 	_render(dt)
 
 func _sample(dt:float, state:Dictionary, spec, points:PackedVector3Array, at:Vector3, face:Vector3) -> void:
@@ -200,24 +182,6 @@ func contact(world_point:Vector3,spec,id:=0,leading:=true) -> void:
 			var dir := _random_dir()
 			_spark(world_point+dir*.04,dir*rng.randf_range(4.5,7.5),rng.randf_range(.15,.30),.017,GOLD)
 
-func _gather(at:Vector3,face:Vector3,dst:Vector3,r:float,dt:float) -> void:
-	budget += dt*(22.+r*85.)*(.6+.2*tier)
-	while budget>=1.:
-		budget -= 1.
-		var dir := _random_dir()
-		_spark(dst+dir*(.5+r*.45),-dir*(1.65+r*1.5),.31,.022,GOLD,0.)
-	ring_timer -= dt
-	if ring_timer<=0.:
-		ring_timer = .25-.08*r
-		rings.append([at,.55+r*.33,0.])
-	if tier>0:
-		var right := UP.cross(face)
-		for side in [-1,1]:
-			var theta:float = clock*8.+side*PI*.5
-			var radial := right*cos(theta)+UP*sin(theta)+face*.1*cos(theta*2.)
-			var tangent := UP*cos(theta)-right*sin(theta)
-			_spark(dst+radial*(.36+.17*r),tangent*2.6-radial*1.7,.21,.027,GOLD,0.)
-
 func _dust(at:Vector3) -> void:
 	for i in 5+3*tier:
 		var v := _random_dir()
@@ -260,23 +224,6 @@ func _trail(eye:Vector3) -> void:
 		if tier==Quality.HIGH:
 			_strip(a+x*.55,b+y*.55,left*.011,right*.011,Color(tone,fade*.58))
 
-func _shock(r:Array) -> void:
-	var age:float = r[2]
-	var radius:float = r[1]*(1.-pow(1.-age,3.))
-	var count := 24+tier*12
-	var prev := Vector3.ZERO
-	var rim := Vector3.ZERO
-	for i in count+1:
-		var theta := TAU*i/count
-		var n := Vector3(sin(theta),0,cos(theta))
-		var p:Vector3 = r[0]+n*radius
-		var height:float = combat.world.ground(p)
-		# Keep the ring near its origin's elevation at steps and ravines.
-		p.y += clampf(height-p.y,-.22,.22)+.07
-		if i: _strip(prev,p,rim,n*.044,Color(GOLD,1.-age))
-		rim = n*.044
-		prev = p
-
 func _flare(eye:Vector3) -> void:
 	var right:=UP.cross(eye).normalized()
 	var up:=eye.cross(right)
@@ -308,7 +255,7 @@ func _render(dt:float) -> void:
 		var r:Array = rubble[i]
 		dirt.set_instance_transform(i,Transform3D(Basis(Vector3.RIGHT,r[2]*15.),r[0]))
 	if ribbon.get_surface_count(): ribbon.clear_surfaces()
-	if history.size()<2 and particles.is_empty() and rings.is_empty() and flare_age>=FLARE_LIFE: return
+	if history.size()<2 and particles.is_empty() and flare_age>=FLARE_LIFE: return
 	var camera := get_viewport().get_camera_3d()
 	var eye := camera.global_basis.z if camera else Vector3.BACK
 	ribbon.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -326,9 +273,4 @@ func _render(dt:float) -> void:
 		var width:Vector3 = s[1].cross(eye).normalized()*s[4]*alpha
 		_strip(s[0],end,width,Vector3.ZERO,Color(s[5],alpha))
 		if s[2]<=0.: particles.remove_at(i)
-	for i in range(rings.size()-1,-1,-1):
-		var r:Array = rings[i]
-		r[2] = minf(1.,r[2]+dt*2.62)
-		_shock(r)
-		if r[2]>=1.: rings.remove_at(i)
 	ribbon.surface_end()

@@ -4,7 +4,9 @@ extends "res://forest_skills/ink.gd"
 ## with caster root, recipient feet, optional external status event, and rig.
 const Stats=preload("res://data/enemies.gd")
 const Groups=[preload("res://forest_skills/grove.gd"),preload("res://forest_skills/hunt.gd"),
-	preload("res://forest_skills/elite.gd"),preload("res://forest_skills/morgas.gd")]
+	preload("res://forest_skills/elite.gd"),preload("res://forest_skills/morgas.gd"),preload("res://forest_skills/expansion.gd")]
+const Times=preload("res://data/forest_actions.gd")
+var beat:=Times.AXE_BEAT
 var id:=0
 var t:=0.
 var wind:=0.
@@ -59,6 +61,7 @@ func place(spec:Dictionary,world,trails):
 	_trails=trails
 	surface_sampler=_height
 	lead=spec.lead
+	beat=spec.get("beat",Times.AXE_BEAT)
 	wind=spec.wind
 	flight=spec.get("impact_at",spec.flight)
 	duration=spec.duration
@@ -101,7 +104,7 @@ func configure(spec:Dictionary,skeleton:Skeleton3D=null):
 	id=spec.id
 	bind_rig(skeleton)
 	var group:=0 if id<=10 or id==39 else (1 if id<=20 else (2 if id<=32 else 3))
-	_effect=Groups[group].new()
+	_effect=Groups[4 if id>=40 else group].new()
 	if id==38 and not ghost:
 		ghost=load("res://forest_skills/actors/morgas.glb").instantiate()
 		ghost.scale=Vector3.ONE*Stats.visual_scale("morgas")

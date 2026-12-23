@@ -133,7 +133,7 @@ func outfit(gear):
 	var id=gear.get("weapon",{}).get("id","rust")
 	var key=id
 	for slot in ["head","chest","legs","feet"]:
-		key+="1" if gear.has(slot) else "0"
+		key+="|"+gear.get(slot,{}).get("id","")
 	if key==model_key: return
 	model_key=key
 	if avatar:
@@ -321,10 +321,10 @@ func blade_frame()->Transform3D:
 		return avatar.bones.global_transform*avatar.bones.get_bone_global_pose(avatar.index["Weapon.R"])
 	return weapon.global_transform*Transform3D(GoldWarrior.BLADE_BASIS.inverse(),Vector3.ZERO)
 
-func pose(dt:float,moving:bool,swing:float,ult:bool):
+func pose(dt:float,moving:bool,swing:float,ult:bool,skill_active:=false):
 	clock+=dt
 	body.rotation.y=atan2(-face.x,-face.z)
-	body.scale=Vector3.ONE*(1.5 if ult else 1.0)
+	body.scale=Vector3.ONE
 	var disabled:=HitReaction.locked(combat_state) or (reaction!=null and reaction.death_time>=0.)
 	if disabled:
 		moving=false
@@ -363,7 +363,7 @@ func pose(dt:float,moving:bool,swing:float,ult:bool):
 				flip_motion.sample(flip_age,swing)
 				flip_fx.sample(flip_age,flip_origin,global_position,face,body.scale.y)
 		if swim:
-			swim.update(dt,self,face,moving,not is_on_floor() and velocity.y>0.1,phase>=0.,swing,body.scale.y)
+			swim.update(dt,self,face,moving,not is_on_floor() and velocity.y>0.1,phase>=0.,0.25 if skill_active else swing,body.scale.y)
 		if reaction:
 			reaction.update(dt,self,swim,moving or not is_on_floor(),swing>=0. and swing<.74,phase>=0.)
 	else:
@@ -376,6 +376,9 @@ func pose(dt:float,moving:bool,swing:float,ult:bool):
 			weapon.rotation.y=lerpf(-1.42,1.52,smoothstep(.08,.58,swing))
 			weapon.position.z=-.21-.32*sin(swing*PI)
 		else: weapon.position.z=-.21
+	# Swimming and the get-up pose both restore the socket during animation.
+	if combat_state.has("dropped_weapon"):
+		weapon.hide()
 	flash=maxf(flash-dt,0)
 	lamp.light_color=Color("ff5040") if flash>0 else Color("ffb433" if ult else "ffe2af")
 	lamp.light_energy=6.2 if ult or flash>0 else 1.95

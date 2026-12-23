@@ -1,9 +1,7 @@
-extends "res://scripts/combat/nightmare_boss.gd"
+extends "res://scripts/combat/forest_expansion.gd"
 ## Decision loop. The world gives us an active set, the saved cast list ticks
 ## separately so a web, egg or blessing can outlast the next decision.
 const LEASH=16.
-const NIGHTMARE_LEASH:=25.
-const NIGHTMARE_ATTACKERS:=4
 const CONTROL=[3,7,25]
 const PATROL_RADIUS:=3.6
 const ENTRANCE_RADIUS:=2.
@@ -16,17 +14,18 @@ func can_engage(e:Dictionary)->bool:
 	for ally in c.near:
 		if ally.aggro and not ally.dead and ally.rank<2 and ally.id!=e.id:
 			attackers+=1
-	return attackers<NIGHTMARE_ATTACKERS
+	return attackers<Nightmare.ATTACKERS
 
 func _sense(e:Dictionary)->float:
+	if e.kind=="leaf_mantis" and not e.aggro: return 2.55
 	var radius:float=Stats.TYPES[e.kind].sense
 	if not _nightmare_ai(e): return radius
 	return clampf(radius*1.4,9.,12.)
 
 func _raven_call(e:Dictionary,gap:float)->bool:
-	if s.mark<=0. or gap>16. or e.owner!="" or not _nightmare_ai(e): return false
+	if s.mark<=0. or gap>18. or e.owner!="" or not _nightmare_ai(e): return false
 	var raven:Dictionary=d.enemies.get(s.raven,{})
-	return not raven.is_empty() and not raven.dead and e.pos.distance_to(raven.pos)<=14.
+	return not raven.is_empty() and not raven.dead and e.pos.distance_to(raven.pos)<=17.
 
 func _ally(e:Dictionary,kinds:Array)->Dictionary:
 	var nearest:Dictionary={}
@@ -66,6 +65,7 @@ func _ready_skill(e:Dictionary,id:int)->bool:
 		if s.pull>0.: return false
 		for a in s.casts:
 			if a.id in CONTROL and a.broken<0. and not a.done and (a.t<a.wind+a.flight or a.id==id): return false
+	if id==13 and _nightmare_ai(e) and s.rush_kind==13 and d.elapsed+Skills[13].wind+TRAVEL[13]-s.rush_at<.85: return false
 	if id in [13,20] and s.rush_kind!=id:
 		if absf(s.rush_at-(d.elapsed+Skills[id].wind+TRAVEL[id]))<1.: return false
 	return true
@@ -78,6 +78,31 @@ func _has_young(e:Dictionary)->bool:
 func choose(e:Dictionary,gap:float)->Array:
 	var options:=[]
 	match e.kind:
+		"jade_serpent":
+			if gap<=2.1: options.append(40)
+			if gap>=1.5 and gap<=6.: options.append(41)
+		"goblin_berserker":
+			if not e.get("frenzy",false) and e.hp<=.4*e.max_hp: options.append(43)
+			if gap<=2.12: options.append(42)
+		"leaf_mantis":
+			if gap<=2.55: options.append(44)
+			if gap<=4.3: options.append(45)
+		"thunder_newt":
+			if gap<=3.6: options.append(47)
+			if gap>=1.4 and gap<=6.8: options.append(46)
+		"cursed_scarecrow":
+			if gap>=2. and gap<=5.4 and not has_cast(49): options.append(49)
+			if gap<=7.: options.append(48)
+		"cursed_bear":
+			if not e.get("awakened",false) and e.hp<=.5*e.max_hp: options.append(53)
+			if e.get("repeat_pounce",false) or (gap>2.7 and gap<=6.5): options.append(51)
+			if gap<=3.25 and e.previous!=52: options.append(52)
+			if gap<=5.: options.append(50)
+		"bell_keeper":
+			if gap<=3.15: options.append(54)
+			if gap>=2. and gap<=7. and e.previous!=55: options.append(55)
+			if gap<=6. and e.previous!=56: options.append(56)
+			if gap>=2. and gap<=7. and 55 not in options: options.append(55)
 		"moss_slime":
 			if not e.used_once and e.hp<=e.max_hp*.5: options.append(2)
 			if gap>=1. and gap<=3.: options.append(1)
@@ -114,20 +139,23 @@ func choose(e:Dictionary,gap:float)->Array:
 				if gap>=2. and gap<=6.: options.append(19)
 				if gap<=2.: options.append(20)
 		"briar_rider":
+			if e.get("charge_again",false) and gap>=1. and gap<=9.: options.append(22)
 			if e.follow==23 and gap<=3. and e.face.dot(flat(hero.global_position-e.pos).normalized())<0.: options.append(23)
-			if gap>=3. and gap<=8.: options.append(22)
+			if gap>=3. and gap<=8. and 22 not in options: options.append(22)
 			if gap<=2.3: options.append(21)
 		"broodmother":
 			var earned:=int(e.hp<=e.max_hp*.7)+int(e.hp<=e.max_hp*.35)
+			if e.get("enraged",false): earned=2
 			if e.eggs<earned and not has_cast(26) and not _has_young(e): options.append(26)
 			if gap<=2.2: options.append(24)
 			if gap<=6.: options.append(25)
 		"spiderling":
 			if gap<=1.05: options.append(39)
 		"stone_giant":
+			if e.get("enraged",false) and gap<=6.: options.append(28)
 			if gap>=4. and gap<=8.: options.append(29)
 			if gap<=3.: options.append(27)
-			if gap<=6.: options.append(28)
+			if gap<=6. and 28 not in options: options.append(28)
 		"goblin_matron":
 			if not has_cast(31): options.append(31)
 			if gap<=4.: options.append(32)
@@ -166,7 +194,10 @@ func boss_choice(e:Dictionary,gap:float)->Array:
 func _phase(e:Dictionary):
 	var nightmare:bool=d.get("nightmare",false)
 	var thresholds:=Nightmare.BOSS_PHASES if nightmare else [.60,.30]
-	var stage:=3 if e.hp<=e.max_hp*thresholds[1] else (2 if e.hp<=e.max_hp*thresholds[0] else 1)
+	var stage:=1
+	for threshold:float in thresholds:
+		if e.hp>e.max_hp*threshold: break
+		stage+=1
 	if stage<=e.phase: return
 	# Finish just the currently active hit. No pending second hit or ghost
 	# survives a threshold. An attack that has not released is cancellable.
@@ -276,7 +307,7 @@ func _notice(e:Dictionary,gap:float,dt:float)->bool:
 		e.lost=0.
 	else: e.lost+=dt
 	var hard:=_nightmare_ai(e)
-	var leash:=NIGHTMARE_LEASH if hard else LEASH
+	var leash:=Nightmare.LEASH if hard else LEASH
 	if e.lost>=3.25 or gap>leash or flat(h-e.home).length()>(leash if hard else leash+1.):
 		disengage(e)
 		return false
@@ -316,6 +347,7 @@ func _next_patrol(e:Dictionary):
 	e.patrol_pause=1.
 
 func _patrol(e:Dictionary,dt:float):
+	if e.kind=="leaf_mantis": return
 	if e.dead or e.owner!="" or e.aggro or d.locked or e.mode!="idle" or e.cast or e.stun>0. or e.wait>0.: return
 	if e.patrol_pause>0.:
 		e.patrol_pause=maxf(0.,e.patrol_pause-dt)
@@ -325,7 +357,7 @@ func _patrol(e:Dictionary,dt:float):
 		if not e.has("patrol_to"): return
 	var delta:=flat(e.patrol_to-e.pos)
 	var speed:=.8 if e.rank==2 else clampf(Stats.TYPES[e.kind].speed*.5,.7,1.6)
-	if _nightmare_ai(e) and e.rank<2: speed*=1.2
+	if _nightmare_ai(e) and e.rank<2: speed*=Nightmare.SPEED
 	var motion:=delta.limit_length(dt*speed)
 	# Even when the aggro cap is full, don't let an idle walker overlap
 	# the player. Monster bodies only collide with the map.
@@ -361,9 +393,18 @@ func _formation_target(e:Dictionary,gap:float)->Vector3:
 			partner=_ally(e,["goblin_guard"])
 			offset=6.
 		"forest_wolf":
-			partner=_ally(e,["cursed_raven","briar_rider","old_treant","venom_spider","goblin_guard"])
+			partner=_ally(e,["forest_wolf","cursed_raven","briar_rider","old_treant","venom_spider","goblin_guard"])
 			offset=3.
+		"goblin_matron":
+			if gap>3.: return h
+			partner=_ally(e,["goblin_guard","stone_giant","briar_rider","broodmother"])
+			offset=4.
 		"fen_frog":
+			for cloud in s.get("spores",[]):
+				var site:Vector3=cloud.center
+				if gap>3. and cloud.left>1.2 and e.pos.distance_to(site)<4. and h.distance_to(site)<5. and continuous(e.pos,site):
+					if e.pos.distance_to(site)>.5: return site
+					return h
 			partner=_ally(e,["goblin_archer","goblin_guard","toxic_mushroom","forest_wolf","old_treant"])
 			offset=2.8
 		_: return h
@@ -374,7 +415,10 @@ func _formation_target(e:Dictionary,gap:float)->Vector3:
 	if e.kind=="forest_wolf":
 		if facing<.5 or gap<=2.45: return h
 		axis=Y.cross(axis)
-		if axis.dot(current)<0.: axis=-axis
+		if partner.kind=="forest_wolf":
+			if e.id<partner.id: axis=-axis
+		elif axis.dot(current)<0.: axis=-axis
+	elif e.kind=="goblin_matron": offset=minf(5.,flat(partner.pos-h).length()+1.)
 	elif facing<=0.: return h
 	elif e.kind=="fen_frog" and (gap<=3. or facing>.94): return h
 	var goal:=ground(h+axis*offset)
@@ -387,7 +431,7 @@ func _formation_target(e:Dictionary,gap:float)->Vector3:
 func _steer(e:Dictionary,dt:float,gap:float,focus:Vector3):
 	var speed:float=Stats.TYPES[e.kind].speed
 	var hard:=_nightmare_ai(e)
-	if hard: speed=3.5 if e.rank==2 else speed*1.2
+	if hard: speed=3.85 if e.rank==2 else speed*Nightmare.SPEED
 	var dir:=flat(focus-e.pos).normalized()
 	if dir.length_squared()<.1: dir=e.face
 	var retreat:bool=(e.kind=="moss_slime" and gap<1.25) or (e.kind=="giant_hornet" and gap<1.65) or (e.kind=="goblin_archer" and gap<3.3)
@@ -397,13 +441,15 @@ func _steer(e:Dictionary,dt:float,gap:float,focus:Vector3):
 		if (e.repeats>=2 or e.repeat_step>0.) and e.previous==33 and gap<3.3: retreat=true
 	if e.kind=="spiderling": limit=.68
 	if e.kind=="cursed_raven" and s.raven==e.id and s.mark>0.: return
-	if retreat:
+	if hard and e.kind=="goblin_matron" and gap<3. and focus!=hero.global_position:
+		dir=flat(focus-e.pos).normalized()
+	elif retreat:
 		dir=-dir
 	elif gap<limit and e.lost<=0.:
 		dir=dir.rotated(Y,PI*.5)
 		speed*=.26
 	elif c.trails and e.rank!=2:
-		dir=c.trails.direction(e,focus,NIGHTMARE_LEASH if hard else LEASH,Stats.TYPES[e.kind].r>.55)
+		dir=c.trails.direction(e,focus,Nightmare.LEASH if hard else LEASH,Stats.TYPES[e.kind].r>.55)
 	if dir.is_zero_approx():
 		if e.rank<2 and e.owner=="" and gap>1.:
 			e.unreachable+=dt
@@ -439,6 +485,7 @@ func launch_enemy(e:Dictionary,height:float,direction:Vector3)->bool:
 	if body.test_move(body.global_transform,Y*.04): return false
 	var cast:=active(e)
 	if cast.get("released",false) and cast.id in SHOTS: e.cast=0
+	c.cc.release(e)
 	interrupt(e,profile.get("stun",.33))
 	e.follow=0
 	e.stride=0.
@@ -491,12 +538,29 @@ func _fly_enemy(e:Dictionary,dt:float):
 		e.stun=maxf(e.stun,dt)
 		sync_air_shape(e)
 
+func _enrage(e:Dictionary):
+	e.enraged=true
+	c.fx.burst(e.pos+Y,Color("ff4932"),22)
+	if e.kind!="goblin_matron": return
+	var count:=0
+	for i in 8:
+		var dir:Vector3=e.face.rotated(Y,i*PI/4.)
+		var site:=ground(e.pos+dir*2.6)
+		if site.distance_to(hero.global_position)<1.7 or in_bounds(site): continue
+		if not _room_for(e,site) or not continuous(e.pos,site): continue
+		var guard:Dictionary=c.spawn_enemy("escort_%s_%d"%[e.id,count],"goblin_guard",site,e.id)
+		guard.wait=.9+.4*count
+		c.fx.burst(site+Y*.5,Color("ffbc55"),12)
+		count+=1
+		if count==2: break
+
 func _think(e:Dictionary,dt:float):
 	e.clock+=dt
 	for key in ["stun","flash","weaken","wait","exposed","after_silk","after_tongue","follow_for"]:
 		e[key]=maxf(0.,e[key]-dt)
 	for key in e.cool: e.cool[key]=maxf(0.,e.cool[key]-dt)
 	if e.repeat_step>0.: e.repeat_step=maxf(0.,e.repeat_step-dt)
+	if c.cc.advance(e,dt): return
 	if e.has("v3_air"):
 		_fly_enemy(e,dt)
 		return
@@ -509,8 +573,16 @@ func _think(e:Dictionary,dt:float):
 		e.erase("patrol_to")
 		e.stride=0.
 		e.face=flat(hero.global_position-e.pos).normalized()
+	if e.kind not in ["cursed_bear","bell_keeper"] and e.rank==1 and _nightmare_ai(e) and e.hp<=e.max_hp*Nightmare.RAGE_THRESHOLD and not e.get("enraged",false):
+		_enrage(e)
 	if e.mode=="phase":
 		e.time-=dt
+		if e.phase==4:
+			if e.time<=FINAL_OPENING:
+				e.exposed=maxf(0.,e.time)
+				e.nightmare_cue="鹿神虚弱   ·   破甲 %.1f 秒"%maxf(0.,e.time)
+			elif e.time<=FINAL_END+FINAL_OPENING-FINAL_WAVE_START:
+				e.nightmare_cue="末怒根浪   ·   进入中心金圈或起跳"
 		if e.time<=EPS: _rest(e)
 		return
 	if e.stun>0.: return
@@ -526,13 +598,27 @@ func _think(e:Dictionary,dt:float):
 		walk(e,e.recoil*dt)
 		e.recoil=e.recoil.move_toward(ZERO,dt*19.)
 	if e.wait>0.: return
-	if e.follow_for<=0.: e.follow=0
+	if e.follow_for<=0.:
+		e.follow=0
+		e.erase("charge_again")
 	var focus:Vector3=e.last if e.lost>0. else hero.global_position
 	if e.lost<=0.:
-		if _nightmare_ai(e) and not d.locked and e.owner=="": focus=_formation_target(e,gap)
+		if _nightmare_ai(e) and (not d.locked or e.owner=="morgas"): focus=_formation_target(e,gap)
+		if e.kind=="goblin_matron" and gap<2.2 and focus!=hero.global_position and not _ready_skill(e,31):
+			_steer(e,dt,gap,focus)
+			return
 		for id in choose(e,gap):
 			if id in [3,13] and focus!=hero.global_position: continue
 			var target:Vector3=s.marked_at if id==20 and s.raven==e.id and s.mark>0. else hero.global_position
+			if id==10 and focus!=hero.global_position:
+				var intercept:Vector3=flat(focus-e.pos)
+				if intercept.dot(flat(target-e.pos))>0.: target=focus
+			if _nightmare_ai(e) and id in [7,11,25]:
+				var motion:=flat(hero.velocity)
+				# Commit once, before the warning. No steering after release.
+				if id==11 or motion.dot(target-e.pos)>0.:
+					var ahead:=ground(target+(motion*.48).limit_length(1.9))
+					if dry(ahead) and c.clear_line(e.pos+Y,ahead+Y*.65): target=ahead
 			if launch(e,id,target): return
 	_steer(e,dt,gap,focus)
 

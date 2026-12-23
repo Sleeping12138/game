@@ -4,6 +4,9 @@ const Storage = preload("res://scripts/run/store.gd")
 const EnemyData = preload("res://data/enemies.gd")
 const VERSION = 1
 
+# The combat controller snapshots active gestures before the store serializes d.
+signal saving
+
 var settings := {"revision":0, "keys":{}, "volume":0.65, "shake":true, "fullscreen":false, "language":"zh_CN"}
 var profile := {"revision":0, "heroes":["warrior"], "unlocks":[], "achievements":[], "history":[], "ended":{}, "active":{}, "catalog":{}, "difficulty":1}
 var _store
@@ -27,7 +30,7 @@ func new_game(run_seed: int, hero: String = "warrior") -> void:
 	for key in profile.unlocks:
 		if key in EQUIPMENT and key not in pool:
 			pool.append(key)
-	d = {"run_id":id, "revision":0, "version":VERSION, "seed":run_seed, "pool":pool, "floor":0, "nightmare":true}
+	d = {"run_id":id, "revision":0, "version":VERSION, "seed":run_seed, "pool":pool, "floor":0, "nightmare":true, "forest_balance":2}
 	message = ""
 	_create_hero(hero)
 	_next_floor()
@@ -37,7 +40,7 @@ func _next_floor() -> void:
 	d.floor += 1
 	d.merge({
 		"pos":Vector3.ZERO, "safe_pos":Vector3.ZERO, "face":Vector3.FORWARD,
-		"motion":Vector3.ZERO, "jumps":0, "roll_cd":0.,
+		"motion":Vector3.ZERO, "jumps":0, "roll_cd":0., "ult":0.0,
 		"objects":{}, "layout":{}, "enemies":{}, "seen":{}, "combat":{}, "defeated":{},
 		"locked":false, "boss_dead":false, "flawless":false, "angel":false,
 		"choices":{}, "refreshes":0, "stock":[], "angel_rolled":false
@@ -86,6 +89,7 @@ func _write_profile() -> bool:
 func save() -> bool:
 	if d.is_empty() or d.run_id in profile.ended or d.hp <= 0.0:
 		return false
+	saving.emit()
 	d.revision += 1
 	d.rng = [_loot.state, _combat.state, _world.state]
 	for group in [d.bag, d.gear.values(), d.skills]:
@@ -121,12 +125,28 @@ func restore() -> bool:
 	if saved.is_empty():
 		return false
 	d = saved
+	_restore_skills()
 	EnemyData.discard_retired(d)
 	_loot.state = d.rng[0]
 	_combat.state = d.rng[1]
 	_world.state = d.rng[2]
 	message = ""
 	return true
+
+func _restore_skills() -> void:
+	# Old wave/spin/dash/roar IDs map directly to the corresponding new moves.
+	# Never turn the discarded timed transformation into a free storm.
+	var active: int = d.combat.get("arts", {}).get("id", 0)
+	if active != Arts.U:
+		d.ult = 0.0
+	if active != 11 and d.combat.get("art_invincible", false):
+		d.combat.erase("art_invincible")
+	d.blood = maxf(0.0, d.get("blood", 0.0))
+	for skill in d.skills:
+		var cap: int = SKILLS[skill.id].cap
+		skill.charges = clampi(skill.get("charges", cap), 0, cap)
+		if cap > 1 and skill.charges < cap and skill.cd <= 0.0:
+			skill.cd = cooldown(skill)
 
 func _recover_result() -> void:
 	# 若上一次在写完终态、写入档案前退出，重放未完成结算。
@@ -184,6 +204,20 @@ func _pay(coins: int) -> bool:
 	d.spent += coins
 	return true
 
+# Like the shop, distance and visibility are checked by the interaction controller.
+func study(id: String) -> bool:
+	if id not in SKILLS or SKILLS[id].hero != d.hero:
+		return _fail("此招无法学习")
+	if not _skill(id).is_empty():
+		return _fail("已学会此招")
+	if d.skills.size() >= Def.MAX_SKILLS:
+		return _fail("四个技能槽已满，本局无法替换")
+	var info: Dictionary = SKILLS[id]
+	if not _pay(info.price):
+		return false
+	d.skills.append({"id":id, "level":1, "cd":0.0, "charges":info.cap})
+	return _ok(tr("学会 · ") + tr(info.title))
+
 func _random_gear() -> Dictionary:
 	return make_gear(_pick(d.pool))
 
@@ -197,6 +231,8 @@ func price(item: Dictionary) -> int:
 	return int(ceil(sale_price(item) * 1.4))
 
 func sale_price(item: Dictionary) -> int:
+	if item.get("kind") == "trophy":
+		return ForestLoot.PRICES[item.quality] * item.count
 	if item.get("kind") != "gear":
 		return 0
 	return EQUIPMENT[item.id].sale + floori(item.paid * Def.REFUND)
@@ -225,8 +261,8 @@ func buy(index: int) -> bool:
 
 func sell(index: int) -> bool:
 	var item := _bag_item(index)
-	if item.get("kind") != "gear":
-		return _fail("商店只收购背包内的装备")
+	if item.get("kind") not in ["gear", "trophy"]:
+		return _fail("商店收购装备和战利品")
 	var value := sale_price(item)
 	d.bag.remove_at(index)
 	earn(value)
@@ -238,6 +274,8 @@ func forge_cost(item: Dictionary) -> int:
 	return Def.FORGE_COSTS[item.level]
 
 func forge(item: Dictionary) -> bool:
+	if disarmed() and is_same(item, d.gear.weapon):
+		return _fail("请先拾回武器")
 	var cost := forge_cost(item)
 	if cost < 0:
 		return _fail("已达强化上限")
@@ -296,6 +334,13 @@ func kill(id: String, kind: String, rank: int, pos: Vector3, angel_chance: float
 			d.angel = angel_chance >= 1.0 or (angel_chance > 0.0 and _loot.randf() < angel_chance)
 			if "无伤守望" not in profile.achievements:
 				profile.achievements.append("无伤守望")
+	# Forest enemies make one mutually exclusive roll. Boss rewards are separate.
+	if rank < 2 and EnemyData.TYPES.has(kind):
+		var result := ForestLoot.reward(kind, _loot.randi_range(0, 99))
+		if not result.is_empty():
+			var item := make_gear(result[0], 3) if result[1] == 3 else trophy(result[0], result[1])
+			drop(item, pos)
+		return true
 	if _loot.randf() < Def.DROP_GEAR[rank]:
 		drop(_random_gear(), pos)
 	var potion_chance:float=Nightmare.POTION_DROP if rank==0 and d.get("nightmare",false) else Def.DROP_POTION[rank]

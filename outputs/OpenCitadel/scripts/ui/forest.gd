@@ -110,7 +110,7 @@ static func boss(h,e:Dictionary):
 	var right:float=h.size.x-h.margin-280.
 	var w:=minf(548.,right-h.margin-223.)
 	var x:=minf(h.cx-w*.5,right-w)
-	var phase:int=clampi(e.phase,1,3)
+	var phase:int=clampi(e.phase,1,4)
 	var fraction:=clampf(float(e.hp)/maxf(1.,e.max_hp),0.,1.)
 	var cue:=boss_cue(e,h.d.combat.get("casts",[]))
 	h.frame(Rect2(x,15,w,81 if cue!="" else 57),h.GHOST,Color("977750"))
@@ -127,6 +127,12 @@ static func boss(h,e:Dictionary):
 		h.tx(x,78,cue,17,h.GREEN if e.mode=="recover" and e.skill!=35 else h.PAPER,w,true)
 
 const NIGHTMARE_COUNTERS={
+	5:"避开正面孢子，击杀蘑菇后立即离开残留的毒雾。",
+	11:"弓手会提前瞄准移动方向。看到箭线后变向。",
+	22:"生命降至四成后会二次冲锋，诱导它撞树。",
+	26:"狂暴时同时产下两枚蛛卵，分开击破。",
+	28:"狂暴时踏震两次，跳过第二圈后趁破甲反击。",
+	32:"生命降至四成时召唤护卫，击败圣母可驱散。",
 	19:"横移避开黑羽，被标记后尽快拉开与敌群的距离。",
 	31:"用普攻打断摇铃，阻止圣母给精英回血和加盾。",
 	34:"横移躲开冲锋，留意紧接着的回身横扫。",
@@ -139,34 +145,41 @@ static func bestiary(h,index:int):
 	var hard:bool=h.d.get("nightmare",false)
 	var o:Vector2=h.window_box("噩梦  ·  幽暗森林   /   怪物图鉴" if hard else "幽暗森林   /   怪物图鉴",1080,640)
 	var x:=o.x+27.
-	h.tx(x,o.y+100,"林间怪物",17,h.MUTED)
-	h.tx(x,o.y+393,"精英",17,h.MUTED)
-	for i in range(1,16):
-		var at:=x+((i-1)%2)*181.
-		var y:=o.y+120.+floori((i-1)*.5)*52.
-		if i>10: y+=34.
-		if i==15: y+=12.
-		h.btn(at,y,351 if i==15 else 170,44,Book.NAMES[i],"field_note/%d"%i,index==i,true,18)
-	h.draw_line(o+Vector2(408,100),o+Vector2(408,588),h.EDGE,1.)
-	x=o.x+436.
+	# Keep the original entry numbers. Fit five rows of ordinary enemies
+	# and two of elites without shrinking the touch targets.
+	var column:=144.
+	var y0:=o.y+119.
+	for rank in 3:
+		var roster:=[]
+		for i in range(1,Book.MODELS.size()):
+			if Enemies.TYPES[Book.MODELS[i]].rank==rank: roster.append(i)
+		h.tx(x,y0-20.,["林间怪物","精英","首领"][rank],17,h.MUTED)
+		for slot in roster.size():
+			var i:int=roster[slot]
+			var at:=x+(slot%3)*column
+			var y:=y0+floori(slot/3.)*49.
+			h.btn(at,y,423 if rank==2 else 135,43,Book.NAMES[i],"field_note/%d"%i,index==i,true,17)
+		y0+=ceilf(roster.size()/3.)*49.+33.
+	h.draw_line(o+Vector2(464,100),o+Vector2(464,588),h.EDGE,1.)
+	x=o.x+486.
 	var kind:String=Book.MODELS[index]
 	var info:Dictionary=Enemies.TYPES[kind]
 	var health:float=Nightmare.health(info.hp,info.rank) if hard else info.hp
 	var armor:float=Nightmare.boss_armor(h.d) if hard and info.rank==2 else info.armor
 	h.tx(x,o.y+117,info.name,26,h.GOLD)
-	h.tx(x+301,o.y+117,["普通","精英","首领"][info.rank]+"    生命 %d    护甲 %d"%[ceili(health),armor],18,h.GREEN)
+	h.tx(x+259,o.y+117,["普通","精英","首领"][info.rank]+"    生命 %d    护甲 %d"%[ceili(health),armor],18,h.GREEN)
 	h.draw_line(Vector2(x,o.y+156),o+Vector2(1048,156),h.EDGE,1.)
 	var first:int=Book.FIRST[index]
-	for id in range(first,Book.FIRST[index+1]):
+	for id in Book.actions(index):
 		var action:Dictionary=Skills[id]
-		var y:=o.y+191.+(id-first)*(64. if index==15 else 90.)
-		h.tx(x,y,action.name,20,h.GOLD)
+		var y:float=o.y+191.+(id-first)*(64. if index==15 else 71. if info.rank==1 else 90.)
+		h.tx(x,y,action.name,19,h.GOLD)
 		h.tx(x,y+26,("折返 %.2f 秒" if id==38 else "起手 %.2f 秒")%action.wind,15,h.MUTED)
-		h.tx(x+123,y,Book.ROWS[id][7],16,h.MUTED,500)
+		h.tx(x+114,y,Book.ROWS[id][7],16,h.MUTED,452)
 		var advice:String=NIGHTMARE_COUNTERS.get(id,Texts.COUNTERS[id]) if hard else Texts.COUNTERS[id]
-		h.tx(x+123,y+26,advice,18,h.PAPER,500)
+		h.tx(x+114,y+26,advice,18,h.PAPER,452)
 	if index==15:
-		var bells:="生命降至 70% 时召唤双狼，35% 时狂暴，外围荆棘向内蔓延。" if hard else "鹿铃在开战时、生命降至 60% 和 30% 时响起。"
+		var bells:="70% 召狼，35% 荆棘收拢，15% 连避三道鹿影，进金圈躲根浪。" if hard else "鹿铃在开战时、生命降至 60% 和 30% 时响起。"
 		h.tx(x,o.y+589,bells,17,h.GREEN)
 	else:
 		h.draw_line(Vector2(x,o.y+448),o+Vector2(1048,448),h.EDGE,1.)

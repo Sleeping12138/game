@@ -69,8 +69,8 @@ func verify():
 	check(progress==[d.pos,d.safe_pos,d.hp,d.gold,d.bag,d.seen,d.objects,d.combat,d.layout.tiles,d.layout.spawns],"retain map, exploration, loot and hit protection")
 	check(d.enemies.forest_00.tutorial and d.enemies.forest_01.tutorial and d.enemies.forest_01.hp==32.,"tutorial health")
 	var mob:Dictionary=d.enemies.forest_02
-	check(mob.max_hp==Combat.Stats.TYPES[mob.kind].hp*1.5 and mob.hp==mob.max_hp*.25,"wounded monster")
-	check(d.enemies.morgas.max_hp==850. and d.enemies.morgas.hp==425. and d.enemies.morgas.phase==2,"wounded boss keeps phase")
+	check(mob.max_hp==Combat.Stats.TYPES[mob.kind].hp*1.7 and mob.hp==mob.max_hp*.25,"wounded monster")
+	check(d.enemies.morgas.max_hp==1150. and d.enemies.morgas.hp==575. and d.enemies.morgas.phase==2,"wounded boss keeps phase")
 	check(Motion.evading(d.roll_cd,Motion.cooldown(d)) and is_equal_approx(d.roll_cd,1.),"retain roll frame")
 	check(Nightmare.remaining(d)==2 and d.enemies[elite_ids.briar_rider].guardian,"only living guardians bless")
 	mount(world,run)
@@ -82,6 +82,12 @@ func verify():
 	Upgrade.upgrade(d)
 	Upgrade.bind_guardians(d)
 	check(d==snapshot,"repeat resume preserves ongoing nightmare")
+	d.erase("forest_balance")
+	d.enemies.morgas.max_hp=850.
+	d.enemies.morgas.hp=425.
+	d.roll_cd=.65
+	Upgrade.upgrade(d)
+	check(d.enemies.morgas.hp==575. and d.roll_cd==.65 and d.layout.guardians==snapshot.layout.guardians,"earlier nightmare keeps health ratio and roll timer")
 	# Earlier saves only acquire their first forest roster during World.setup.
 	var early:={"layout":{"open_field":true},"enemies":{},"defeated":{},"boss_dead":false,"roll_cd":.3}
 	Upgrade.upgrade(early)

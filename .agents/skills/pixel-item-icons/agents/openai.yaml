@@ -1,0 +1,4 @@
+interface:
+  display_name: "暮堡物品像素图标"
+  short_description: "为暮堡的战利品、武器与装备设计像素图标，对照背包尺寸预览"
+  default_prompt: "请用 $pixel-item-icons 设计这批物品的像素图标，展示放大图和背包尺寸预览。"

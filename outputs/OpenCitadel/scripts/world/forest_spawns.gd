@@ -11,10 +11,13 @@ const CHEST_GAP := 40
 const ORIGINAL_COUNT := 48
 const FIRST_PATROLS := 72
 const PATROL_GAP := 11
-const CAMP_GAPS := [10,8,6,5]
-const ELITES := ["goblin_matron","briar_rider","broodmother","stone_giant"]
-const ELITE_SITES := {"goblin_matron":"ruin","briar_rider":"cover","broodmother":"grove","stone_giant":"ridge"}
+const CAMP_GAPS := [10,8,6,5,4]
+const GUARDIANS := ["goblin_matron","briar_rider","broodmother","stone_giant"]
+const ELITES := GUARDIANS + ["cursed_bear","bell_keeper"]
+const ELITE_SITES := {"goblin_matron":"ruin","briar_rider":"cover","broodmother":"grove","stone_giant":"ridge","cursed_bear":"grove","bell_keeper":"ruin"}
 const ESCORTS := {
+	"cursed_bear":["leaf_mantis","forest_wolf","old_treant"],
+	"bell_keeper":["cursed_scarecrow","cursed_raven","cursed_scarecrow"],
 	"goblin_matron":["goblin_guard","goblin_archer","goblin_guard"],
 	"briar_rider":["forest_wolf","cursed_raven","forest_wolf"],
 	"broodmother":["venom_spider","toxic_mushroom","venom_spider"],
@@ -23,17 +26,19 @@ const ESCORTS := {
 const MIST_COUNT := 6
 const GROUPS := [
 	["goblin_matron", "goblin_guard"],
-	["briar_rider"], ["broodmother"], ["stone_giant"],
+	["briar_rider"], ["broodmother"], ["stone_giant"], ["cursed_bear"], ["bell_keeper"],
+	["jade_serpent","thunder_newt"], ["goblin_berserker","goblin_archer"],
+	["leaf_mantis"], ["cursed_scarecrow"],
 	["venom_spider", "toxic_mushroom"], ["forest_wolf", "cursed_raven"],
 	["goblin_guard", "goblin_archer"], ["giant_hornet", "moss_slime"],
 	["forest_wolf", "cursed_raven"], ["venom_spider", "toxic_mushroom"],
 	["fen_frog", "goblin_archer"], ["old_treant", "forest_wolf"]
 ]
 const HABITATS := {
-	"bank":["fen_frog", "toxic_mushroom", "moss_slime"],
-	"grove":["venom_spider", "giant_hornet", "moss_slime", "toxic_mushroom"],
-	"ruin":["goblin_guard", "goblin_archer"],
-	"ridge":["forest_wolf", "old_treant", "cursed_raven"]
+	"bank":["jade_serpent","thunder_newt","fen_frog", "toxic_mushroom", "moss_slime"],
+	"grove":["leaf_mantis","venom_spider", "giant_hornet", "moss_slime", "toxic_mushroom"],
+	"ruin":["goblin_guard", "goblin_archer", "goblin_berserker", "cursed_scarecrow"],
+	"ridge":["cursed_scarecrow","forest_wolf", "old_treant", "cursed_raven"]
 }
 var rng := RandomNumberGenerator.new()
 var height := PackedFloat32Array()
@@ -49,6 +54,7 @@ var sites := {"bank":[], "grove":[], "ruin":[], "ridge":[], "cover":[], "all":[]
 var limit: float
 var spawns := []
 var group := 0
+var mixed_patrols := false
 var spacing := 15
 var taken := {}
 
@@ -293,8 +299,10 @@ func _nightmare(layout:Dictionary, objects:Dictionary) -> bool:
 	for o in objects.values():
 		if o.kind in ["chest","altar","shop","forge","wall"]:
 			_disk(occupied,Grid.at(o.pos),15)
+	# The original four blessing holders retain their IDs. Only the second
+	# wave has the two independent elite camps, without new blessings.
 	for wave in 2:
-		for kind:String in ELITES:
+		for kind:String in (GUARDIANS if wave==0 else ELITES):
 			var cells:=_formation(sites[ELITE_SITES[kind]],3,3)
 			if cells.is_empty(): return false
 			var chest_cell:int=cells.pop_back()
@@ -353,7 +361,7 @@ func _reserve_camps(layout:Dictionary, arrival:Vector3, enemies:Dictionary, gap:
 		if e.has("pos"): _disk(occupied,Grid.at(e.pos),spacing)
 
 func _patrols(layout:Dictionary, arrival:Vector3, enemies:Dictionary) -> bool:
-	if spawns.size()>=FIRST_PATROLS: return _outposts(layout,arrival,enemies)
+	if not mixed_patrols and spawns.size()>=FIRST_PATROLS: return _outposts(layout,arrival,enemies)
 	rng.seed=int(layout.tiles[0].seed)^0x2f91bd
 	_reserve_camps(layout,arrival,enemies,PATROL_GAP)
 	# The two existing fork encounters remain isolated. Add life to the
@@ -379,6 +387,15 @@ func _outposts(layout:Dictionary, arrival:Vector3, enemies:Dictionary) -> bool:
 		if gap==CAMP_GAPS[0]:
 			_tutorial("moss_slime",Vector3(-13.5,0,-11.5))
 			if spawns.size()<FIELD_COUNT: _tutorial("goblin_guard",Vector3(13.5,0,-11.5))
+			if mixed_patrols:
+				var outskirts:Array=sites.all.filter(func(i):
+					var dist:=_pos(i).distance_to(layout.boss)
+					return dist>=25. and dist<=34. and _pos(i).length()>40.)
+				var patrol:=_formation(outskirts,3,2) if not outskirts.is_empty() else []
+				if patrol and patrol[0] in outskirts:
+					group+=1
+					var pack:=["cursed_raven","forest_wolf","forest_wolf","old_treant"]
+					for j in mini(pack.size(),patrol.size()): _add(pack[j],patrol[j])
 		_scatter()
 	return spawns.size()==FIELD_COUNT
 
@@ -402,6 +419,20 @@ func _scatter():
 			if occupied[i]: continue
 			var kinds:Array=HABITATS[habitats[i]]
 			var pick:=rng.randi_range(0,kinds.size()-1)
+			if mixed_patrols:
+				# Spokes share a clear retreat to the centre even on steep hillsides.
+				var deep:=_pos(i).length()>64.
+				var cap:=mini(FIELD_COUNT-spawns.size(),rng.randi_range(3,5) if deep else rng.randi_range(2,3))
+				var cells:=[i]
+				var start:=rng.randi_range(0,3)
+				for n in 4:
+					if cells.size()>=cap: break
+					var dir:int=Grid.DIR[(start+n)%4]
+					if _pair(i,dir,3): cells.append(i+dir*3)
+				if cells.size()==1 and cap>1 and spacing==CAMP_GAPS[0]: continue
+				group+=1
+				for j in cells.size(): _add(kinds[(pick+j)%kinds.size()],cells[j])
+				continue
 			var partner:=-1
 			if spawns.size()+1<FIELD_COUNT and rng.randf()<.65:
 				var first:=rng.randi_range(0,3)
@@ -435,15 +466,27 @@ func _field_chests(layout:Dictionary, objects:Dictionary) -> bool:
 				var i:int=center+x+z*N
 				if occupied[i] or height[i]!=height[i-1] or height[i]!=height[i-N] or height[i]!=height[i-N-1]: continue
 				if _clear(i): pool.append(i)
+	# Site the first two chests within alert distance of a patrol. They
+	# still use the ordinary timed opening and can be stolen without a kill.
+	var watched:Array[int]=[]
+	if mixed_patrols:
+		var watch:=PackedByteArray()
+		watch.resize(N*N)
+		for mob in spawns:
+			if mob.kind in ELITES or mob.get("ambush",false): continue
+			_disk(watch,Grid.at(mob.pos),8)
+		for cell in pool:
+			if watch[cell]: watched.append(cell)
 	var roll:=RandomNumberGenerator.new()
 	roll.seed=int(layout.tiles[0].seed)^0x436865
 	for id in FIELD_CHESTS:
 		if objects.has(id): continue
 		while not pool.is_empty():
-			var slot:=roll.randi_range(0,pool.size()-1)
-			var i:int=pool[slot]
-			pool[slot]=pool.back()
-			pool.pop_back()
+			var candidates:=watched if id!=FIELD_CHESTS.back() and not watched.is_empty() else pool
+			var slot:=roll.randi_range(0,candidates.size()-1)
+			var i:int=candidates[slot]
+			candidates[slot]=candidates.back()
+			candidates.pop_back()
 			if occupied[i]: continue
 			objects[id]={"kind":"chest","pos":_pos(i)-Vector3(.5,0,.5),"used":false,"group":id}
 			_disk(occupied,i,CHEST_GAP)
@@ -469,6 +512,7 @@ func reinforce(layout:Dictionary, objects:Dictionary, arrival:Vector3, enemies:D
 	layout.spawns=spawns
 
 func populate(layout:Dictionary, objects:Dictionary, fresh:=true, arrival:=Vector3.INF, nightmare:=true) -> bool:
+	mixed_patrols=fresh and nightmare
 	rng.seed=int(layout.tiles[0].seed)^0x13fada
 	_survey(layout,objects,fresh)
 	_flood(Grid.at(layout.spawn))

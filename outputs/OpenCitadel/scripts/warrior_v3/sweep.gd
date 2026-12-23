@@ -12,7 +12,35 @@ func sample(p)->PackedVector3Array:
 	var h:=frame.origin+axis*.28
 	return PackedVector3Array([h+axis*length*.4714,h,h+axis*length*.7372,frame.origin+axis*end,h+axis*length*.2368])
 
-func detect(w,current:PackedVector3Array,slam:bool):
+# Trigger the imprint at the authored landing frame. Recheck line of sight,
+# elevation and contact on each pulse, including at low frame rates.
+func slam(w):
+	var s=w.s
+	var a=w.spec
+	var phases=[a.active.y,a.shock_phases.x,a.shock_phases.y]
+	var count:=3 if s.ratio==1. else 1
+	while s.slam_step<count and s.phase+.000001>=phases[s.slam_step]:
+		s.slam_step+=1
+		if w.c._hero_safe:continue
+		var p=w.p
+		var origin:Vector3=p.global_position
+		var reach:=lerpf(minf(w.c._sheet.reach,a.reach),a.reach,s.ratio)
+		var width:=lerpf(.65,1.17,s.ratio)
+		for e in w.c.near:
+			if not w.c._target(e,origin.y-.12,origin.y+(1.9 if s.slam_step==1 else .85)):continue
+			var v:Vector3=w.c.flat(e.pos-origin)
+			var radius:float=Enemies.TYPES[e.kind].r
+			var along:=v.dot(p.face)
+			if along<0. or along>reach+radius:continue
+			if absf(v.dot(p.face.cross(UP)))>width+radius:continue
+			if along<v.length()*cos(deg_to_rad(a.arc*.5)):continue
+			var foot:Vector3=e.pos+UP*e.lift
+			if absf(foot.y-origin.y)>(1.85 if s.slam_step==1 else .85):continue
+			var point:=foot+UP*radius
+			if w.c.melee_line(origin+UP*.88,point):w.strike(e,point)
+		if s.slam_step==1:w.c._objects(origin,origin+UP*.86,reach,p.face)
+
+func detect(w,current:PackedVector3Array):
 	var s=w.s
 	var a=w.spec
 	var pivot:Vector3=w.p.global_position+UP*.9*w.p.body.scale.y
@@ -30,9 +58,9 @@ func detect(w,current:PackedVector3Array,slam:bool):
 				var v0=(prev[j]-start).rotated(axis,theta*u)
 				var v1=(current[j]-pivot).rotated(axis,theta*(u-1.))
 				slice.append(start.lerp(pivot,u)+v0.lerp(v1,u))
-			_segment(w,last,slice,false)
+			_segment(w,last,slice)
 			last=slice
-		_segment(w,last,current,slam)
+		_segment(w,last,current)
 		var c=w.c
 		var pos=w.p.global_position
 		var origin=pos+UP*.86
@@ -41,7 +69,7 @@ func detect(w,current:PackedVector3Array,slam:bool):
 	s.last_pivot=pivot
 	s.last_path=current
 
-func _segment(w,prev:PackedVector3Array,points:PackedVector3Array,slam:bool):
+func _segment(w,prev:PackedVector3Array,points:PackedVector3Array):
 	var c=w.c
 	var p=w.p
 	var s=w.s
@@ -52,7 +80,6 @@ func _segment(w,prev:PackedVector3Array,points:PackedVector3Array,slam:bool):
 	var cone=cos(deg_to_rad(a.arc*.5))
 	var pad:=.175
 	if wheel:pad+=maxf(0.,a.radius-.935)
-	if s.action==5:pad+=.19*s.ratio
 	var scale:float=p.body.scale.y
 	pad*=scale
 	# The physical tip drives the path. Continue its line along the selected
@@ -65,7 +92,7 @@ func _segment(w,prev:PackedVector3Array,points:PackedVector3Array,slam:bool):
 		var body=Enemies.TYPES[e.kind]
 		var radius:float=body.r
 		var dist:=delta.length()
-		if dist>reach+radius and not slam:continue
+		if dist>reach+radius:continue
 		if not wheel and dist>.01 and delta.dot(p.face)<dist*cone:continue
 		var floor_at:Vector3=e.pos+UP*e.lift
 		var bottom:=floor_at+UP*minf(radius,body.h*.5)
@@ -83,7 +110,5 @@ func _segment(w,prev:PackedVector3Array,points:PackedVector3Array,slam:bool):
 					if pair[0].distance_squared_to(pair[1])<=limit:
 						point=pair[1]
 						break
-		if point==null and slam and absf(p.global_position.y-floor_at.y)<.85 and dist<=scale*(1.32+.84*s.ratio)+radius:
-			point=bottom
 		if point!=null and c.melee_line(origin,point):w.strike(e,point)
 

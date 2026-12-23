@@ -1,5 +1,5 @@
 extends SubViewport
-## Shared orthographic mirror adapted from main.gd, MIT, Copyright (c) 2026
+## Shared planar mirror adapted from main.gd, MIT, Copyright (c) 2026
 ## MadManBroz. The water, lakebed, grass and shadows never enter this pass.
 const Geometry = preload("res://systems/water/water_geometry.gd")
 const BANK_LAYER := 20
@@ -18,7 +18,7 @@ func setup(camera: Camera3D, surface: ShaderMaterial, tiles: Array, offset: floa
 	transparent_bg = true
 	msaa_3d = Viewport.MSAA_DISABLED
 	render_target_update_mode = SubViewport.UPDATE_DISABLED
-	_mirror.projection = Camera3D.PROJECTION_ORTHOGONAL
+	_mirror.projection = camera.projection
 	_mirror.near = camera.near
 	_mirror.far = camera.far
 	_mirror.cull_mask = 1 | (1 << (BANK_LAYER-1))
@@ -84,6 +84,8 @@ func refresh(dt: float, width: int, hz: float, h: float):
 	var p := _source.global_position
 	_mirror.global_position = Vector3(p.x,2.*h-p.y,p.z)
 	_mirror.global_rotation = Vector3(-_source.global_rotation.x,_source.global_rotation.y,0.)
+	_mirror.projection = _source.projection
+	_mirror.fov = _source.fov
 	_mirror.size = _source.size
 	_mirror.keep_aspect = _source.keep_aspect
 	var view := Projection(_mirror.global_transform.affine_inverse())

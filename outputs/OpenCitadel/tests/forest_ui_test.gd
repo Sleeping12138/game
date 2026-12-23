@@ -16,6 +16,11 @@ class Fixture extends Node:
 	var pad=preload("res://scripts/controls.gd").new()
 	var ui_font=preload("res://assets/font/Vigil.ttf")
 	var player=self
+	const CHEST_HOLD_SECONDS=1.3
+	var combat=self
+	var arts
+	var dropped_weapon
+	func can_recover_weapon(): return false
 	var danger=0.
 	var current=""
 	var nearby=[]
@@ -93,21 +98,23 @@ func verify():
 		check(h.shows("怪物图鉴") and h.shows("鸦印"),"guide and statuses")
 		await redraw(h,"pause")
 		check(h.shows("怪物图鉴"),"pause shortcut")
-		for i in range(1,16):
+		for i in range(1,Book.MODELS.size()):
 			h.field_note=i
 			await redraw(h,"bestiary")
-			check(h.actions.size()==16 and h.shows(Book.NAMES[i]),"roster %d"%i)
+			check(h.actions.size()==Book.MODELS.size() and h.shows(Book.NAMES[i]),"roster %d"%i)
 			for button in h.actions:
 				check(h.pick(button[0].get_center())==button[1],"field note button "+button[1])
-			for id in range(Book.FIRST[i],Book.FIRST[i+1]):
+			for id in Book.actions(i):
 				var counter:String=Forest.NIGHTMARE_COUNTERS.get(id,fixture.Texts.COUNTERS[id])
 				check(h.shows(Book.ROWS[id][0]) and h.shows(counter),"skill %d"%id)
 	d.nightmare=true
 	d.layout.guardians={"stone_giant":"rock"}
-	for i in range(1,16):
+	for i in range(1,Book.MODELS.size()):
 		h.field_note=i
 		await redraw(h,"bestiary")
-	check(h.shows("生命 850") and h.shows("护甲 26") and h.shows("70%") and h.shows("35%") and h.shows("交叉"),"nightmare guide")
+	h.field_note=15
+	await redraw(h,"bestiary")
+	check(h.shows("生命 1150") and h.shows("护甲 26") and h.shows("70%") and h.shows("35%") and h.shows("15%") and h.shows("交叉"),"nightmare guide")
 	d.defeated.rock=true
 	await redraw(h,"bestiary")
 	check(h.shows("护甲 20"),"guide reflects broken stone blessing")
@@ -173,7 +180,7 @@ func verify():
 	await redraw(h)
 	check(h.shows("传送门") and not h.shows("莫尔加斯") and Forest.destination(d)==d.objects.portal.pos,"portal transition")
 	check(mesh==h._charts[0].mesh,"HUD updates reuse terrain")
-	for i in range(1,16):
+	for i in range(1,Book.MODELS.size()):
 		check(Forest.cause_name(Book.MODELS[i])==Book.NAMES[i],"death source %d"%i)
 	check(Forest.cause_name("poison")=="林毒","poison death source")
 	fixture.free()
@@ -188,8 +195,8 @@ func verify_audio():
 		check(sound.cue_thread.start(Music._make_cues)==OK,"start synthesis")
 	sound._finish_cues()
 	var bank=sound.cues
-	check(bank.size()==42,"38 warnings, spiderling and three bells")
-	for id in range(1,40):
+	check(bank.size()==61,"56 warnings, spiderling and four bells")
+	for id in range(1,Forest.Skills.size()):
 		var sample:AudioStreamWAV=bank["wind/%d"%id]
 		var data:=sample.data
 		var level:=0.

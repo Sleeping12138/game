@@ -32,6 +32,7 @@ extends Resource
 @export var maximum:=2.2
 @export var exponent:=1.
 @export var radiance:=1.
+@export var shock_phases:=Vector2(.51,.64)
 @export_group("Wheel")
 @export var degrees_per_second:=2057.143
 @export var max_turns:=4

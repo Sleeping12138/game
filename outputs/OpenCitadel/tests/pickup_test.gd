@@ -62,7 +62,7 @@ func chest_holds():
 	key(KEY_E)
 	await frames(hold_ticks+6)
 	key(KEY_E,false)
-	check(not a.used and not b.used and app.page()=="" and app.toast=="","guarded and overlapping chests stay silent")
+	check(not a.used and not b.used and app.page()=="" and app.toast.contains("1 名守军"),"guarded chest reports remaining defenders and does not open a neighbour")
 	a.guards.clear()
 	key(KEY_E)
 	await frames(18)
@@ -80,6 +80,9 @@ func chest_holds():
 	key(KEY_E,false)
 	check(not a.used and app.page()=="","map cancels chest input")
 	app.pad.bind({"use":KEY_F})
+	tap(KEY_F)
+	await frames(2)
+	check(not a.used and app.toast.contains("F") and app.toast.contains("1.3"),"short press names the rebound key")
 	key(KEY_F)
 	await frames(hold_ticks-1)
 	check(not a.used and d.gold==gold,"chest stays closed before 1.3 seconds")
@@ -106,7 +109,7 @@ func chest_holds():
 	drag.position=finger.position+Vector2.RIGHT*150.
 	root.push_input(drag,true)
 	await frames(hold_ticks)
-	check(not b.used,"dragging off the chest cancels the hold")
+	check(not b.used and app.toast.contains("按住宝箱"),"dragging away cancels with touch instructions")
 	finger.pressed=false
 	root.push_input(finger,true)
 	finger.pressed=true
@@ -117,6 +120,15 @@ func chest_holds():
 	finger.pressed=false
 	root.push_input(finger,true)
 	check(b.used and app.page()=="" and app.toast=="","direct touch hold opens without a prompt")
+	app.pad.mobile=false
+	var third={"kind":"chest","group":"third","pos":app.player.position+Vector3.RIGHT,"used":false}
+	d.objects.third=third
+	var drop=app.run.drop(app.run.potion("hp"),app.player.position)
+	check(d.bag.size()==Run.Def.BAG_SIZE,"full bag fixture")
+	key(KEY_E)
+	await frames(hold_ticks+1)
+	key(KEY_E,false)
+	check(third.used and app.page()=="" and not d.objects[drop].used,"a closer drop cannot block a chest when the bag is full")
 
 func test():
 	app=preload("res://scripts/main.gd").new()
@@ -206,7 +218,13 @@ func test():
 	tap(KEY_E)
 	check(app.page()=="loot" and app.current==next_item,"full bag single item")
 	await touch("study")
-	check(app.page()=="" and d.objects[next_item].used and d.skills.size()==1 and d.skills[0].id=="spin" and d.bag.size()==Run.Def.BAG_SIZE,"full bag direct study")
+	check(app.page()=="loot" and not d.objects[next_item].used and d.skills.is_empty(),"book cannot bypass the master")
+	await touch("back")
+	run.earn(55)
+	check(run.study("spin"), "master can teach when bag is full")
+	tap(KEY_E)
+	await touch("study")
+	check(app.page()=="" and d.objects[next_item].used and d.skills.size()==1 and d.skills[0].id=="spin" and d.skills[0].level==2 and d.bag.size()==Run.Def.BAG_SIZE,"full bag direct upgrade")
 	await chest_holds()
 	app.sound.stop_all()
 	await create_timer(.32,true,false,true).timeout

@@ -36,7 +36,7 @@ func overlap():
 	sim(35)
 	var gap := Combat.flat(hero.position-e.pos).length()
 	check(first>0. and first<gap and gap>.45,"完全重合时逐步分开")
-	check(d.hp==100. and e.hp==e.max_hp,"接触本身不造成伤害")
+	check(d.hp==d.base.hp and e.hp==e.max_hp,"接触本身不造成伤害")
 	var end:Vector3 = hero.position
 	await fixture(false,true)
 	sim(35)
@@ -91,7 +91,7 @@ func shield_advance():
 		drive(Z)
 		gap=minf(gap,e.pos.z-hero.position.z)
 	controls.sprint=false
-	check(gap>.6 and e.pos.z<e.home.z-1.2 and d.hp==100.,"迎面奔跑不能穿过正在举盾逼近的战士")
+	check(gap>.6 and e.pos.z<e.home.z-1.2 and d.hp==d.base.hp,"迎面奔跑不能穿过正在举盾逼近的战士")
 
 func tight_spaces():
 	var e := await encounter("goblin_guard",.2)

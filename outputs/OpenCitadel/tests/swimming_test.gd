@@ -85,7 +85,7 @@ func walk(target: Vector2):
 		var dir := Vector3(target.x-p.x,0,target.y-p.z)
 		if dir.length()<.08: return
 		dir=dir.normalized()
-		app.pad.drag(0,Vector2(dir.dot(app.pad.RIGHT),-dir.dot(app.pad.FORWARD))*strength*70.)
+		app.pad.drag(0,app.pad.view_xy(dir)*strength*70.)
 		await physics_frame
 		observe()
 	check(false,"unreachable "+str(target))
@@ -252,3 +252,13 @@ func lake_attack():
 			check(head.y>s.water.calc_water_height(p) and absf(app.player.position.y-p.y)<.02,"lake strike")
 			hit_frames+=1
 	check(hit_frames>0 and s.afloat==1.,"swimming again after lake strike")
+	app.run.d.gold=100
+	check(app.run.study("arc"),"learn water test skill")
+	app.pad.touch(3,"s1",Vector2.ZERO)
+	app.pad.release(3)
+	for i in 11: await physics_frame
+	check(app.combat.arts.id==10 and app.player.weapon.visible and app.player.in_water(),"skill keeps the sword visible in lake")
+	var rig:Skeleton3D=app.player.avatar.bones
+	check(rig.to_global(rig.get_bone_global_pose(rig.find_bone("Head")).origin).y>s.water.calc_water_height(p),"skill keeps head above water")
+	for i in 44: await physics_frame
+	check(not app.player.weapon.visible and s.afloat==1.,"return to treading water")

@@ -105,14 +105,15 @@ func test():
 	sim(36,true)
 	check(c.swing>0 and c.state.next>delay-.01 and d.gold==gold and d.energy==0,"长按循环，木箱不重复掉落")
 	d.energy = 100
-	d.hp = 50
+	var full = r.stats()
+	d.hp = full.hp / 2.0
 	sim(1,false,-1,true)
-	check(d.ult==10 and d.energy==0 and is_equal_approx(r.stats().atk,27.0),"半血天赋与战神仅各乘一次")
+	check(d.ult==5.2 and d.energy==0 and is_equal_approx(r.stats().atk,full.atk*1.25),"半血天赋只生效一次，狂刃风暴不再叠加变身倍率")
 	sim(65,true)
-	check(d.energy==0,"战神期间不充能")
+	check(d.energy==0,"风暴期间不充能")
 	hero.position = map.safe_at
 	sim(540)
-	check(d.ult==0 and is_equal_approx(r.stats().haste,1.0) and is_equal_approx(r.stats().reach,2.3),"战神到期恢复")
+	check(d.ult==0 and is_equal_approx(r.stats().haste,1.0) and is_equal_approx(r.stats().reach,2.3),"风暴到期恢复")
 	await fixture()
 	hero.position = UP*1.4
 	d.face = X
@@ -126,7 +127,7 @@ func test():
 	sim(17)
 	check(d.mp<39 and d.skills[0].cd>3,"技能成功耗魔启动冷却")
 	sim(1,false,0)
-	check(d.mp>38 and d.skills[0].cd<4 and c.state.bolts.size()==3,"冷却拒绝施放且不重扣")
+	check(d.mp>36 and d.skills[0].cd>9 and d.skills[0].cd<10 and c.state.bolts.size()==3,"冷却拒绝施放且不重扣")
 	hero.position = Vector3.ZERO
 	sim(1,false,2)
 	check(c.state.shout>0 and d.skills[2].cd>0,"三级战吼释放并进入冷却")
@@ -143,7 +144,7 @@ func test():
 	await fixture()
 	map.spikes_at.append(Z*.88)
 	sim(2)
-	check(d.hp<100 and c.state.cause=="spike","地刺伤害英雄")
+	check(d.hp<d.base.hp and c.state.cause=="spike","地刺伤害英雄")
 	var life = d.hp
 	hero.position = UP
 	sim(197)
@@ -173,7 +174,7 @@ func test():
 	sim(200)
 	sim(1,false,0)
 	c.hurt(10.,X,"contact")
-	check(d.hp==100 and d.skills[0].cd==0 and c.state.bolts.is_empty(),"安全区阻止伤害和施法")
+	check(d.hp==d.base.hp and d.skills[0].cd==0 and c.state.bolts.is_empty(),"安全区阻止伤害和施法")
 	await fixture(true)
 	hero.position = d.layout.boss+X*2
 	d.face = -X

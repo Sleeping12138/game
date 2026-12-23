@@ -72,6 +72,7 @@ func sync(c) -> void:
 		f.place(cast,c.world,c.trails)
 		if cast.id==28: f.trace_fault(c.rules,cast.t)
 		f.sac_side = -1. if cast.id==26 and e.eggs>int(cast.released) else 1.
+		if cast.get("twin",false): f.sac_side=-f.sac_side
 		var event := {}
 		if cast.broken>=0.: event.interrupted = cast.broken
 		var did_hit:bool = cast.hit

@@ -31,14 +31,14 @@ func test():
 		for i in 55:
 			if mob.stun>0.: break
 			sim(1)
-		check(d.hp==100. and mob.pos.x<3. and mob.follow==0 and mob.stun>(1.35 if record[1]==13 else 2.15),"树干阻挡并取消追击 "+record[0])
+		check(d.hp==d.base.hp and mob.pos.x<3. and mob.follow==0 and mob.stun>(1.35 if record[1]==13 else 2.15),"树干阻挡并取消追击 "+record[0])
 	for record in [["goblin_archer",11],["stone_giant",29],["venom_spider",7]]:
 		make_pass(A,B)
 		map.shelf(3.,-2.,.6,5.,6.)
 		var mob:=await prepare_actor(record[0],record[1])
 		var cast:Dictionary=c.rules.active(mob)
 		sim(160)
-		check(cast.blocked and d.hp==100. and c.state.web==0.,"高台阻断 "+record[0])
+		check(cast.blocked and d.hp==d.base.hp and c.state.web==0.,"高台阻断 "+record[0])
 	for record in [["old_treant",16],["stone_giant",28],["fen_frog",3]]:
 		make_pass(A,B,false)
 		map.shelf(-2.,-2.,5.,5.,0.)
@@ -46,9 +46,9 @@ func test():
 		await prepare_actor(record[0],record[1])
 		sim(165)
 		if record[1]==3:
-			check(d.hp<100. and hero.position.x>=5. and c.state.pull==0.,"舌头能越过沟，但不能拉下断桥")
+			check(d.hp<d.base.hp and hero.position.x>=5. and c.state.pull==0.,"舌头能越过沟，但不能拉下断桥")
 		else:
-			check(d.hp==100.,"地面波不能越过断桥 "+record[0])
+			check(d.hp==d.base.hp,"地面波不能越过断桥 "+record[0])
 	make_pass(A,B)
 	await begin()
 	c.trails.water=Bank.new()
@@ -60,7 +60,7 @@ func test():
 	e.wait=5.
 	check(c.rules.launch(e,22,hero.position),"桥上直冲")
 	sim(122)
-	check(d.hp<100. and e.pos.x>5.,"留在桥上的冲锋能击中")
+	check(d.hp<d.base.hp and e.pos.x>5.,"留在桥上的冲锋能击中")
 	make_pass(A,B)
 	await begin()
 	c.rules.water=Bank.new()

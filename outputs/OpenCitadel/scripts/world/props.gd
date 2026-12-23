@@ -1,5 +1,9 @@
 extends RefCounted
+const Icons = preload("res://scripts/ui/bag_icons.gd")
+const GearModels = preload("res://scripts/gear_models.gd")
 const Batch = preload("res://scripts/world/masonry.gd")
+const WarriorMaster = preload("res://scripts/world/warrior_master.gd")
+const TravelingMerchant = preload("res://scripts/world/traveling_merchant.gd")
 const Castle = preload("res://scripts/world/castle.gd")
 const U = Vector3.UP
 const X = Vector3.RIGHT
@@ -68,11 +72,21 @@ static func build(node: Node3D, o: Dictionary):
 				b.add("*box",U*1.48,Vector3.ONE*.51,hue,Vector3(.63,.09,.77))
 				for side in [-1,1]:
 					b.add("box",U*1.48+X*side*.65,Vector3(.21,1.01,.29),WHITE,Z*-.61*side)
-		"shop","forge":
+		"master":
+			# A non-blocking floor seal, with the staff and feet at the same height.
+			b.add("oct", U*.012, Vector3(1.94,.024,1.94), BRASS)
+			b.add("oct", U*.026, Vector3(1.84,.012,1.84), IRON)
+			var master := WarriorMaster.new()
+			master.position = U*.032
+			node.add_child(master)
+		"shop":
+			_sanctuary(b)
+			node.add_child(TravelingMerchant.new())
+		"forge":
 			_sanctuary(b)
 			var trader = _part(node,"Stall")
 			trader.root.position = -FACING*1.84
-			_trader(trader,o.kind=="forge")
+			_blacksmith(trader)
 			trader.finish()
 		"portal":
 			node.rotation.y = -.7854
@@ -126,6 +140,24 @@ static func build(node: Node3D, o: Dictionary):
 		"loot":
 			var item = o.item
 			var color = [WHITE,"#81d0ff","#dc8efa",GOLD][int(item.get("quality",0))]
+			if item.kind=="trophy" or GearModels.MODELS.has(item.id):
+				if item.kind=="trophy":
+					var icon:=Sprite3D.new()
+					icon.texture=Icons.icon(item.id)
+					icon.pixel_size=.032
+					icon.texture_filter=BaseMaterial3D.TEXTURE_FILTER_NEAREST
+					icon.billboard=BaseMaterial3D.BILLBOARD_ENABLED
+					icon.position.y=.68
+					node.add_child(icon)
+				else:
+					var mesh:=GearModels.attach(node,item.id)
+					mesh.scale=Vector3.ONE*.68
+					mesh.rotation.z=-.47
+					mesh.position.y=.50 if item.slot=="weapon" else .69
+				if b.reuse(["gear_ring",color]): return
+				b.add("*oct",U*.21,Vector3(.78,.06,.78),color)
+				b.finish()
+				return
 			if b.reuse(["loot",item.kind,color,item.id=="hp"]): return
 			if item.kind=="potion":
 				b.add("oct",U*.39,Vector3(.52,.53,.52),RED if item.id=="hp" else "#61b5ff")
@@ -146,25 +178,20 @@ static func _sanctuary(b):
 		if i%4==0:
 			b.box(Z.rotated(U,theta)*3.98+U*.017,Vector3(.26,.023,.26),BRASS,U*(theta+.785))
 
-static func _trader(b,forge: bool):
+static func _blacksmith(b):
 	b.root.rotation.y = -.7854
-	b.box(U*.89+Z*.37,Vector3(.88,1.26,.62),"#854132" if forge else "#1f7977")
+	b.box(U*.89+Z*.37,Vector3(.88,1.26,.62),"#854132")
 	b.box(U*1.67+Z*.31,Vector3(.74,.71,.76),"#cf905d")
-	b.box(U*2+Z*.31,Vector3(.935,.21,.94),IRON if forge else "#127373")
+	b.box(U*2+Z*.31,Vector3(.935,.21,.94),IRON)
 	for i in [-1,1]:
 		b.box(U*1.69+X*i*.15-Z*.073,Vector3(.075,.088,.055),IRON)
 		b.box(U*1+X*i*.47+Z*.16,Vector3(.28,.54,.31),WOOD)
 	b.box(U*1.33-Z*.104,Vector3(.61,.36,.24),WHITE)
 	b.box(U*.57-Z*.61,Vector3(2.15,.94,.73),WOOD)
 	b.box(U*1.05-Z*.61,Vector3(2.36,.12,.83),BRASS)
-	if forge:
-		b.box(U*1.29-Z*.64,Vector3(.54,.46,.45),IRON)
-		b.box(U*1.46-Z*.64,Vector3(1.05,.26,.51),IRON)
-		b.add("*box",U*1.61-Z*.64,Vector3(.64,.08,.21),"#ff9931")
-	else:
-		for i in 3:
-			b.add("oct",U*1.26+X*(i-1)*.55-Z*.61,Vector3(.28,.31,.28),[RED,GOLD,TEAL][i])
-			b.box(U*1.47+X*(i-1)*.55-Z*.61,Vector3(.14,.13,.14),WHITE)
+	b.box(U*1.29-Z*.64,Vector3(.54,.46,.45),IRON)
+	b.box(U*1.46-Z*.64,Vector3(1.05,.26,.51),IRON)
+	b.add("*box",U*1.61-Z*.64,Vector3(.64,.08,.21),"#ff9931")
 
 # A low, continuous line with raised leaf pairs. The combat controller clips
 # movement to this square, so there is no extra physics body to block aiming.

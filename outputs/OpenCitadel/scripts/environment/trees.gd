@@ -3,6 +3,7 @@ extends RefCounted
 const TREE = preload("res://scenes/environment/tree.tscn")
 const Pine = preload("res://scripts/environment/tree_instance.gd")
 const NEAR_RADIUS = [6.5, 10.0, 15.0]
+# Placement data measures the original 4.5 m spruce, before the crown lift.
 const BASE_HEIGHT := 4.5
 # The slimmer spruce fits the existing footprints at a taller planting height.
 const PLANTING_SCALE := 1.55
@@ -83,7 +84,6 @@ func set_quality(tier: int) -> void:
 func tick(seconds: float, player: Vector3) -> void:
 	for mat in [material, sprig_material]:
 		mat.set_shader_parameter("elapsed", seconds)
-		mat.set_shader_parameter("player", player)
 	var pos := Vector2(player.x, player.z)
 	if not _dirty and _focus.distance_squared_to(pos) < 0.16:
 		return

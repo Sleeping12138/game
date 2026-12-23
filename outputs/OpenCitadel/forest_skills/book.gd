@@ -1,8 +1,11 @@
 extends RefCounted
 ## One-based addressing follows the order of the forest design brief.
-const MODELS=["","moss_slime","fen_frog","toxic_mushroom","venom_spider","goblin_guard","goblin_archer","forest_wolf","old_treant","giant_hornet","cursed_raven","briar_rider","broodmother","stone_giant","goblin_matron","morgas"]
-const NAMES=["","苔藓史莱姆","沼泽巨蛙","剧毒蘑菇怪","剧毒蜘蛛","哥布林战士","哥布林弓箭手","幽暗狼人","枯木树精","巨型毒蜂","诅咒乌鸦","荆棘野猪骑士","剧毒蛛母","岩石巨人","哥布林圣母","幽林鹿神·莫尔加斯"]
-const FIRST=[0,1,3,5,7,9,11,13,15,17,19,21,24,27,30,33,39]
+const MODELS=["","moss_slime","fen_frog","toxic_mushroom","venom_spider","goblin_guard","goblin_archer","forest_wolf","old_treant","giant_hornet","cursed_raven","briar_rider","broodmother","stone_giant","goblin_matron","morgas","jade_serpent","goblin_berserker","leaf_mantis","thunder_newt","cursed_scarecrow","cursed_bear","bell_keeper"]
+const NAMES=["","苔藓史莱姆","沼泽巨蛙","剧毒蘑菇怪","剧毒蜘蛛","哥布林战士","哥布林弓箭手","幽暗狼人","枯木树精","巨型毒蜂","诅咒乌鸦","荆棘野猪骑士","剧毒蛛母","岩石巨人","哥布林圣母","幽林鹿神·莫尔加斯","翡翠双头蛇","哥布林狂战士","枯叶螳螂","雷纹蝾螈","诅咒稻草人","诅咒熊王","丧钟守林人"]
+const FIRST=[0,1,3,5,7,9,11,13,15,17,19,21,24,27,30,33,40,42,44,46,48,50,54,58]
+# The spiderling is a summon. Its stable action 39 is not a stag skill.
+static func actions(index:int) -> Array:
+	return range(FIRST[index],39 if index==15 else FIRST[index+1])
 # Skill / wind / demo metres / travel / visual tail (inc. status) / camera height / peak after release / visual cue
 const ROWS=[[],
 ["苔团弹扑",.65,2.55,.46,1.2,4.35,.55,"苔尖朝前 · 落地溅开 1 米"],
@@ -42,10 +45,31 @@ const ROWS=[[],
 ["万根潮生",1.15,10.8,1.35,.55,16.75,.94,"根浪高 0.67 米 · 每秒 8 米"],
 ["林间天隙",1.50,10.,0.,1.85,10.55,.185,"两列荆棘各宽 2 米 · 中间净空 2.8 米"],
 ["枯荣双角",.95,3.2,0.,3.08,7.6,1.24,"左扫再右挑 · 间隔 1.10 秒"],
-["鹿影归途",1.10,8.,.88,4.40,9.3,2.58,"银蹄反转 · 真身停步 · 鹿影原路返回"]]
+["鹿影归途",1.10,8.,.88,4.40,9.3,2.58,"银蹄反转 · 真身停步 · 鹿影原路返回"],
+["幼蛛近咬",.65,1.05,0.,1.03,3.,.1,"幼蛛近咬"],
+["双首撕咬",0.68,2.1,0.0,3.1,7.0,0.08,"两次咬击 · 间隔 0.52 秒"],
+["腐蚀毒液",0.86,6.0,0.77,2.94,7.0,0.542,"紫角亮起 · 命中附加林毒"],
+["双斧乱舞",0.78,2.12,0.0,3.65,7.0,0.08,"双斧交替 · 连续三次挥砍"],
+["嗜血狂暴",0.72,0.0,0.0,2.52,7.0,0.08,"生命降至 40% 时发动一次"],
+["枯叶伪装",0.75,2.55,0.0,3.12,7.0,0.08,"落叶中露出黄眼 · 近身突袭"],
+["十字镰斩",0.84,4.3,0.44,3.35,7.0,0.344,"双镰交叉 · 向前突进 4.3 米"],
+["雷球喷射",0.89,6.8,0.88,3.0,7.0,0.608,"三枚弹跳雷球 · 间隔 0.33 秒"],
+["雷尾放电",1.08,3.6,0.72,3.22,7.0,0.512,"尾晶亮起 · 低空电环"],
+["夺命飞针",0.79,7.0,0.7,3.0,7.0,0.5,"红线收紧 · 三针呈扇形飞出"],
+["诅咒丝线",1.05,5.4,0.0,4.3,7.0,0.08,"两根木桩间的红线持续 4 秒"],
+["碎地熊掌",1.08,5.0,1.0,3.65,7.0,0.68,"双掌抬起 · 地面震波"],
+["野蛮扑杀",1.06,6.5,0.62,3.65,7.0,0.452,"锁定落点 · 扑击半径 1.85 米"],
+["暴君咆哮",0.91,3.25,0.0,3.0,7.0,0.08,"仰头咆哮 · 近身击退"],
+["诅咒觉醒",0.95,0.0,0.0,2.64,7.0,0.08,"生命降至 50% 时背晶迸裂"],
+["锁链横扫",0.94,3.15,0.0,3.4,7.0,0.08,"钟锤向后摆 · 正面 155° 横扫"],
+["夺魂钟锤",1.1,7.0,0.7,3.58,7.0,0.5,"钟锤飞出 · 停顿 0.48 秒后收回"],
+["丧钟回响",1.2,6.0,1.2,3.66,7.0,0.8,"三圈低波 · 每隔 1.12 秒一圈"],
+["亡魂奏鸣",0.91,1.6,0.0,3.0,7.0,0.08,"半血后 · 钟锤落点留下蓝印"]
+]
 
 static func species(id:int)->int:
-	for i in range(1,16):
+	if id==39: return 0
+	for i in range(1,MODELS.size()):
 		if id<FIRST[i+1]: return i
 	return 0
 
@@ -57,7 +81,7 @@ static func profile(id:int,meters:float=-1.)->Dictionary:
 	var flight:float=row[3]
 	if meters>=0.:
 		dist=signf(dist)*minf(absf(dist),meters)
-		if id in [7,11,12,13,16,17,19,22,30,34,38]:
+		if id in [7,11,12,13,16,17,19,22,30,34,38,41,45,46,48,55]:
 			flight*=absf(dist/row[2])
 	var tail:float=row[4]
 	if id==38: tail=1.2+dist/8.+2.2 if dist>=4. else 1.6

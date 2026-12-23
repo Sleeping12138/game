@@ -4,6 +4,7 @@ extends Node3D
 const Cast = preload("res://forest_skills/cast.gd")
 const Crown = preload("res://forest_skills/morgas.gd")
 const Stats = preload("res://data/enemies.gd")
+const Times=preload("res://data/forest_actions.gd")
 const BABY_SCALE := .404
 const FLASH_COLOR := Color("ffc7a0")
 const UP := Vector3.UP
@@ -13,6 +14,12 @@ var figure: Node3D
 var player: AnimationPlayer
 var bar := MeshInstance3D.new()
 var shadow := MeshInstance3D.new()
+var _pairs: Array[Vector2i]=[]
+var _pupils: MeshInstance3D
+var _rage: StandardMaterial3D
+var _crest: MeshInstance3D
+var _clapper: MeshInstance3D
+var _litter: MeshInstance3D
 var _arrow: MeshInstance3D
 var _sacs: Array[MeshInstance3D] = []
 var _coat: Material
@@ -57,8 +64,27 @@ func setup(species:String, height:float, radius:float, elite:bool) -> void:
 		part.material_override = _coat
 		match String(part.name):
 			"Arrow": _arrow = part
+			"Clapper": _clapper = part
+			"Crest": _crest = part
+			"Pupils":
+				_pupils = part
+				_rage = StandardMaterial3D.new()
+				_rage.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+				_rage.albedo_color = Color("ff2814")
 			"EggSac.L","EggSac_L","EggSacL": _sacs.push_front(part)
 			"EggSac.R","EggSac_R","EggSacR": _sacs.push_back(part)
+	if kind=="goblin_berserker":
+		for joint in ["upper_arm","forearm","hand"]:
+			_pairs.append(Vector2i(rig.find_bone(joint+".R"),rig.find_bone(joint+".L")))
+		for joint in ["spine","head"]:
+			var bone:=rig.find_bone(joint)
+			_pairs.append(Vector2i(bone,bone))
+	if kind=="jade_serpent":
+		_pairs.append(Vector2i(rig.find_bone("neck.L"),rig.find_bone("neck.R")))
+		_pairs.append(Vector2i(rig.find_bone("head"),rig.find_bone("second_head")))
+	if kind=="leaf_mantis":
+		_litter=_leaf_cover()
+		add_child(_litter)
 	if kind == "morgas":
 		_crown = Cast.new()
 		add_child(_crown)
@@ -117,6 +143,17 @@ func _play(clip:StringName, phase:float) -> void:
 	if player.current_animation != clip: player.play(clip)
 	player.seek(clampf(phase,0.,.99999)*player.current_animation_length,true)
 
+# Reflect only the sampled movement. Both weapons, the horns and the uneven
+# neck heights stay on their own rest transforms. Local rest axes are aligned.
+func _other_side():
+	for pair in _pairs:
+		var left:=rig.get_bone_pose(pair.x)
+		var right:=rig.get_bone_pose(pair.y)
+		var l:=rig.get_bone_rest(pair.x).origin
+		var r:=rig.get_bone_rest(pair.y).origin
+		rig.set_bone_pose(pair.x,Transform3D(Basis.FLIP_X*right.basis*Basis.FLIP_X,l+Basis.FLIP_X*(right.origin-r)))
+		rig.set_bone_pose(pair.y,Transform3D(Basis.FLIP_X*left.basis*Basis.FLIP_X,r+Basis.FLIP_X*(left.origin-l)))
+
 # Display-only response. Neither the collision shape nor attack steering moves.
 var _struck_id := ""
 var _struck_until := -1.
@@ -151,15 +188,50 @@ func pose(face:Vector3, clock:float, lift:float, stride:float, _wind:float, _str
 	var lead:float = cast.get("lead",0.)
 	var w := clampf((t-lead)/maxf(.001,cast.get("wind",0.)-lead),0.,1.)
 	var angle := Vector3.ZERO
+	if _pupils:
+		_pupils.material_override = _rage if e.get("frenzy",false) else _coat
+	if _crest:
+		_crest.visible = not e.get("awakened",false)
+	if _clapper:
+		_clapper.visible=skill!=55 or u<0. or u>flight*2.+Times.CHAIN_PAUSE
+	if _litter:
+		_litter.visible=e.get("hp",0.)>0. and not e.aggro and not skill and stride==0. and e.mode=="idle"
+		figure.visible=not _litter.visible
 	var shift := UP*lift
 	var size := Vector3.ONE
 	var walk := stride > .0
 	var step := stride
+	var alternate:=skill==41
 	var action := .375*w+.25*smoothstep(-.12,.02,u)+.375*smoothstep(.05,.77,u)
 	if skill:
 		walk = u>0. and q<1. and skill in [10,13,22,34,38]
 		step = fposmod(t*(1. if skill==10 else 2.65),1.)
 	match skill:
+		40,42:
+			var beat:float=cast.get("beat",Times.SECOND_BITE)
+			var slot:=clampi(floori((u+.14)/beat),0,1 if skill==40 else 2)
+			alternate=slot%2==1
+			var local:=u-slot*beat
+			if slot>0:
+				action=.36*smoothstep(-.16,-.085,local)+.265*smoothstep(-.085,.0,local)+.375*smoothstep(.02,.17,local)
+			else:
+				action=.375*w+.25*smoothstep(-.12,.0,u)+.375*smoothstep(.03,beat-.16,u)
+			angle.y=(1. if slot%2 else -1.)*(.28 if skill==42 else .112)*sin(PI*action)
+		43,52,53:
+			angle.x=-.19*w*(1.-smoothstep(.0,.36,u))
+			size.y+=.12*sin(PI*action)
+		44:
+			size.y=.23+.77*smoothstep(0.,.58,w)
+		45:
+			angle.x=.11*w*(1.-smoothstep(flight,flight+.46,u))
+			if u>=flight: action=.63+.37*smoothstep(flight+.34,flight+.78,u)
+		47,50,56:
+			size.y=1.-.17*smoothstep(.0,1.,w)*(1.-smoothstep(.0,.22,u))
+		51:
+			angle.x=-.24*sin(PI*2.*q)
+			size.y-=.24*w*(1.-smoothstep(.0,.093,u))
+		54:
+			angle.y=(-.9*w+1.88*smoothstep(-.08,.18,u))*(1.-smoothstep(.18,.68,u))
 		1,4:
 			var low := smoothstep(.15,1.,w)*(1.-smoothstep(0.,.09,u))
 			var land := smoothstep(.85,1.,q)*(1.-smoothstep(.65,1.19,u-flight))
@@ -221,7 +293,9 @@ func pose(face:Vector3, clock:float, lift:float, stride:float, _wind:float, _str
 	figure.transform = Transform3D(basis.scaled_local(size*_size),shift)
 	bar.position.y = _bar_y+shift.y
 	if walk: _play(&"walk",step)
-	elif skill and action<1.: _play(&"attack",action)
+	elif skill and action<1.:
+		_play(&"attack",action)
+		if alternate: _other_side()
 	else: _play(&"idle",fposmod(clock,2.)*.5)
 	if _arrow: _arrow.visible = skill not in [11,12]
 	for i in _sacs.size():
@@ -238,3 +312,36 @@ func pose(face:Vector3, clock:float, lift:float, stride:float, _wind:float, _str
 		_crown.u = u
 		Crown.crown(_crown,e.phase)
 		_crown.finish_frame()
+
+# A single static mesh covers the resting insect. It shares the actor's
+# transform, culling and pool lifetime. The glints face along local +Z.
+func _leaf_cover() -> MeshInstance3D:
+	var mesh:=ImmediateMesh.new()
+	var mat:=StandardMaterial3D.new()
+	mat.vertex_color_use_as_albedo=true
+	mat.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.cull_mode=BaseMaterial3D.CULL_DISABLED
+	mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLES,mat)
+	for j in 13:
+		var v:=Vector3.BACK.rotated(UP,2.4*j)
+		var p:=v*(.31 if j<9 else .095)+UP*(.086 if j<9 else .188)
+		var side:=v.cross(UP)*.178
+		var spine:=p+UP*.129
+		var rim:=[p+v*.39-UP*.068,p+side,p-v*.31+UP*.068,p-side]
+		for k in 4:
+			mesh.surface_set_color([Color("ae4d1a"),Color("b76f1e"),Color("e49333"),Color("773621")][(k+j)%4])
+			mesh.surface_add_vertex(spine)
+			mesh.surface_add_vertex(rim[k])
+			mesh.surface_add_vertex(rim[(k+1)%4])
+	for sign_x in [-1.,1.]:
+		var center:=Vector3(.086*sign_x,.198,.424)
+		mesh.surface_set_color(Color("ffe372"))
+		mesh.surface_add_vertex(center+Vector3(.067*sign_x,.044,0))
+		mesh.surface_add_vertex(center+Vector3(-.046*sign_x,.014,0))
+		mesh.surface_add_vertex(center+Vector3(0,-.039,.03))
+	mesh.surface_end()
+	var cover:=MeshInstance3D.new()
+	cover.name="LeafCover"
+	cover.mesh=mesh
+	cover.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return cover

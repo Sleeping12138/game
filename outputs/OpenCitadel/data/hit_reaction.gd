@@ -9,6 +9,7 @@ const FALL_END := .46
 const RISE_START := FALL_END + .80
 const DOWN := RISE_START + .50
 const PROTECTION := 1.0
+const WEAPON_DROP_CHANCE := 0.80
 const LENGTH := {"light":LIGHT, "heavy":HEAVY, "down":DOWN}
 const EPS := .000001
 

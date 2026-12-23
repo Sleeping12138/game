@@ -149,7 +149,7 @@ func charge_checks():
 		key(KEY_J,false)
 		await frames(2)
 		check(s.action==5,"release heavy only")
-		check(is_equal_approx(s.speed,1.) and is_equal_approx(c.state.period,.76),"heavy timing unchanged")
+		check(is_equal_approx(s.speed,1.) and is_equal_approx(c.state.period,.54),"heavy release timing")
 		await frames(27)
 		if ticks==112:capture("heavy")
 		await frames(42)

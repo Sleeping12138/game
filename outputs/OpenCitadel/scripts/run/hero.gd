@@ -2,8 +2,10 @@ extends RefCounted
 ## 英雄的即时状态和物品实例。所有会跨存档的值均落在 d 字典中。
 const Motion=preload("res://data/movement.gd")
 const Nightmare=preload("res://data/nightmare.gd")
+const ForestLoot = preload("res://data/forest_loot.gd")
 const Def = preload("res://data/adventure.gd")
-const SKILLS = Def.SKILLS
+const Arts = Def.Arts
+var SKILLS: Dictionary = Def.SKILLS
 const STATS = Def.STATS
 const GROWTH = Def.GROWTH
 const PASSIVES = Def.PASSIVES
@@ -32,15 +34,47 @@ func _create_hero(hero: String) -> void:
 		"hero":hero, "base":spec.base.duplicate(), "level":1, "xp":0, "pending":0,
 		"hp":spec.base.hp, "mp":spec.base.mp, "energy":0, "ult":0.0, "elapsed":0.0,
 		"kills":0, "gold":0, "earned":0, "spent":0,
-		"skills":[], "passives":[], "gear":{}, "bag":[], "serial":0
+		"skills":[], "blood":0.0, "passives":[], "gear":{}, "bag":[], "serial":0
 	}, true)
 	d.gear.weapon = make_gear(spec.weapon, 0)
+
+# Charging is sequential. Spending a second charge never restarts the first timer.
+func _tick_skill(skill: Dictionary, dt: float) -> void:
+	if skill.cd <= 0.0:
+		return
+	skill.cd -= dt
+	if skill.cd > 0.00001:
+		return
+	var info: Dictionary = SKILLS[skill.id]
+	if info.cap > 1:
+		while skill.cd <= 0.00001 and skill.charges < info.cap:
+			skill.charges += 1
+			if skill.charges < info.cap:
+				skill.cd += info.cd
+				if skill.cd > 0.00001:
+					return
+	skill.cd = 0.0
 
 func tick(dt: float) -> Dictionary:
 	d.elapsed += dt
 	d.ult = maxf(0.0, d.ult - dt)
 	if d.ult < 0.00001:
 		d.ult = 0.0
+	for skill in d.skills:
+		_tick_skill(skill, dt)
+	if d.get("blood", 0.0) > 0.0:
+		var active := minf(dt, d.blood)
+		var cost: float = stats().hp * Arts.BUFF.drain * active
+		# Drain bypasses armor/ultimate, never heals a wounded or dead hero.
+		var floor_hp := 0.0 if Arts.POLICY.blood_lethal else 1.0
+		d.hp -= minf(cost, maxf(0.0, d.hp - floor_hp))
+		d.blood -= active
+		if d.blood < 0.00001:
+			d.blood = 0.0
+			var learned := _skill("blood")
+			if not learned.is_empty():
+				learned.cd = cooldown(learned)
+				_tick_skill(learned, dt - active)
 	var sheet := stats()
 	var regen:float=Def.REGEN
 	if d.get("nightmare",false):
@@ -48,10 +82,6 @@ func tick(dt: float) -> Dictionary:
 		d.potion_cd=maxf(0.,d.get("potion_cd",0.)-dt)
 		if d.potion_cd<.00001: d.potion_cd=0.
 	d.mp = minf(sheet.mp, d.mp + dt * regen)
-	for skill in d.skills:
-		skill.cd = maxf(0.0, skill.cd - dt)
-		if skill.cd < 0.00001:
-			skill.cd = 0.0
 	return sheet
 
 func need_xp() -> int:
@@ -88,9 +118,12 @@ func stats() -> Dictionary:
 	s.crit = clampf(s.crit, 0.0, 1.0)
 	s.reach = EQUIPMENT[d.gear.weapon.id].reach if d.gear.has("weapon") else 1.4
 	s.atk *= 1.0 + Def.TALENT * (1.0 - clampf(d.hp / s.hp, 0.0, 1.0))
-	if d.ult > 0.0:
-		for k in ["atk","speed","haste","reach"]:
-			s[k] *= Def.TACTIC[k]
+	if d.gear.get("weapon", {}).get("id") == "bear_axe" and d.hp < s.hp * .30:
+		s.atk *= 1.35
+	if d.get("blood", 0.0) > 0.0:
+		for k in ["atk","speed","haste"]:
+			s[k] *= Arts.BUFF[k]
+		s.crit = minf(1.0, s.crit + Arts.BUFF.crit)
 	return s
 
 func _limit_resources() -> void:
@@ -101,6 +134,7 @@ func _limit_resources() -> void:
 func hurt(raw: float, pure: bool = false) -> float:
 	var amount := maxf(0.0, raw)
 	if not pure:
+		if d.get("combat", {}).get("art_invincible", false): return 0.0
 		if Motion.evading(d.get("roll_cd",0.),Motion.cooldown(d)): return 0.
 		amount *= Def.RESISTANCE / (Def.RESISTANCE + stats().def)
 		if d.ult > 0.0:
@@ -118,11 +152,21 @@ func charge() -> void:
 		d.energy = mini(Def.MAX_ENERGY, d.energy + gain)
 
 func activate() -> bool:
+	if disarmed():
+		return _fail("请先拾回武器")
 	if d.energy < Def.MAX_ENERGY or d.ult > 0.0:
-		return _fail("战神能量尚未蓄满")
+		return _fail("怒气尚未蓄满")
 	d.energy = 0
 	d.ult = Def.TACTIC.duration
-	return _ok("战神降临")
+	return _ok("狂刃风暴")
+
+# The equipped instance still owns its UID, upgrades and affixes. Only its
+# position is saved in combat while it is out of the hero's hand.
+func disarmed() -> bool:
+	return d.get("combat", {}).has("dropped_weapon")
+
+func needs_weapon(skill_id: String) -> bool:
+	return skill_id not in ["roar", "step"] and disarmed()
 
 func double_jump() -> bool:
 	return Def.HEROES[d.hero].double_jump or "feather" in d.passives or d.gear.get("feet", {}).get("id") == "wings"
@@ -133,18 +177,43 @@ func grant_passive(id: String) -> bool:
 	d.passives.append(id)
 	return _ok(tr("获得被动 · ") + tr(PASSIVES[id].title))
 
+# Damage skills gain power in the hit calculation. Non-damaging skills gain uptime.
+func cooldown(skill: Dictionary) -> float:
+	var seconds: float = SKILLS[skill.id].cd
+	if skill.id in ["blood", "step"]:
+		seconds *= 1.0 - 0.1 * (skill.level - 1)
+	return seconds
+
 func cast(index: int) -> bool:
 	if index < 0 or index >= d.skills.size():
 		return _fail("此槽尚未学习技能")
 	var skill: Dictionary = d.skills[index]
+	if needs_weapon(skill.id):
+		return _fail("请先拾回武器")
 	var data: Dictionary = SKILLS[skill.id]
-	if skill.cd > 0.0:
+	if skill.id == "blood" and d.blood > 0.0:
+		return _fail("血嗜生效中")
+	if data.cap > 1:
+		if skill.get("charges", data.cap) <= 0:
+			return _fail("充能尚未恢复")
+	elif skill.cd > 0.0:
 		return _fail("技能冷却中")
-	if d.mp < data.mp:
+	if d.mp + 0.00001 < data.mp:
 		return _fail("魔法不足")
-	d.mp -= data.mp
-	skill.cd = data.cd
+	d.mp = maxf(0.0, d.mp - data.mp)
+	if data.cap > 1:
+		skill.charges = skill.get("charges", data.cap) - 1
+	if skill.id not in ["blood", "triple"] and skill.cd <= 0.0:
+		skill.cd = cooldown(skill)
 	return true
+
+func finish_cast(id: String, natural: bool) -> void:
+	if id == "blood" and natural:
+		d.blood = Arts.BUFF.time
+	elif id == "triple":
+		var learned := _skill(id)
+		if not learned.is_empty():
+			learned.cd = cooldown(learned)
 
 func _skill(id: String) -> Dictionary:
 	for skill in d.skills:
@@ -154,13 +223,9 @@ func _skill(id: String) -> Dictionary:
 
 func book_pool() -> Array:
 	var available := []
-	for id in Def.HEROES[d.hero].skills:
-		var learned := _skill(id)
-		if learned.is_empty():
-			if d.skills.size() < Def.MAX_SKILLS:
-				available.append(id)
-		elif learned.level < Def.MAX_SKILL_LEVEL:
-			available.append(id)
+	for learned in d.skills:
+		if learned.level < Def.MAX_SKILL_LEVEL:
+			available.append(learned.id)
 	return available
 
 func _study(item: Dictionary) -> bool:
@@ -170,15 +235,11 @@ func _study(item: Dictionary) -> bool:
 	if id not in SKILLS or SKILLS[id].hero != d.hero or item.get("hero", d.hero) != d.hero:
 		return _fail("无法学习其他职业技能")
 	var learned := _skill(id)
-	if not learned.is_empty():
-		if learned.level >= Def.MAX_SKILL_LEVEL:
-			return _fail("技能已满级，书籍保留")
-		learned.level += 1
-	elif d.skills.size() >= Def.MAX_SKILLS:
-		return _fail("技能槽已满，本局无法替换")
-	else:
-		learned = {"id": id, "level": 1, "cd": 0.0}
-		d.skills.append(learned)
+	if learned.is_empty():
+		return _fail("请先向武功大师学会此招，技能书可用于升级")
+	if learned.level >= Def.MAX_SKILL_LEVEL:
+		return _fail("技能已满级，书籍保留")
+	learned.level += 1
 	return _ok(tr(SKILLS[id].title) + " Lv.%d" % learned.level)
 
 func potion_count(id: String) -> int:
@@ -217,6 +278,12 @@ func _item(id: String, kind: String) -> Dictionary:
 func book(id: String) -> Dictionary:
 	var item := _item(id, "book")
 	item.hero = SKILLS.get(id, {}).get("hero", "")
+	return item
+
+func trophy(id: String, quality: int) -> Dictionary:
+	var item := _item(id, "trophy")
+	item.quality = quality
+	item.count = 1
 	return item
 
 func potion(id: String) -> Dictionary:
@@ -283,6 +350,9 @@ func name_of(item: Dictionary) -> String:
 			return tr("书 · ") + tr(SKILLS.get(item.id, {}).get("title", "异域典籍"))
 		"potion":
 			return tr(Def.POTIONS[item.id].title)
+		"trophy":
+			var amount := int(item.count)
+			return ForestLoot.Art.INDEX[item.id][0] + (" ×%d" % amount if amount > 1 else "")
 	return tr("空")
 
 func _format_stats(values: Dictionary) -> String:
@@ -295,6 +365,10 @@ func _format_stats(values: Dictionary) -> String:
 func describe(item: Dictionary) -> String:
 	var id: String = item.get("id", "")
 	match item.get("kind"):
+		"trophy":
+			return "%s · 战利品    %d / %d\n可出售给商人，每个 %d 金币。\n整组售价 %d 金币。" % [
+				QUALITY[item.quality], item.count, ForestLoot.STACK_LIMIT,
+				ForestLoot.PRICES[item.quality], item.count * ForestLoot.PRICES[item.quality]]
 		"gear":
 			var data: Dictionary = EQUIPMENT[id]
 			var attrs: Dictionary = data.base.duplicate()
@@ -313,7 +387,7 @@ func describe(item: Dictionary) -> String:
 				return tr("其他职业技能书")
 			var info: Dictionary = SKILLS[id]
 			var level: int = _skill(id).get("level", 0)
-			return tr("%s\n耗魔 %d   冷却 %d 秒   当前 %d/3 级   剩余 %d 槽\n首次学习后本局不可替换。") % [tr(info.desc), info.mp, info.cd, level, Def.MAX_SKILLS - d.skills.size()]
+			return tr("%s\n耗魔 %d   冷却 %d 秒   当前 %d/3 级   剩余 %d 槽\n向武功大师学会此招后可用本书升级。") % [tr(info.desc), info.mp, info.cd, level, Def.MAX_SKILLS - d.skills.size()]
 		"potion":
 			var info:=tr("恢复 %d 点%s。已满时不消耗。") % [potion_amount(id), tr("生命") if id == "hp" else tr("魔法")]
 			if id=="hp" and d.get("nightmare",false): info+="冷却 %d 秒。"%Nightmare.POTION_DELAY
@@ -360,7 +434,7 @@ func move_slot(index: int, cell: int) -> bool:
 	return true
 
 func sort_bag() -> bool:
-	var ranks := {"gear":0, "book":1, "potion":2}
+	var ranks := {"gear":0, "book":1, "potion":2, "trophy":3}
 	d.bag.sort_custom(func(a,b):
 		if a.kind != b.kind: return ranks[a.kind] < ranks[b.kind]
 		if a.quality != b.quality: return a.quality > b.quality
@@ -394,6 +468,8 @@ func equip(index: int) -> bool:
 	var item := _bag_item(index)
 	if not _can_wear(item):
 		return _fail("无法穿戴该物品")
+	if item.slot == "weapon" and disarmed():
+		return _fail("请先拾回武器")
 	if d.gear.has(item.slot):
 		var cell := bag_grid().find(index)
 		d.bag[index] = d.gear[item.slot]
@@ -442,21 +518,44 @@ func _store_item(item: Dictionary) -> void:
 	item.cell = bag_grid().find(-1)
 	d.bag.append(item)
 
+func _partial_stack(item: Dictionary) -> Dictionary:
+	if item.kind == "trophy":
+		for owned in d.bag:
+			if owned.id == item.id and owned.kind == "trophy" and owned.count < ForestLoot.STACK_LIMIT:
+				return owned
+	return {}
+
+func can_pickup(id: String) -> bool:
+	return _available(id, "loot") and (d.bag.size() < Def.BAG_SIZE or not _partial_stack(d.objects[id].item).is_empty())
+
 func pickup(id: String) -> bool:
 	if not _available(id, "loot"):
 		return _fail("物品已取走")
-	if d.bag.size() >= Def.BAG_SIZE:
+	if not can_pickup(id):
 		return _fail("背包已满")
-	var obj: Dictionary = d.objects[id]
-	var item: Dictionary = obj.item
+	var item: Dictionary = d.objects[id].item
+	var label := name_of(item)
+	if item.kind == "trophy":
+		var stack := _partial_stack(item)
+		if not stack.is_empty():
+			var moved := mini(ForestLoot.STACK_LIMIT - stack.count, item.count)
+			stack.count += moved
+			item.count -= moved
+			if item.count == 0:
+				_consume_ground(id)
+				return _ok(tr("已拾取 · ") + label)
+			if d.bag.size() >= Def.BAG_SIZE:
+				return _ok("已拾取 %d 个，剩余 %d 个留在原地" % [moved, item.count])
 	_store_item(item)
 	_consume_ground(id)
-	return _ok(tr("已拾取 · ") + name_of(item))
+	return _ok(tr("已拾取 · ") + label)
 
 func wear_drop(id: String, allow_drop_old: bool = false) -> bool:
 	if not _available(id, "loot") or not _can_wear(d.objects[id].item):
 		return _fail("无法穿戴该物品")
 	var item: Dictionary = d.objects[id].item
+	if item.slot == "weapon" and disarmed():
+		return _fail("请先拾回武器")
 	var old: Dictionary = d.gear.get(item.slot, {})
 	if not old.is_empty():
 		if d.bag.size() < Def.BAG_SIZE:

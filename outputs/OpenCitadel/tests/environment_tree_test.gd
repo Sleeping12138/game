@@ -79,8 +79,8 @@ func test() -> void:
 		check(tips.instance_count == [6, 12, 20][quality], "needle count")
 		# Dummy rendering does not store MultiMesh instance transforms.
 		if DisplayServer.get_name() != "headless":
-			check(tips.get_instance_transform(0).origin.y > 1.1, "needle attached to crown")
-		check(absf(b.mesh.get_aabb().size.y - 4.5) < 0.01, "metres")
+			check(tips.get_instance_transform(0).origin.y > 5.2, "needle attached to crown")
+		check(absf(b.mesh.get_aabb().size.y - 8.94205) < 0.001, "metres")
 		check(pines.sprig_material.get_shader_parameter("elapsed") == 1.75, "shared clock")
 		var radius: float = Trees.NEAR_RADIUS[quality]
 		pines.tick(1.75, Vector3(0, 0, radius + 0.55))

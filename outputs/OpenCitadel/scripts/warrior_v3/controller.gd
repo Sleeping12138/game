@@ -22,6 +22,10 @@ var vfx=Vfx.new()
 var held:=false
 var hold:=0.
 var buffered:=0.
+var combo_aim:=Vector3.ZERO
+# A light tap and a long press share a wind-up. No hit or lunge until release.
+const TAP_LEAD:=.067
+const TAP_PREVIEW:=.10
 var heavy:=-1.
 var ignore_hold:=false
 var move_dir:=Vector3.ZERO
@@ -36,7 +40,7 @@ func _init(combat):
 	c=combat
 	p=c.player
 	if not c.state.has("v3"):
-		c.state.v3={"action":0,"serial":0,"clip":"","phase":0.,"elapsed":0.,"angle":0.,
+		c.state.v3={"action":0,"serial":0,"slam_step":0,"clip":"","phase":0.,"elapsed":0.,"angle":0.,
 			"combo":0,"timer":0.,"ratio":0.,"charging":false,"glow":0.,"chase":0.,
 			"used":false,"landing":0.,"turns":0,"shock":false,"sound":false,"impact":false,
 			"recovery":0.,"speed":1.,"momentum":Vector3.ZERO}
@@ -44,6 +48,16 @@ func _init(combat):
 		c.state.next=0.
 	s=c.state.v3
 	spec=ATTACKS[s.action]
+	if not s.has("slam_step"):
+		# Pre-0.5.1 heavy attacks had one hit. Never replay a resolved contact.
+		s.slam_step=0
+		if s.action==5:
+			if s.shock or s.impact or not c.state.hit.is_empty():
+				s.slam_step=3
+				s.shock=true
+				s.phase=maxf(s.phase,spec.shock_phases.y)
+			c.state.period=spec.duration/s.speed
+			s.elapsed=s.phase*c.state.period
 	if s.action==6:
 		air.turns=s.turns
 		air.period=s.period
@@ -51,18 +65,20 @@ func _init(combat):
 		air.recover=s.recover
 		air.easing=.11
 		air.angle=s.angle
-	elif not s.action and s.charging:
+	elif not s.action and s.landing<=0.:
 		cancel_input()
 	c.add_child(vfx)
 	vfx.setup(c)
 
 func cancel_input():
+	if s.charging:c.feedback.emit("forge_end")
 	if not s.action and (held or s.charging) and vfx.is_inside_tree():vfx.cut()
 	held=false
 	hold=0.
 	pressed=false
 	was_down=false
 	buffered=0.
+	combo_aim=Vector3.ZERO
 	heavy=-1.
 	s.charging=false
 	if not s.action and s.landing<=0.:
@@ -75,6 +91,7 @@ func cancel_input():
 
 func finish():
 	s.action=0
+	s.slam_step=0
 	s.clip=""
 	s.elapsed=0.
 	s.phase=0.
@@ -88,6 +105,7 @@ func finish():
 	c.swing=-1.
 
 func cancel(rolling:=false):
+	if c.arts:c.arts.clear_queue()
 	if rolling and s.action>0:
 		# Preserve the original minimum interval after a dodge cancel.
 		s.recovery=maxf(0.,1./s.speed-s.elapsed)
@@ -113,10 +131,14 @@ func cancel_sprint():
 func drive(dt:float,pad,speed:float,double:bool,can_roll:bool)->bool:
 	var dir:Vector3=pad.move()
 	moving=dir.length_squared()>.001
-	pressed=pad.presses.has("attack")
+	# A tap from the last part of a skill can already have been released.
+	pressed=pressed or (pad.presses.has("attack") and c.arts.queue<=0)
+	if s.action in [1,2,3,4] and (pressed or held or buffered>0.) and moving:
+		combo_aim=dir.normalized()
 	var jump:bool=pad.presses.has("jump")
 	var can_jump:bool=not p.in_water() and p.is_on_floor()
 	if jump and s.action==4 and s.chase>0. and can_jump:
+		c.arts.clear_queue()
 		finish()
 		cancel_input()
 		s.combo=0
@@ -148,9 +170,13 @@ func drive(dt:float,pad,speed:float,double:bool,can_roll:bool)->bool:
 	return rolled
 
 func _start(id:int,ratio:=0.):
+	if id==5:
+		c.feedback.emit("forge_end")
+		c.feedback.emit(ATTACKS[id].sound.resource_path.get_file().get_basename())
 	spec=ATTACKS[id]
 	s.serial+=1
 	s.action=id
+	s.slam_step=0
 	s.elapsed=0.
 	s.phase=0.
 	s.clip=String(spec.clip)
@@ -181,8 +207,16 @@ func _start(id:int,ratio:=0.):
 		s.momentum=Vector3(p.velocity.x,0.,p.velocity.z)
 		if p.flip_age>=0.:p._end_flip()
 
+func _next_id()->int:
+	return ATTACKS[s.combo].next if s.combo else 1
+
+func _lead(period:float,attack)->float:
+	return minf(minf(hold,TAP_LEAD),period*attack.active.x*.58)
+
 func _next():
-	_start(ATTACKS[s.combo].next if s.combo else 1)
+	if buffered>0. and not combo_aim.is_zero_approx():p.face=combo_aim
+	combo_aim=Vector3.ZERO
+	_start(_next_id())
 
 func _press(airborne:bool):
 	if s.landing>0. or s.recovery>0. or s.action>4 or heavy>=0.:return
@@ -195,13 +229,20 @@ func _press(airborne:bool):
 func _release():
 	held=false
 	if hold+.00001>=ATTACKS[5].threshold:
-		var ratio=ATTACKS[5].ratio(hold)
+		var ratio=1. if hold+.00001>=ATTACKS[5].full else ATTACKS[5].ratio(hold)
 		if s.action:heavy=ratio
 		else:_start(5,ratio)
 	elif not s.action:
 		_next()
-	elif s.action<=4 and s.phase>=spec.chain.x and buffered<=0.:
-		buffered=spec.buffer
+		# The beginning of this motion was already shown while the key was down.
+		s.elapsed=_lead(c.state.period,spec)
+	elif s.action<=4 and buffered<=0.:
+		var wait:float=(spec.chain.y-s.phase)*c.state.period
+		# Accept the next tap on first contact (including a hit-stop press).
+		# Slow weapons can take more than the nominal buffer to reach the gate.
+		if s.phase>=spec.chain.x or s.impact or (s.phase>=.15 and wait<=spec.buffer):
+			buffered=maxf(spec.buffer,wait+.04)
+		else:combo_aim=Vector3.ZERO
 	hold=0.
 
 func _advance(dt:float,down:bool):
@@ -229,7 +270,6 @@ func _advance(dt:float,down:bool):
 	if held:
 		hold+=dt
 		if hold+.00001>=ATTACKS[5].threshold:
-			if not s.charging:c.feedback.emit("cast")
 			s.charging=true
 			s.combo=0
 	if s.action:
@@ -248,12 +288,19 @@ func _advance(dt:float,down:bool):
 			advance=spec.advance*(clampf(inverse_lerp(window.x,window.y,s.phase),0.,1.)-clampf(inverse_lerp(window.x,window.y,prev),0.,1.))
 	if s.action:
 		s.glow=(.3+.61*s.ratio if s.action==5 else .25) if s.phase<spec.active.y else 0.
-		if not s.sound and s.phase>=spec.active.x:
+		if s.action!=5 and not s.sound and s.phase>=spec.active.x:
 			s.sound=true
 			c.feedback.emit(spec.sound.resource_path.get_file().get_basename())
 	elif held:
-		s.clip="ChargeLoop" if s.charging else "Charge"
-		s.phase=fposmod((hold-ATTACKS[5].threshold)*1.4,1.) if s.charging else hold/ATTACKS[5].threshold
+		if s.charging and s.clip!="ChargeLoop":c.feedback.emit("forge")
+		if hold<=TAP_PREVIEW:
+			var next=ATTACKS[_next_id()]
+			var period:float=next.duration/(clampf(c._sheet.haste,.35,3.)*next.speed)
+			s.clip=String(next.clip)
+			s.phase=_lead(period,next)/period
+		else:
+			s.clip="ChargeLoop" if s.charging else "Charge"
+			s.phase=fposmod((hold-ATTACKS[5].threshold)*1.4,1.) if s.charging else hold/ATTACKS[5].threshold
 		s.ratio=ATTACKS[5].ratio(hold)
 		s.glow=(.16+.79*s.ratio)*ATTACKS[5].radiance if s.charging else 0.
 	buffered=maxf(0.,buffered-dt)
@@ -283,10 +330,13 @@ func step(dt:float,down:bool,blocked:bool):
 	c.d.face=p.face
 	p.pose(dt,moving,c.swing,c.d.ult>0.)
 	var points=blade.sample(p) if s.action or s.charging else PackedVector3Array()
-	var effect:bool=s.action in [4,5] and not s.shock and s.phase>=(.53 if s.action==5 else spec.active.x)
+	var effect:bool=s.action in [4,5] and not s.shock and s.phase>=(spec.active.y if s.action==5 else spec.active.x)
 	if effect:s.shock=true
-	if s.action:
-		blade.detect(self,points,effect and s.action==5)
+	if s.action==5:
+		if effect:c.feedback.emit("quake")
+		blade.slam(self)
+	elif s.action:
+		blade.detect(self,points)
 	vfx.update(dt,s,spec,points,effect)
 	if c.d.ult>0.:
 		c.fx.arc(p.global_position+Vector3.UP*.09,.94,.11,c.Effects.GOLD,p.face.rotated(Vector3.UP,c.d.elapsed*6),2.72)
@@ -295,13 +345,23 @@ func strike(e:Dictionary,point:Vector3):
 	var dir:Vector3=p.face if s.action!=6 else c.flat(e.pos-p.global_position).normalized()
 	c.state.hit[e.id]=true
 	var already_hit=c._hero_hit
-	c._hit(e,spec.power(s.ratio),dir,true)
+	var power:float=spec.power(s.ratio)
+	var tremor:bool=s.action==5 and s.ratio==1.
+	if tremor:
+		power=spec.multiplier if s.slam_step==1 else (spec.maximum-spec.multiplier)*.5
+	c._hit(e,power,dir,true)
 	# Subsequent targets still receive a full hit and sparks, not extra hit stops.
 	if s.impact:c._hero_hit=already_hit
 	if not e.dead and e.rank<2:
 		if spec.lift>0. and c.rules.launch_enemy(e,spec.lift,dir):s.chase=spec.cancel_time
 		elif e.mode not in ["wind","act"]:
-			e.recoil=dir*spec.knock*(1.+s.ratio*.85)*c.rules.knock_scale(e)
+			# Delay knockback until the final tremor, without overriding boss/elite immunity.
+			if tremor and s.slam_step<3:
+				e.recoil=Vector3.ZERO
+				e.stun=maxf(e.stun,.12)
+			else:
+				var weight := 1.45 if c.d.gear.get("weapon", {}).get("id", "") == "mountain_maul" else 1.0
+				e.recoil=dir*spec.knock*(1.+s.ratio*.85)*c.rules.knock_scale(e)*weight
 	if not c.state.charged and e.owner=="":
 		c.state.charged=true
 		c.run.charge()

@@ -25,7 +25,6 @@ func run():
 	for tier in 3:
 		combat.run.settings.environment_quality=tier
 		var peak=0
-		var rings=0
 		var meshes=0
 		var peak_time=0
 		var full=0
@@ -38,7 +37,7 @@ func run():
 				for f in 180:
 					state.ratio=clampf(f/90.,0.,1.)
 					v.update(DT,state,null,pts,false)
-				check(v.rings.size()>0 and v.particles.size()>0,"charge")
+				check(v.particles.is_empty() and not v.ribbon.get_surface_count(),"forge owns charge")
 				state.charging=false
 			state.serial+=1
 			state.action=id
@@ -57,24 +56,22 @@ func run():
 				var elapsed=Time.get_ticks_usec()-start
 				peak_time=maxi(peak_time,elapsed)
 				if v.history.size()>1:active+=1
-				if frame==24 and id in [4,5]:
+				if frame==24 and id==4:
 					check(v.dirt.visible_instance_count>0,"stones")
-					if id==5:check(v.rings.size()>0,"shock")
 				peak=maxi(peak,v.particles.size())
-				rings=maxi(rings,v.rings.size())
 				if v.ribbon.get_surface_count():
 					var n=v.ribbon.surface_get_arrays(0)[Mesh.ARRAY_VERTEX].size()
 					meshes=maxi(meshes,n)
 					check(n>0,"mesh")
 					check(v.ribbon.get_surface_count()==1,"batch")
 				if id==6:full=maxi(full,v.history.size())
-			check(active>0,"active stroke id="+str(id))
+			check((active==0 if id==5 else active>0),"active stroke id="+str(id))
 			state.action=0
 			for frame in 36:
 				v.update(DT,state,null,pts,false)
-			check(v.particles.is_empty() and v.history.is_empty() and v.rings.is_empty() and not v.ribbon.get_surface_count() and not v.dirt.visible_instance_count,"drained")
+			check(v.particles.is_empty() and v.history.is_empty() and not v.ribbon.get_surface_count() and not v.dirt.visible_instance_count,"drained")
 		check(peak<=v.MAX_SPARKS[tier],"particle cap")
-		print("TIER ",tier," max particles ",peak," rings ",rings," vertices ",meshes," wheel samples ",full," peak step us ",peak_time)
+		print("TIER ",tier," max particles ",peak," vertices ",meshes," wheel samples ",full," peak step us ",peak_time)
 	v.cut()
 	v.free()
 	print("checks ",checks," failed ",failures)

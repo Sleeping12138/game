@@ -16,6 +16,13 @@ const TYPES = {
 	"stone_giant":{"name":"岩石巨人","hp":156.0,"armor":22.0,"speed":1.35,"rank":1,"r":0.8,"h":2.45,"sense":8.5},
 	"goblin_matron":{"name":"哥布林圣母","hp":108.0,"armor":5.0,"speed":1.95,"rank":1,"r":0.48,"h":1.44,"sense":8.5},
 	"morgas":{"name":"幽林鹿神·莫尔加斯","hp":390.0,"armor":12.0,"speed":2.75,"rank":2,"r":0.85,"h":2.84,"sense":8.5},
+	"jade_serpent":{"name":"翡翠双头蛇","hp":38.0,"armor":3.0,"speed":2.6,"rank":0,"r":0.46,"h":1.47,"sense":7.8},
+	"goblin_berserker":{"name":"哥布林狂战士","hp":46.0,"armor":3.0,"speed":3.1,"rank":0,"r":0.41,"h":1.34,"sense":7.6},
+	"leaf_mantis":{"name":"枯叶螳螂","hp":32.0,"armor":2.0,"speed":3.6,"rank":0,"r":0.41,"h":1.55,"sense":7.8},
+	"thunder_newt":{"name":"雷纹蝾螈","hp":40.0,"armor":4.0,"speed":2.1,"rank":0,"r":0.45,"h":1.12,"sense":8.0},
+	"cursed_scarecrow":{"name":"诅咒稻草人","hp":34.0,"armor":1.0,"speed":1.5,"rank":0,"r":0.39,"h":1.52,"sense":8.0},
+	"cursed_bear":{"name":"诅咒熊王","hp":175.0,"armor":16.0,"speed":2.8,"rank":1,"r":0.77,"h":2.01,"sense":8.5},
+	"bell_keeper":{"name":"丧钟守林人","hp":145.0,"armor":12.0,"speed":2.2,"rank":1,"r":0.54,"h":2.46,"sense":8.5},
 	"spiderling":{"name":"幼蛛","hp":8.0,"armor":0.0,"speed":2.95,"rank":0,"r":.21,"h":.42,"sense":7.5}
 }
 const LEVEL_STEP = .18

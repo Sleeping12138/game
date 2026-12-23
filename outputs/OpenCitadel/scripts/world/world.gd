@@ -12,6 +12,8 @@ const ARENA_HALF := Plan.Forest.ARENA_HALF
 const FALL_DAMAGE = 12.0
 const BIN = 8.0
 const PADDING := 8.0
+# Canopy and distant shores are visible beyond the map-reveal distance.
+const FOREST_DRAW_DISTANCE := 38.
 const EMPTY: Array = []
 
 var run
@@ -105,7 +107,7 @@ func setup(state, camera: Camera3D = null, observer: CharacterBody3D = null):
 		soil.set_shader_parameter("distant_shallow",ForestWater.shallow_color)
 		soil.set_shader_parameter("distant_middle",ForestWater.middle_color)
 		soil.set_shader_parameter("distant_deep",ForestWater.deep_color)
-	_detail=relief.get("view_distance",27.)
+	_detail=FOREST_DRAW_DISTANCE if not relief.is_empty() else 27.
 	_span=relief.get("chunk_size",8.)
 	for t in d.layout.tiles:
 		if not relief.is_empty() and t.has("cell"):
@@ -119,6 +121,12 @@ func setup(state, camera: Camera3D = null, observer: CharacterBody3D = null):
 				var k = Vector2i(x,y)
 				if not _bins.has(k): _bins[k] = []
 				_bins[k].append(t)
+	# Seat the master after the terrain exists, for new maps and saved maps alike.
+	# The far side of the spawn seal is level and clear; leave combat zones intact.
+	if _landscape and not d.objects.has("master"):
+		var at: Vector3 = d.layout.spawn + Vector3(-2.7, 0.0, -1.35)
+		at.y = ground(at)
+		d.objects.master = {"kind":"master", "pos":at, "used":false}
 	_refresh(d.pos)
 	_animate(d.pos)
 
@@ -267,7 +275,7 @@ func _refresh(p: Vector3):
 	_near.clear()
 	_prewarm.clear()
 	if _landscape:
-		# Include the furthest orthographic screen corner, camera lag and shake.
+		# Keep fog-of-war discovery independent of the forest render distance.
 		var view=get_viewport().get_visible_rect().size
 		_sight=clampf((8.*view.x/maxf(view.y,1.)+13.9)*.707107+1.25,21.2,26.6)
 	for t in _tile_window:
@@ -278,8 +286,7 @@ func _refresh(p: Vector3):
 		var stream:=_stream_distance(t,p)
 		var show_tile: bool = dist<=((_sight+.4) if _landscape else 24.0) and d.seen.has(t.id)
 		if not relief.is_empty() and t.kind!="hidden":
-			var radius:=minf(_detail,maxf(_sight+.5,20.+minf(10.,maxf(p.y,0.)*.52)+float(_tier)))
-			show_tile=stream<=radius
+			show_tile=stream<=_detail
 		var node: Node3D = _tiles.get(t.id)
 		if not node:
 			if stream > 27.0 and not show_tile: continue
@@ -350,6 +357,10 @@ func _animate(p: Vector3):
 			var water:float=_landscape.water.level_at(o.pos) if not relief.is_empty() else Plan.Watershed.WATER
 			n.position.y = maxf(o.pos.y,water+.10) + .11*sin(d.elapsed*3.)
 			n.rotation.y = d.elapsed
+		elif o.kind=="master" and n.visible:
+			n.get_node("WarriorMaster").pose(d.elapsed,p-o.pos,d.get("skills",EMPTY).size())
+		elif o.kind=="shop" and n.visible:
+			n.get_node("TravelingMerchant").pose(d.elapsed,p-o.pos)
 		elif o.kind=="portal":
 			n.get_node("Core").rotation.z = d.elapsed*.8
 	for lamp in _flames:

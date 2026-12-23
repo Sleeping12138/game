@@ -22,7 +22,7 @@ func step(v:Vector3=V, attack:bool=false, jump:bool=false, skill:int=-1, ult:boo
 	pad.clear()
 	if v.length_squared()>.001:
 		pad.touch(0,"move",Vector2.ZERO)
-		pad.drag(0,Vector2(v.dot(pad.RIGHT),-v.dot(pad.FORWARD))*70)
+		pad.drag(0,pad.view_xy(v)*70)
 	if attack: pad.touch(1,"attack",Vector2.ZERO)
 	if jump:
 		pad.touch(2,"jump",Vector2.ZERO)

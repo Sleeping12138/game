@@ -116,9 +116,9 @@ static func choose(h):
 	h.tx(x+102,h.cy-58,"生锈铁剑",18,IVORY)
 	h.tx(x,h.cy-24,"不屈",20,GOLD)
 	h.tx(x+102,h.cy-24,"生命越低，攻击越高",18,IVORY)
-	h.tx(x,h.cy+10,"战神降临",20,GOLD)
-	h.tx(x+102,h.cy+10,"满能量变身 10 秒",18,IVORY)
-	h.tx(x,h.cy+40,"提升攻击、攻速、移速和范围，减伤 30%",17,h.MUTED)
+	h.tx(x,h.cy+10,"狂刃风暴",20,GOLD)
+	h.tx(x+102,h.cy+10,"满怒后可移动连斩",18,IVORY)
+	h.tx(x,h.cy+40,"风暴期间减伤 80%，最后一击震飞敌群",17,h.MUTED)
 	var ember:=Color("ffab7a")
 	var banner:=anchor+Vector2(0,88)
 	for side in [-1.,1.]:

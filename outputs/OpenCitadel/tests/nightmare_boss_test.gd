@@ -45,7 +45,7 @@ func first_stage():
 	sim(56)
 	hero.position+=X*2.
 	sim(62)
-	check(stag.skill==33 and stag.mode=="wind" and stag.face.z<0. and d.hp==100.,"冲锋可横移避开，回身前重新预警")
+	check(stag.skill==33 and stag.mode=="wind" and stag.face.z<0. and d.hp==d.base.hp,"冲锋可横移避开，回身前重新预警")
 
 func phase_change():
 	await start_stage(1,4.)
@@ -90,7 +90,7 @@ func second_stage():
 		await start_stage(2,4.)
 		cast(35)
 		sim(83)
-		check(d.hp==100. and c.state.casts.size()==2,"两道根浪有独立时间轴且不提前命中")
+		check(d.hp==d.base.hp and c.state.casts.size()==2,"两道根浪有独立时间轴且不提前命中")
 		for i in 100:
 			hero.position.y=1. if jump and (i<28 or i>=68) else 0.
 			sim(1)
@@ -99,7 +99,7 @@ func second_stage():
 	var thorns:=cast(36)
 	hero.position=thorns.origin+thorns.face*8.+UP.cross(thorns.face)*2.4
 	sim(86)
-	check(d.hp==100. and c.forest_view.active[thorns.uid].vertices>0,"荆棘生长前标示危险带")
+	check(d.hp==d.base.hp and c.forest_view.active[thorns.uid].vertices>0,"荆棘生长前标示危险带")
 	sim(12)
 	check(thorns.hits.size()==1,"荆棘首次命中")
 	await reload_fight()
@@ -123,7 +123,7 @@ func final_stage():
 	check(cross.omen=="cross" and absf(cross.face.dot(charge.face))<.001,"两条鹿影路径垂直相交")
 	hero.position=map.boss_at+Z*4.+X*2.8
 	sim(180)
-	check(d.hp==100. and c.forest_view.active[cross.uid].vertices>0,"侧移躲开主线，横向鹿影独立预警")
+	check(d.hp==d.base.hp and c.forest_view.active[cross.uid].vertices>0,"侧移躲开主线，横向鹿影独立预警")
 	await reload_fight()
 	sim(80)
 	cross=c.state.casts.back()
@@ -138,21 +138,50 @@ func final_stage():
 	var rim:Dictionary=c.state.casts.front()
 	hero.position=map.boss_at+Z*8.
 	sim(115)
-	check(d.hp==100. and c.forest_view.active[rim.uid].vertices>0,"外围荆棘先预警")
+	check(d.hp==d.base.hp and c.forest_view.active[rim.uid].vertices>0,"外围荆棘先预警")
 	await reload_fight()
 	sim(216)
 	rim=c.state.casts.front()
-	check(rim.boundary<8. and d.hp<100.,"荆棘逐渐内压并伤害贴边玩家")
+	check(rim.boundary<8. and d.hp<d.base.hp,"荆棘逐渐内压并伤害贴边玩家")
 	hero.position=map.boss_at
 	var life:float=d.hp
 	sim(200)
 	check(is_equal_approx(rim.boundary,6.) and d.hp==life,"压缩结束后保留中央安全区")
+
+func last_fury():
+	await start_stage(3,4.)
+	stag.hp=stag.max_hp*.15
+	sim(2)
+	var shades:Array=c.state.casts.filter(func(a):return a.id==38)
+	check(stag.phase==4 and shades.size()==3 and c.rules.has_cast(35),"15% 启动幽林末怒，三道鹿影和末怒根浪")
+	check(shades.size()==3 and shades[2].t<shades[1].t and absf(shades[0].face.dot(shades[1].face))<.6,"鹿影错开预警并分向穿越祭场")
+	hero.position=map.boss_at+X*3.
+	sim(105)
+	await reload_fight()
+	var wave:Dictionary=c.state.casts.filter(func(a):return a.id==35).front()
+	sim(213)
+	check(stag.exposed==0. and c.forest_view.active[wave.uid].vertices>0,"根浪先显示金圈")
+	hero.position=map.boss_at+X
+	sim(95)
+	check(not wave.hit and stag.exposed>1.9 and stag.phase==4,"中心安全且根浪结束后破甲两秒")
+	sim(121)
+	check(stag.exposed==0. and stag.mode!="phase","虚弱结束后恢复出招")
+	c._damage_enemy(stag,10000.)
+	sim(1)
+	check(d.boss_dead and c.state.casts.is_empty(),"末怒结束后可击杀并解除祭场")
+	await start_stage(3,4.)
+	stag.hp=stag.max_hp*.14
+	sim(32)
+	c._damage_enemy(stag,10000.)
+	sim(1)
+	check(d.boss_dead and c.state.casts.is_empty(),"提前击杀取消尚未发出的鹿影")
 
 func test():
 	await first_stage()
 	await phase_change()
 	await second_stage()
 	await final_stage()
+	await last_fury()
 	arena.free()
 	print("Nightmare boss checks=",checks," failures=",failures)
 	quit(int(failures>0))

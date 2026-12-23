@@ -30,7 +30,7 @@ func _finish_cues():
 	if cue_thread.is_started(): cues=cue_thread.wait_to_finish()
 
 func _ready():
-	for key in ["explore","battle","swing","hit","impact1","impact2","impact3","impact4","hurt","cast","nomana","ult","level","pickup","ready","charged"]:
+	for key in ["explore","battle","swing","hit","impact1","impact2","impact3","impact4","hurt","cast","nomana","ult","level","pickup","ready","charged","forge","cleave","quake","pierce"]:
 		var path="res://assets/audio/"+key+".wav"
 		if key=="battle" and ResourceLoader.load_threaded_request(path,"AudioStreamWAV")==OK:
 			pending[key]=path
@@ -62,6 +62,10 @@ func theme(key):
 	music.play()
 func fx(key):
 	if DisplayServer.get_name()=="headless": return
+	if key=="forge_end":
+		for voice in voices:
+			if voice.stream==clips.forge:voice.stop()
+		return
 	if key.begins_with("wind/") or key.begins_with("bell/"):
 		_finish_cues()
 		if not cues.has(key): return
@@ -120,9 +124,15 @@ const NOTES=[[],
 	[CHIME,879,.66], [CHIME,660,.48,.54], [CHIME,523,.88],
 	[WOOD,98,.58], [HOOF,96,.29,.40], [ROAR,114,.79],
 	[ROAR,168,1.04], [WOOD,184,.27,.34], [ECHO,294,.99],
-	[SNAP,792,.12]
+	[SNAP,792,.12],
+	[SNAP,456,.13,.26], [BREATH,555,.48], [METAL,332,.21,.34],
+	[GROWL,193,.51], [WINGS,385,.39], [SNAP,497,.13,.21],
+	[DROP,749,.25,.36], [STRING,704,.56], [BOW,574,.43],
+	[STRING,454,.35,.42], [ROCK,91,.39,.44], [GROWL,83,.7],
+	[ROAR,87,.67], [ROCK,326,.39,.46], [METAL,208,.6],
+	[METAL,154,.29,.41], [CHIME,280,.46,.54], [ECHO,440,.64]
 ]
-const BELLS=[293.66,349.23,440.]
+const BELLS=[293.66,349.23,440.,587.33]
 
 static func _make_cues() -> Dictionary:
 	var clips_out:={}

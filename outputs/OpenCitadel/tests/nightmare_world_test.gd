@@ -19,7 +19,7 @@ func inspect_nightmare(key:int):
 	var ambushes:={}
 	var chests:={}
 	check(layout.spawns.size()==181 and layout.spawns.back().kind=="morgas","population and boss")
-	check(layout.camps.size()==8 and layout.guardians.size()==4,"camps and guardians")
+	check(layout.camps.size()==10 and layout.guardians.size()==4,"camps and guardians")
 	check(layout.mists.size()==6,"mist count")
 	for s in layout.spawns:
 		check(not by_id.has(s.id),"unique "+s.id)
@@ -29,13 +29,13 @@ func inspect_nightmare(key:int):
 		check(nav.passable(cell,true) and hops.has(cell) and absf(nav.floor_y(cell)-s.pos.y)<.001,"reachable "+s.id)
 		if Data.TYPES[s.kind].rank==1:
 			counts[s.kind]=counts.get(s.kind,0)+1
-			if counts[s.kind]==1: guards[s.kind]=s.id
+			if counts[s.kind]==1 and s.kind in Plan.Forest.GUARDIANS: guards[s.kind]=s.id
 		if s.get("ambush",false):
 			var site:Vector3=layout.mists[s.mist]
 			check(nav.direct(site,s.pos) and (site-s.pos).length()<3.2,"ambush approach")
 			ambushes[s.mist]=ambushes.get(s.mist,0)+1
-	check(guards==layout.guardians and counts.size()==4,"first elite of each kind")
-	for kind in Plan.Forest.ELITES: check(counts.get(kind,0)==2,"two "+kind)
+	check(guards==layout.guardians and counts.size()==6,"only the four original blessing holders")
+	for kind in Plan.Forest.ELITES: check(counts.get(kind,0)==(2 if kind in Plan.Forest.GUARDIANS else 1),"camps for "+kind)
 	for camp in layout.camps:
 		var chest:Dictionary=d.objects[camp.chest]
 		var leader:Dictionary=by_id[camp.ids[0]]
@@ -54,6 +54,9 @@ func inspect_nightmare(key:int):
 		check(((site-layout.boss)*FLAT).length()>20.,"outside shrine")
 		for target in layout.objectives:
 			check(((site-target)*FLAT).length()>12.,"clear of objectives")
+	# World.setup adds the master after terrain generation.
+	var master:=Vector3(-2.7,0.,-1.35)+Vector3(layout.spawn)
+	master.y=world.ground(master)
 	world.free()
 	if key==354:
 		check(run.save() and run.restore(),"nightmare save")
@@ -62,7 +65,9 @@ func inspect_nightmare(key:int):
 		check(not normal.has("camps") and not normal.has("guardians") and not normal.has("mists"),"normal layout")
 		check(normal.spawns.slice(0,2)==layout.spawns.slice(0,2),"same tutorial encounters")
 		var repeat:=Plan.new()
-		check(repeat.generate(key)==layout and repeat.objects==d.objects,"deterministic default generation")
+		var rebuilt:=repeat.generate(key)
+		repeat.objects.master={"kind":"master","pos":master,"used":false}
+		check(rebuilt==layout and repeat.objects==d.objects,"deterministic default generation")
 
 func verify():
 	folder=ProjectSettings.globalize_path("user://nightmare_world_%d_%d"%[OS.get_process_id(),Time.get_ticks_usec()])

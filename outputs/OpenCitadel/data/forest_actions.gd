@@ -39,5 +39,34 @@ const SKILLS = [{},
 	{"name":"林间天隙","wind":1.50,"cd":9.00,"power":12.0,"reach":17.60,"rest":1.50}, # 36
 	{"name":"枯荣双角","wind":0.95,"cd":5.00,"power":9.0,"reach":3.30,"rest":1.80}, # 37
 	{"name":"鹿影归途","wind":1.20,"cd":12.00,"power":12.0,"reach":8.00,"rest":2.20}, # 38
-	{"name":"幼蛛近咬","wind":.65,"cd":2.4,"power":3.0,"reach":1.05,"rest":.85}
+	{"name":"幼蛛近咬","wind":.65,"cd":2.4,"power":3.0,"reach":1.05,"rest":.85}, # 39
+	{"name":"双首撕咬","wind":0.68,"cd":3.0,"power":5.0,"reach":2.1,"rest":1.1}, # 40
+	{"name":"腐蚀毒液","wind":0.86,"cd":4.5,"power":5.0,"reach":6.0,"rest":0.94}, # 41
+	{"name":"双斧乱舞","wind":0.78,"cd":4.6,"power":5.0,"reach":2.12,"rest":1.65}, # 42
+	{"name":"嗜血狂暴","wind":0.72,"cd":10.0,"power":0.0,"reach":0.0,"rest":0.52}, # 43
+	{"name":"枯叶伪装","wind":0.75,"cd":5.0,"power":8.0,"reach":2.55,"rest":1.12}, # 44
+	{"name":"十字镰斩","wind":0.84,"cd":3.6,"power":9.0,"reach":4.3,"rest":1.35}, # 45
+	{"name":"雷球喷射","wind":0.89,"cd":5.6,"power":4.0,"reach":6.8,"rest":1.0}, # 46
+	{"name":"雷尾放电","wind":1.08,"cd":5.0,"power":8.0,"reach":3.6,"rest":1.22}, # 47
+	{"name":"夺命飞针","wind":0.79,"cd":3.4,"power":6.0,"reach":7.0,"rest":1.0}, # 48
+	{"name":"诅咒丝线","wind":1.05,"cd":9.0,"power":7.0,"reach":5.4,"rest":1.0}, # 49
+	{"name":"碎地熊掌","wind":1.08,"cd":6.0,"power":13.0,"reach":5.0,"rest":1.65}, # 50
+	{"name":"野蛮扑杀","wind":1.06,"cd":6.5,"power":14.0,"reach":6.5,"rest":1.65}, # 51
+	{"name":"暴君咆哮","wind":0.91,"cd":7.0,"power":6.0,"reach":3.25,"rest":1.0}, # 52
+	{"name":"诅咒觉醒","wind":0.95,"cd":10.0,"power":0.0,"reach":0.0,"rest":0.64}, # 53
+	{"name":"锁链横扫","wind":0.94,"cd":3.8,"power":12.0,"reach":3.15,"rest":1.4}, # 54
+	{"name":"夺魂钟锤","wind":1.1,"cd":6.5,"power":10.0,"reach":7.0,"rest":1.58}, # 55
+	{"name":"丧钟回响","wind":1.2,"cd":11.0,"power":9.0,"reach":6.0,"rest":1.66}, # 56
+	{"name":"亡魂奏鸣","wind":0.91,"cd":0.0,"power":11.0,"reach":1.6,"rest":1.0}, # 57
 ]
+
+# Used by both the cast clock and its local-space effects.
+const SECOND_BITE := .52
+const AXE_BEAT := .43
+const SPARK_BEAT := .33
+const KNELL_BEAT := 1.12
+const CHAIN_PAUSE := .48
+const THREAD_LIFE := 4.
+const POUNCE_RADIUS := 1.85
+const WIRE_HALF := 2.25
+const ECHO_RADIUS := 1.6

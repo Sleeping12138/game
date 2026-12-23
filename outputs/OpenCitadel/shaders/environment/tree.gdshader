@@ -5,7 +5,6 @@ uniform sampler2D atlas : source_color, filter_nearest_mipmap, repeat_disable;
 uniform vec3 tint : source_color = vec3(1.0);
 uniform float gain : hint_range(0.0, 2.0) = 1.21;
 uniform float sky_fill : hint_range(0.0, 0.5) = 0.17;
-varying vec3 hero;
 varying vec3 face_tint;
 
 void vertex() {
@@ -15,7 +14,6 @@ void vertex() {
 	float weight = smoothstep(0.2, 4.5, VERTEX.y) * leaves;
 	world.xz += bend(world, weight);
 	POSITION = PROJECTION_MATRIX * VIEW_MATRIX * vec4(world, 1.0);
-	hero = (VIEW_MATRIX * vec4(player + vec3(0.0, 0.88, 0.0), 1.0)).xyz;
 	float shade = OUTPUT_IS_SRGB ? sqrt(COLOR.r) : COLOR.r;
 	float warmth = normalize(MODEL_MATRIX[0].xyz).x;
 	vec3 variation = vec3(1.0) + leaves * warmth * vec3(0.095, 0.03, -0.065);
@@ -24,7 +22,7 @@ void vertex() {
 
 void fragment() {
 	vec4 texel = texture(atlas, UV);
-	if (texel.a < 0.45 || silhouette(VERTEX, hero, FRAGCOORD.xy)) {
+	if (texel.a < 0.45) {
 		discard;
 	}
 	ALBEDO = face_tint * texel.rgb * gain;

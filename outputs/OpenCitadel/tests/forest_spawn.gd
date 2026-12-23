@@ -87,9 +87,9 @@ func inspect_world(preset:int, key:int):
 	for t in d.layout.tiles:
 		if t.has("cell"): tiles[t.cell]=t
 	var spawns:Array=d.layout.spawns
-	var camp_centers:={}
-	for camp in d.layout.camps:
-		for id in camp.ids: camp_centers[id]=camp.pos
+	var centers:={}
+	for member in spawns:
+		if not centers.has(member.group): centers[member.group]=member.pos
 	check(spawns.size()==181,"population")
 	for s in spawns:
 		var stats:Dictionary=Data.TYPES[s.kind]
@@ -117,10 +117,11 @@ func inspect_world(preset:int, key:int):
 				# Adjacent escorts flank the leader. The two paths to the
 				# centre are clear even when a rock blocks the diagonal.
 				var connected:bool=nav.direct(s.pos,other.pos)
-				if not connected and camp_centers.has(s.id) and camp_centers.get(other.id)==camp_centers[s.id]:
-					connected=nav.direct(s.pos,camp_centers[s.id]) and nav.direct(camp_centers[s.id],other.pos)
+				if not connected:
+					var center:Vector3=centers[s.group]
+					connected=nav.direct(s.pos,center) and nav.direct(center,other.pos)
 				check(gap>=3. and gap<=8.01 and connected,s.id+" pair")
-	check(ranks==[172,8,1] and kinds.size()==15,"nightmare population mix")
+	check(ranks==[170,10,1] and kinds.size()==22,"nightmare population mix")
 	var nearby:=0
 	for s in spawns.slice(48,-1):
 		var radius:float=(s.pos*FLAT).length()
@@ -145,8 +146,9 @@ func inspect_world(preset:int, key:int):
 				along_trails+=1
 				break
 	check(along_trails>=10,"additional camps cover the main trails")
-	check(groups.values().all(func(g):return g.size()<=4),"at most four per encounter")
-	check(groups.values().filter(func(g):return g.size()>2).size()==8,"eight elite camps")
+	check(groups.values().all(func(g):return g.size()<=5),"at most five per encounter")
+	check(groups.values().filter(func(g):return g[0] in Plan.Forest.ELITES and g.size()>=3).size()==10,"ten elite camps")
+	check(groups.values().any(func(g):return g.size()>=3 and g[0] not in Plan.Forest.ELITES),"mixed patrols")
 	for pairing in [["fen_frog","goblin_archer"],["goblin_matron","goblin_guard"],["venom_spider","toxic_mushroom"],["forest_wolf","cursed_raven"]]:
 		check(groups.values().any(func(g):return g.slice(0,2)==pairing),"missing "+str(pairing))
 	check(spawns[0].kind=="moss_slime" and spawns[1].kind=="goblin_guard","tutorial order")
@@ -195,6 +197,9 @@ func migration():
 	var world:=World.new()
 	root.add_child(world)
 	world.setup(run)
+	var master:=Vector3(-2.7,0.,-1.35)+Vector3(d.layout.spawn)
+	master.y=world.ground(master)
+	before[6].master={"kind":"master","pos":master,"used":false}
 	check([d.pos,d.safe_pos,d.gold,d.hp,d.kills,d.layout.tiles,d.objects]==before,"retain map, position and progress")
 	check(d.layout.spawns.size()==Plan.Forest.FIELD_COUNT+1 and d.layout.spawns.all(func(s):return s.pos.distance_to(d.pos)>8.),"seat away from return position")
 	var seated:Array=d.layout.spawns.duplicate(true)

@@ -53,9 +53,9 @@ func check_lighting(app: Game, forest: bool):
 		return
 	check(sun.light_color.is_equal_approx(Color("95bbff")) and is_equal_approx(sun.light_energy, .33), "forest sunlight")
 	check(env.ambient_light_color.is_equal_approx(Color("7996de")) and is_equal_approx(env.ambient_light_energy, .182), "forest ambient light")
-	check(env.fog_enabled and env.fog_mode == Environment.FOG_MODE_DEPTH and env.fog_light_color.is_equal_approx(Color("365670"))
-		and is_equal_approx(env.fog_density, .42), "forest depth fog")
-	check(absf(env.fog_depth_begin - 165.28) <= .1 and absf(env.fog_depth_end - 187.28) <= .1, "forest fog follows the game camera distance")
+	check(env.fog_enabled and env.fog_mode == Environment.FOG_MODE_DEPTH and env.fog_light_color.is_equal_approx(Color("628a9c"))
+		and is_equal_approx(env.fog_density, .78), "forest depth fog")
+	check(absf(env.fog_depth_begin - 61.8) <= .1 and absf(env.fog_depth_end - 92.0) <= .1, "forest fog follows the game camera distance")
 	check(env.background_color.is_equal_approx(Color("3c576d")), "moonlit forest backdrop")
 	var water = app.world.water_renderer
 	var mirror: Environment = water.mirror._mirror.environment
@@ -136,7 +136,7 @@ func verify():
 		offset.y = 0.
 		if offset.length() < .10: break
 		var v := offset.normalized()
-		app.pad.drag(0, Vector2(v.dot(app.pad.RIGHT),-v.dot(app.pad.FORWARD))*70.)
+		app.pad.drag(0, app.pad.view_xy(v)*70.)
 		await physics_frame
 	app.pad.release(0)
 	check(app.player.position.z > 7.5 and absf(app.player.position.y) < .04, "physical bridge crossing")

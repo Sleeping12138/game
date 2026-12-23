@@ -44,7 +44,7 @@ func tick(hud,dt):
 	var gaze := Vector2.ZERO
 	if not hud.app.pad.mobile:
 		gaze = ((hud.get_local_mouse_position()-portrait.get_center()) / Vector2(240,180)).clamp(-Vector2.ONE,Vector2.ONE)
-	preview.present(dt,hud.app.run.d.gear,gaze)
+	preview.present(dt,hud.app.run.d.gear,gaze,hud.app.run.disarmed())
 
 func holding() -> bool:
 	return finger != NONE
@@ -86,6 +86,7 @@ func handle(hud,event) -> bool:
 	var item = app.item()
 	if item.is_empty(): return true
 	if mouse and (event.button_index == MOUSE_BUTTON_RIGHT or event.double_click):
+		if item.kind == "trophy": return true
 		if app.source == "gear":
 			app.action("unequip")
 		else:
@@ -168,11 +169,20 @@ func _slot(r:Rect2,it:Dictionary,cmd:String,empty="",slot=""):
 			var strip=Rect2(r.get_center().x-15,r.end.y-8,30,4)
 			_fill(strip.grow(1),SLATE)
 			_fill(strip,color)
+		if it.kind=="trophy":
+			var n=str(it.count)
+			var p=r.end-Vector2(8,17)
+			h.tx(p.x-25,p.y+1,n,16,DARK,28,true)
+			h.tx(p.x-26,p.y,n,16,LIGHT,28,true)
 		if it.level>0:
 			h.tx(r.position.x+6,r.position.y+13,"+"+str(it.level),14,LIGHT)
 		if over:
 			tip=h.run.name_of(it)
 			tint=color
+		if slot=="weapon" and h.run.disarmed():
+			_fill(r.grow(-3),Color("0c1323cb"))
+			h.tx(r.position.x,r.get_center().y,"脱手",15,AMBER,r.size.x,true)
+			if over: tip="靠近地上的武器拾回"
 	if selected or match_gear: _rim(r,AMBER)
 	elif over: _rim(r,LIGHT)
 	h.actions.append([r,cmd])
@@ -182,9 +192,10 @@ func _body():
 	_recess(portrait.grow(4),Color("232838"))
 	_fill(_rect(98,257,224,43),Color("2c3345"))
 	_fill(_rect(98,257,224,3),Color("3c4559"))
+	var feet=preview.shadow_center() if preview else Vector2(124,209)
 	for dy in range(-6,7,3):
 		var width=84-abs(dy)*5
-		_fill(_rect(222-width/2,277+dy,width,3),Color("151929"))
+		_fill(_rect(98+roundi(feet.x)-width/2,68+roundi(feet.y)+dy,width,3),Color("151929"))
 	if preview: h.draw_texture_rect(preview.get_texture(),portrait,false)
 	if dragging and portrait.has_point(pointer) and h.app.item().kind=="gear": _rim(portrait,AMBER)
 	h.actions.append([portrait,"select/-1"])
@@ -268,8 +279,11 @@ func _details():
 		var info=run.SKILLS[s.id]
 		_icon("skill_"+s.id,origin+Vector2(444,100))
 		_text(478,99,info.title+"   Lv. %d"%s.level,21,AMBER)
-		_text(423,144,"耗魔 %d     冷却 %d 秒     剩余 %.1f 秒"%[info.mp,info.cd,s.cd],16,FAINT)
-		h.para(origin.x+423,origin.y+180,info.desc,308,17,LIGHT)
+		var cap:int=info.get("cap",1)
+		var timer="剩余 %.1f 秒"%s.cd
+		if cap>1: timer="充能 %d / %d"%[s.get("charges",cap),cap]
+		_text(423,136,"耗魔 %d     冷却 %.1f 秒     "%[info.mp,run.cooldown(s)]+timer,16,FAINT)
+		h.para(origin.x+423,origin.y+166,h.Master.skill_text(h.font,info.desc,308,16),308,16,LIGHT)
 		_control(_rect(422,246,308,43),"返回角色属性","select/-1")
 		return
 	var it=app.item()
@@ -278,7 +292,7 @@ func _details():
 		_stats()
 		return
 	var worn=app.source=="gear"
-	_text(423,92,run.name_of(it),21,h.QUALITY[it.quality],308)
+	_text(423,92,run.name_of(it),18 if it.kind=="gear" and run.name_of(it).length()>6 else 21,h.QUALITY[it.quality],308)
 	if it.kind=="gear":
 		var expanded=it.uid==expanded_uid
 		_control(_rect(651,74,79,36),"收起" if expanded else "详情","details")
@@ -290,27 +304,30 @@ func _details():
 		_control(_rect(574,246,156,43),"只能替换" if it.slot=="weapon" else "卸下","unequip",true,it.slot!="weapon")
 	else:
 		_control(_rect(422,246,114,43),"丢弃","discard")
-		var label={"gear":"穿戴","book":"学习","potion":"饮用"}[it.kind]
+		if it.kind=="trophy":
+			_text(553,267,"可向商人出售",16,AMBER,174)
+			return
+		var label={"gear":"穿戴","book":"技能升级","potion":"饮用"}[it.kind]
 		var cmd={"gear":"equip","book":"learn","potion":"drink"}[it.kind]
 		_control(_rect(545,246,185,43),label,cmd,true)
 
 func _shortcuts():
 	var skills=h.d.skills
-	for i in 5:
-		var key=["s1","s2","s3","hp","mp"][i]
-		var r=_rect(30+i*68+(10 if i>=3 else 0),520,68,64)
+	for i in 6:
+		var key=["s1","s2","s3","s4","hp","mp"][i]
+		var r=_rect(30+i*58+(10 if i>=4 else 0),520,58,64)
 		var over=r.has_point(h.hovered)
 		_recess(r,SHADE if over else Color("636b7a"))
 		var center=r.get_center()
 		var active=i<skills.size()
-		var label=h.pad.key_title(key) if not h.pad.mobile else ["一","二","三","红","蓝"][i]
-		if i<3:
+		var label=h.pad.key_title(key) if not h.pad.mobile else ["一","二","三","四","红","蓝"][i]
+		if i<4:
 			if active:
 				_icon("skill_"+skills[i].id,center+Vector2(5,0))
 				h.actions.append([r,"skill_info/"+str(i)])
 				if over: tip=h.run.SKILLS[skills[i].id].title
 				if h.app.source=="skill" and h.app.selected==i: _rim(r,AMBER)
-			elif over: tip="学习技能书后解锁"
+			elif over: tip="在武功大师处学习后解锁"
 		else:
 			var count=h.run.potion_count(key)
 			_icon(key,center,40,Color.WHITE if count else Color("ffffff55"))

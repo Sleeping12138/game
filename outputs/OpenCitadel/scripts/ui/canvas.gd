@@ -91,7 +91,7 @@ func map_xy(p):
 
 # Keep the two projections independent. The player and compass are dynamic.
 var _charts=[{},{}]
-const MARKERS={"shop":"商","forge":"锻","altar":"祭","angel":"翼","chest":"宝","loot":"物","letter":"信"}
+const MARKERS={"master":"师","shop":"商","forge":"锻","altar":"祭","angel":"翼","chest":"宝","loot":"物","letter":"信"}
 const CORNERS=[Vector3(-1,0,-1),Vector3(1,0,-1),Vector3(1,0,1),Vector3(-1,0,1)]
 
 const FIELD_TINT={
@@ -273,7 +273,7 @@ func _chart_icons(origin,zoom,field):
 		var obj=d.objects[id]
 		if not MARKERS.has(obj.kind) or not app.world.active(obj) or not app.world.visible_at(obj.pos): continue
 		var p=origin+map_xy(obj.pos)*zoom
-		var tint=GREEN if obj.kind in ["shop","forge","angel"] else GOLD
+		var tint=GREEN if obj.kind in ["shop","forge","angel","master"] else GOLD
 		if field and obj.kind=="chest" and obj.has("group"):
 			if groups.has(obj.group):
 				var previous=groups[obj.group]
@@ -498,12 +498,50 @@ func movement_hud(x,end,y,portrait:Rect2):
 	elif sword.get("action",0)==6:label="风火轮"
 	elif sword.get("action",0)==5:label="重击"
 	elif sword.get("combo",0)>0:label="连击  %d"%sword.combo
-	orb(strike,71,"attack",label,GOLD)
+	if run.disarmed(): orb(strike,71,"","空手",MUTED)
+	else: orb(strike,71,"attack",label,GOLD)
 	if charging and fill>0.:draw_arc(strike,63,-PI*.5,TAU*fill-PI*.5,48,PAPER,4,true)
 	orb(Vector2(end-218,y-64),41,"" if wet else "jump","跳跃",MUTED if wet else PAPER)
 	var roll=Vector2(end-213,y-151)
 	orb(roll,41,"" if wet else "roll","翻滚",GREEN if not wet and cooldown<=0 else MUTED)
 	if recovering: draw_arc(roll,39,-PI*.5,TAU*restored-PI*.5,48,GREEN,3,true)
+
+func _weapon_marker(ready_to_take:bool):
+	var weapon=app.combat.dropped_weapon
+	# Project the actual hilt into the HUD, independent of 3D render resolution.
+	var tip:Vector3=weapon.global_position+Vector3.UP*weapon.height
+	var screen:Vector2=app.camera.unproject_position(tip)*size/Vector2(app.viewport.size)
+	var key:String=pad.key_title("use")
+	var text:="拾取武器" if ready_to_take else "靠近拾取武器"
+	if pad.mobile:
+		text="点击拾取武器" if ready_to_take else text
+	elif not ready_to_take:
+		text="靠近后按 "+key+" 拾取武器"
+	var keycap:bool=ready_to_take and not pad.mobile
+	var kw:=maxf(26.,font.get_string_size(key,0,-1,17).x+12.) if keycap else 0.
+	var width:=ceilf(font.get_string_size(text,0,-1,18).x)+24.+kw
+	var center:=Vector2(clampf(screen.x,margin+width*.5,size.x-margin-width*.5),
+		clampf(screen.y-59.,105.,size.y-164.)).round()
+	var box:=Rect2(center-Vector2(width*.5,19),Vector2(width,38))
+	var gold:=Color("ffda77")
+	var ink:=Color("1d1812")
+	# A bobbing, outlined arrow stays directional even off screen.
+	var offset:=screen-center
+	var dir:=offset.normalized() if offset.length_squared()>0. else Vector2.DOWN
+	var edge:=minf(width*.5/maxf(.001,absf(dir.x)),19./maxf(.001,absf(dir.y)))
+	var arrow:=center+dir*(edge+14.+sin(d.elapsed*5.)*3.)
+	draw_set_transform(arrow,Vector2.DOWN.angle_to(dir))
+	var points:=PackedVector2Array([Vector2(-5,-10),Vector2(5,-10),Vector2(5,-3),Vector2(13,-3),Vector2(0,11),Vector2(-13,-3),Vector2(-5,-3),Vector2(-5,-10)])
+	draw_polyline(points,ink,5.,true)
+	draw_colored_polygon(points,gold)
+	draw_line(Vector2(-4,-9),Vector2(4,-9),PAPER,1.5,true)
+	draw_set_transform(Vector2.ZERO)
+	frame(box, gold if ready_to_take else GHOST,ink if ready_to_take else gold)
+	if keycap:
+		draw_rect(Rect2(box.position+Vector2(7,6),Vector2(kw,26)),ink)
+		tx(box.position.x+7,center.y,key,17,gold,kw,true)
+	tx(box.position.x+kw,center.y,text,18,ink if ready_to_take else PAPER,width-kw,true)
+	if ready_to_take: actions.append([box.grow(5),"use"])
 
 func play_hud():
 	var x=margin
@@ -525,7 +563,10 @@ func play_hud():
 	actions.append([portrait,"stats"])
 	if not pad.mobile: tx(end-164,153,"地图"+hint("map"),14,MUTED,163,true)
 	# Wait for release before offering the next action, including chest loot.
-	if app.current!="" and not pad.active("use") and d.objects.has(app.current) and d.objects[app.current].kind!="chest":
+	var recover:bool=app.combat.can_recover_weapon()
+	if recover and pad.mobile:
+		btn(end-264,y-273,256,54,"拾取武器","use",true)
+	elif not recover and app.current!="" and not pad.active("use") and d.objects.has(app.current) and d.objects[app.current].kind!="chest":
 		var ob=d.objects[app.current]
 		var label=app.OBJECTS[ob.kind] if ob.kind!="loot" else run.name_of(ob.item)
 		if app.can_pick_up_current(): label="拾取 "+label
@@ -535,3 +576,4 @@ func play_hud():
 		btn(px,y-273 if pad.mobile else y-218,256,54,label+hint("use"),"use",true)
 	movement_hud(x,end,y,portrait)
 	skill_bar.draw(self)
+	if app.combat.dropped_weapon: _weapon_marker(recover)

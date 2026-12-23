@@ -6,7 +6,6 @@ render_mode skip_vertex_transform, specular_disabled, cull_disabled;
 uniform vec3 jade : source_color = vec3(0.45, 0.73, 0.49);
 uniform vec3 honey : source_color = vec3(0.96, 0.73, 0.29);
 uniform float sway_angle : hint_range(0.0, 45.0) = 23.0;
-varying vec3 hero;
 varying vec3 needle_tint;
 
 void vertex() {
@@ -21,14 +20,10 @@ void vertex() {
 	// Three opaque needle triangles with their attachment point at local zero.
 	VERTEX = origin + vec3((rotation * VERTEX.xy) * size, 0.0);
 	NORMAL = normalize((MODELVIEW_MATRIX * vec4(NORMAL, 0.0)).xyz);
-	hero = (VIEW_MATRIX * vec4(player + vec3(0.0, 0.88, 0.0), 1.0)).xyz;
 	needle_tint = mix(jade, honey, INSTANCE_CUSTOM.g) * sky(world.xz);
 }
 
 void fragment() {
-	if (silhouette(VERTEX, hero, FRAGCOORD.xy)) {
-		discard;
-	}
 	ALBEDO = needle_tint;
 }
 

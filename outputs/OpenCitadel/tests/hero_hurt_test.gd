@@ -64,6 +64,8 @@ func place(at: Vector3, facing: Vector3):
 	recording=true
 
 func strike(kind: String):
+	# Keep the weapon for the counterattack pose. weapon_drop_test covers disarming.
+	if kind=="down": app.run._combat.seed=4
 	var hp: float=app.run.d.hp
 	app.combat.hurt(6.,-app.player.face,"contact")
 	check(app.run.d.hp<hp and Hit.kind(app.combat.state)==kind,"damaging "+kind)

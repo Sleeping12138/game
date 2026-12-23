@@ -66,15 +66,23 @@ func _walk(e:Dictionary)->Vector3:
 	var offset:Vector3=hero.position-a.origin
 	var cross_track:=offset.dot(lateral)
 	if cross_track<0.: lateral=-lateral
-	if a.id in [16,28,35]:
+	if a.id in [40,42,44,54]:
+		var end:float=2.*a.beat+.18 if a.id==42 else .70 if a.id==40 else .18
+		if u<end and a.face.dot(-approach)>-.16:
+			return (lateral+approach*clampf(gap-.92,-.4,.74)).normalized()
+	if a.id in [41,45,46,48,55] and u<a.flight+(.66 if a.id==46 else .48+a.flight if a.id==55 else 0.):
+		if absf(cross_track)<1.48: return lateral
+	if a.id==49 and u<.1: return approach
+	if a.id in [16,28,35,47,50,56]:
 		var until:float=gap/(8. if a.id==35 else 5.)-u
+		if a.id==56 and until<0.: until+=1.12*clampf(ceilf(-until/1.12),1.,2.)
 		if until>0. and until<.29 and hero.is_on_floor():
 			stick.presses.jump=true
 			jumps+=1
 	elif a.id==36 and u<.35:
 		if absf(cross_track)>1.08 and absf(cross_track)<3.65:
 			return -lateral if absf(cross_track)<2.55 else lateral
-	elif a.id in [1,4,20,27,29] and u<a.flight+.19:
+	elif a.id in [1,4,20,27,29,51] and u<a.flight+.19:
 		if Combat.flat(hero.position-a.point).length()<1.8: return lateral
 	elif a.id in [3,7,11,12,13,17,19,22,30,34,38]:
 		var until:float=a.flight+(.1 if a.id!=38 else 1.2+a.dist/8.)
@@ -86,6 +94,9 @@ func _walk(e:Dictionary)->Vector3:
 		var front:Vector3=-a.face if a.id==23 else a.face
 		if front.dot(-approach)>.06:
 			var tangent:=UP.cross(-approach)
+			# Circle toward the open side when a sweep pins the knight against the wall.
+			if e.rank==2 and not c.world.in_arena(hero.position+tangent):
+				tangent=-tangent
 			return (tangent+approach*clampf(gap-1.,-.3,.8)).normalized()
 	return chase
 

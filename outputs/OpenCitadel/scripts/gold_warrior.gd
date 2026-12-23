@@ -1,5 +1,6 @@
 extends Node3D
 ## Visuals only. The controller retains the capsule, combat clock and movement.
+const GearModels = preload("res://scripts/gear_models.gd")
 const AVATAR=preload("res://assets/warrior/Warrior_Axe_Idle.glb")
 const HIT=preload("res://data/enemies.gd")
 # The broad cutting edge runs along Weapon.R local X, and the tip along +Y.
@@ -90,7 +91,9 @@ func _attach(bone:String,tag:String) -> BoneAttachment3D:
 func outfit(hero,gear:Dictionary,id:String):
 	if id!=last_blade:
 		for child in socket.get_children():child.free()
-		if id=="axe":
+		if GearModels.MODELS.has(id):
+			GearModels.attach(socket, id)
+		elif id=="axe":
 			var part=MeshInstance3D.new()
 			part.name="Paint"
 			part.mesh=axe
@@ -110,42 +113,17 @@ func outfit(hero,gear:Dictionary,id:String):
 		blade_reach=(blade_mesh.transform*blade_mesh.get_aabb()).end.y
 		last_blade=id
 	for key in sockets:
-		var slot="head" if key=="Head" else "chest" if key=="Chest" else "feet" if key.begins_with("Foot") else "legs"
-		var mount:Node3D=sockets[key]
-		mount.visible=gear.has(slot)
-		if mount.visible and mount.get_child_count()==0:_armor(hero,key,mount)
-
-func _armor(hero,key:String,mount:Node3D):
-	var cache="gold_"+key
-	if hero.reuse(cache,mount):return
-	var trim="f8c367"
-	var steel="64798e"
-	var dark="273449"
-	if key=="Head":
-		# Crest and side guards sit outside the headband without replacing the hair.
-		for s in [-1,1]:
-			var p=Vector3(.319*s,.256,.015)
-			hero.piece(mount,p,Vector3(.13,.135,.12),trim,8)
-			for j in 3:
-				hero.piece(mount,p+Vector3(.045*s,.13+.035*j,-.06*j),Vector3(.062,.27,.092),"dc4a34" if j!=1 else trim,6,.15).rotation=Vector3(-.23-.28*j,0,-.25*s)
-	elif key=="Chest":
-		for s in [-1,1]:
-			hero.piece(mount,Vector3(.227*s,.114,0),Vector3(.28,.174,.38),steel,8,.75)
-			hero.piece(mount,Vector3(.227*s,.058,0),Vector3(.298,.043,.394),trim,8,.96)
-			hero.piece(mount,Vector3(.093*s,-.012,.14),Vector3(.153,.163,.066),dark).rotation.z=-s*.15
-		hero.piece(mount,Vector3(0,0,.184),Vector3(.081,.081,.045),trim).rotation.z=PI*.25
-	else:
-		var side=1 if key.ends_with(".L") else -1
-		if key.begins_with("Foot"):
-			hero.piece(mount,Vector3(0,.043,0),Vector3(.243,.079,.25),trim,10,.97)
-			hero.piece(mount,Vector3(0,-.037,.122),Vector3(.254,.11,.211),steel,10,.78)
-		else:
-			for facing in [-1,1]:
-				var guard=Vector3(.074*side,-.138,.148*facing)
-				hero.piece(mount,guard,Vector3(.196,.086,.17),dark,6,.84).rotation.x=PI*.5*facing
-				hero.piece(mount,guard+Vector3(0,0,.04*facing),Vector3(.159,.031,.137),steel,6,.9).rotation.x=PI*.5*facing
-				hero.piece(mount,guard+Vector3(0,.006,.057*facing),Vector3(.058,.058,.016),trim).rotation.z=PI*.25
-	hero.bake(cache,mount)
+		var slot: String = GearModels.SLOTS[key]
+		var mount: Node3D = sockets[key]
+		var model_id: String = gear.get(slot, {}).get("id", "")
+		mount.visible = not model_id.is_empty()
+		if mount.visible and mount.get_meta("equipped", "") != model_id:
+			for child in mount.get_children():
+				child.free()
+			var part := GearModels.attach(mount, model_id)
+			if slot == "legs":
+				part.position.x = .045 if key.ends_with(".L") else -.045
+			mount.set_meta("equipped", model_id)
 
 # Apply offsets around the imported model axes, independent of bone roll.
 func _turn(label:String,angles:Vector3,animated:=true):

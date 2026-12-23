@@ -29,12 +29,14 @@ func attributes(level):
 	else:
 		var x=o.x+598
 		var y=o.y+102
-		tx(x,y,"主动技能    %d / 3"%d.skills.size(),20,GOLD)
+		tx(x,y,"主动技能    %d / %d"%[d.skills.size(),run.Def.MAX_SKILLS],20,GOLD)
 		for skill in d.skills:
 			var spec=run.SKILLS[skill.id]
-			y+=36
-			tx(x,y,"%s  Lv.%d     %d 魔法  /  %d 秒"%[spec.title,skill.level,spec.mp,spec.cd],18)
-		y+=56
+			y+=31
+			tx(x,y,"%s  Lv.%d     %d 魔法  /  %.1f 秒"%[spec.title,skill.level,spec.mp,run.cooldown(skill)],18)
+		y+=36
+		tx(x,y,"专属大招    狂刃风暴    " + ("满怒释放" if pad.mobile else pad.key_title("ult")),18,GREEN)
+		y+=38
 		tx(x,y,"被动    ·    "+("天生二段跳" if run.double_jump() else "一段跳"),20,GOLD)
 		for k in d.passives:
 			y+=38
@@ -116,10 +118,10 @@ func inventory(kind):
 		var sel=i==app.selected
 		var col=QUALITY[it.get("quality",0)]
 		frame(r,Color("3a3a47") if sel else Color("28364e") if r.has_point(hovered) else GHOST,GOLD if sel else EDGE)
-		var sub=run.SLOTS[it.slot] if it.kind=="gear" else "技能书" if it.kind=="book" else "药剂"
+		var sub=run.SLOTS[it.slot] if it.kind=="gear" else "技能书" if it.kind=="book" else "战利品" if it.kind=="trophy" else "药剂"
 		if a=="stock": sub=str(run.price(it))+" 金币"
 		diamond(r.position+Vector2(r.size.x/2,14),6,col)
-		tx(left,top+39,run.name_of(it),15,col,r.size.x,true)
+		tx(left,top+39,run.name_of(it),12 if run.name_of(it).length()>7 else 15,col,r.size.x,true)
 		tx(left,top+66,sub,14,MUTED,r.size.x,true)
 		actions.append([r,"select/"+str(i)])
 	if a=="gear":
@@ -150,7 +152,10 @@ func inventory(kind):
 		btn(x+17,bottom,418,48,"强化    %d 金币"%cost if cost>=0 else "已强化至上限","forge",true,cost>=0)
 	elif shop:
 		if a=="stock": btn(x+17,bottom,418,48,"购买    %d 金币"%run.price(it),"buy",true)
-		else: btn(x+17,bottom,418,48,"出售    %d 金币"%run.sale_price(it) if it.kind=="gear" else "仅收购装备","sell",true,it.kind=="gear")
+		else:
+			var accepts=it.kind in ["gear","trophy"]
+			var verb="整组出售" if it.kind=="trophy" else "出售"
+			btn(x+17,bottom,418,48,verb+"    %d 金币"%run.sale_price(it) if accepts else "收购装备和战利品","sell",true,accepts)
 
 
 func item_detail(x,y,w,it,compare=true):

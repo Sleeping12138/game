@@ -96,9 +96,11 @@ func verify():
 	await frames(4)
 	check(app.viewport.render_target_update_mode==SubViewport.UPDATE_ALWAYS and d.elapsed>frozen.elapsed,"resume")
 	check(app.metrics.entry_ms>0,"entry time recorded")
+	const ARMOUR={"legs":"legs","head":"helm","chest":"plate","feet":"boots"}
 	for weapon in ["spear","axe","hammer","greatsword","rust","royal"]:
 		var outfit={"weapon":{"id":weapon}}
-		for slot in ["legs","head","chest","feet"]: outfit[slot]={"id":slot}
+		for slot in ARMOUR:
+			outfit[slot]={"id":ARMOUR[slot]}
 		app.player.outfit(outfit)
 		var mesh=app.player.weapon.get_node("Paint").mesh
 		check(mesh.get_surface_count()==1 and app.player.feet.size()==2,"rig "+weapon)

@@ -1,5 +1,5 @@
 extends RefCounted
-## Three bells. The same locked cast frame drives the warning, the running
+## Four bells. The same locked cast frame drives the warning, the running
 ## animal, the silver prints and the returning spirit. All lengths in metres.
 const Y=Vector3.UP
 const X=Vector3.RIGHT
@@ -41,14 +41,22 @@ static func crown(f,phase:int):
 			hot=smoothstep(-.77,-.05,f.u)*(1.-smoothstep(.03,.29,f.u)) if s>0. else smoothstep(.3,1.06,f.u)*(1.-smoothstep(1.15,1.39,f.u))
 		if f.id==33 and s>0.: hot*=.13
 		var c:=ICE if phase==3 else (JADE if phase==2 else GOLD)
-		if phase==3 or hot>.01:
+		if phase==4:
+			c=Color("ff3524")
+			var eye:Vector3=f.rest("head",Vector3(.178*s,2.416,1.337))
+			f.glow(eye,.36+breath*.12,c)
+			f.star(eye,.10,HONEY)
+		if phase>=3 or hot>.01:
 			var a:Vector3=f.rest("head",flip*FORK[0])
 			for j in range(1,FORK.size()):
 				var b:Vector3=f.rest("head",flip*FORK[j])
-				f.line(a+f._view*.096,b+f._view*.096,.067+.049*hot,f.alpha(c,.79 if phase==3 else hot))
+				f.line(a+f._view*.096,b+f._view*.096,.067+.049*hot,f.alpha(c,.79 if phase>=3 else hot))
 				a=b
 		for i in TINES.size():
 			var twig:Vector3=f.rest("head",TINES[i]*flip)
+			if phase==4:
+				f.glow(twig,.46+.18*breath,Color("ff382cb0"))
+				f.star(twig,.11,c)
 			if phase==2:
 				f.leaf(twig,Y+X*s*.56,.27,MILK)
 				f.leaf(twig,Y-X*s*.61,.17,JADE)
@@ -163,6 +171,12 @@ func _stream(f,p:Vector3,s:float,c:Color,fade:float,r:float):
 		f.taper(p+v+Y*.16-Z*s*2.2,p+v+Y*.22,.012,.187,f.alpha(c,.77*fade))
 
 func _tide(f):
+	if f.omen=="last_wave":
+		f.ring(Y*.08,2.2,.11,HONEY)
+		if f.u<0.:
+			f.ring(Y*.05,2.14,2.14,Color("ffdf6035"))
+			return
+		elif f.u*8.<2.2: return
 	if f.u<0.:
 		f.warn(O,1.56,f.w,JADE,360.,0.,1.28)
 		for i in f.count(23):

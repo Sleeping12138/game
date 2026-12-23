@@ -4,7 +4,6 @@ uniform float elapsed = 0.0;
 uniform float phase = 0.0;
 uniform float wind_speed : hint_range(0.0, 4.0) = 1.0;
 uniform float wind_strength : hint_range(0.0, 2.0) = 1.0;
-uniform vec3 player = vec3(0.0, -10000.0, 0.0);
 uniform bool cloud_enabled = true;
 
 float wind_clock() {
@@ -18,14 +17,6 @@ vec2 bend(vec3 world, float weight) {
 
 float sky(vec2 pos) {
 	return cloud_enabled ? cloud_light(pos, elapsed, phase) : 1.0;
-}
-
-// Orthographic game camera. Keep a one-pixel stipple only over the hero's silhouette.
-bool silhouette(vec3 point, vec3 hero, vec2 pixel) {
-	vec2 d = point.xy - hero.xy;
-	d.y -= clamp(d.y, -0.37, 0.37);
-	return point.z > hero.z + 0.15 && dot(d, d) < 0.27 &&
-		mod(floor(pixel.x) + floor(pixel.y), 2.0) < 1.0;
 }
 
 // Three distinct direct-light levels, retaining ambient fill and point lights.

@@ -1,8 +1,8 @@
 extends RefCounted
 
 const DEFAULT = {"up":KEY_W,"left":KEY_A,"down":KEY_S,"right":KEY_D,"attack":KEY_J,"jump":KEY_K,"roll":KEY_L,
-	"s1":KEY_U,"s2":KEY_I,"s3":KEY_O,"ult":KEY_SPACE,"use":KEY_E,"hp":KEY_1,"mp":KEY_2,
-	"bag":KEY_TAB,"map":KEY_M,"stats":KEY_P,"pause":KEY_ESCAPE}
+	"s1":KEY_U,"s2":KEY_I,"s3":KEY_O,"s4":KEY_P,"ult":KEY_SPACE,"use":KEY_E,"hp":KEY_1,"mp":KEY_2,
+	"bag":KEY_TAB,"map":KEY_M,"stats":KEY_C,"pause":KEY_ESCAPE}
 const LABEL=preload("res://i18n/zh_cn.gd").ACTIONS
 const RIGHT = Vector3(-0.70710678,0,-0.70710678)
 const FORWARD = Vector3(-0.70710678,0,0.70710678)
@@ -27,13 +27,22 @@ var mobile := OS.has_feature("mobile") or "--touch" in OS.get_cmdline_user_args(
 
 func bind(custom:Dictionary):
 	keys = DEFAULT.duplicate()
-	keys.merge(custom,true)
-	# A pre-roll control profile may have already bound L to a different action.
-	if not custom.has("roll") and KEY_L in custom.values():
-		for code in range(KEY_A,KEY_Z+1):
-			if code not in keys.values():
-				keys.roll=code
-				break
+	# Old profiles stored the entire table after a single remap, including P
+	# for the old stats shortcut. Preserve every user remap ahead of new defaults.
+	var assigned := {}
+	for a in keys:
+		if not custom.has(a): continue
+		if a=="stats" and not custom.has("s4") and custom[a]==KEY_P: continue
+		if assigned.has(custom[a]): continue
+		keys[a]=custom[a]
+		assigned[custom[a]]=a
+	for a in keys:
+		if assigned.get(keys[a],a)!=a:
+			for code in range(KEY_A,KEY_Z+1):
+				if code not in keys.values():
+					keys[a]=code
+					break
+		assigned[keys[a]]=a
 	for a in keys:
 		if not InputMap.has_action(a):
 			InputMap.add_action(a)

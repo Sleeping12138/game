@@ -131,7 +131,12 @@ func test():
 	check(restored.restore() and restored.bag_grid()==r.bag_grid() and restored.d.gear==d.gear,"persist after drag")
 	await click(at(1),true)
 	await click(target("learn"),true)
-	check(d.skills.size()==1 and item_at(1).is_empty(),"learn from cell")
+	check(d.skills.is_empty() and item_at(1).id=="wave","keep book until skill learned")
+	d.gold+=r.SKILLS.wave.price
+	check(r.study("wave"),"learn from master")
+	await click(at(1),true)
+	await click(target("learn"),true)
+	check(d.skills.size()==1 and d.skills[0].level==2 and item_at(1).is_empty(),"upgrade from cell")
 	await click(target("skill_info/0"),true)
 	check(app.source=="skill" and d.skills[0].cd==0,"inspect shortcut without casting")
 	await click(pack.portrait.get_center(),true)
@@ -144,7 +149,7 @@ func test():
 	await click(target("hp"),true)
 	check(r.potion_count("hp")==1 and item_at(3).uid==keep,"bottom shortcut respects cooldown")
 	await key(KEY_TAB)
-	for i in 305: await physics_frame
+	for i in ceili(Main.Run.Nightmare.POTION_DELAY * Engine.physics_ticks_per_second) + 5: await physics_frame
 	await key(KEY_TAB)
 	await click(target("hp"),true)
 	check(r.potion_count("hp")==0,"bottom potion shortcut")

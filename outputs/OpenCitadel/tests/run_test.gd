@@ -48,7 +48,8 @@ func _hero() -> void:
 	var r = fresh()
 	var d = r.d
 	check(d.level == 1 and d.gold == 0 and d.bag.is_empty() and d.gear.size() == 1 and d.gear.weapon.id == "rust", "starter loadout")
-	check(r.stats().hp == 100.0 and r.stats().mp == 50.0 and r.stats().atk == 12.0 and r.stats().def == 5.0, "base stats")
+	check(d.hp == 70.0 and d.base.hp == 70.0 and d.base.atk == 6.0, "extreme survival starter stats")
+	check(r.stats().hp == 70.0 and r.stats().mp == 50.0 and r.stats().atk == 8.0 and r.stats().def == 5.0, "starter stats with rusty sword")
 	check(r.need_xp() == 20 and d.xp == 0 and d.pending == 0, "starter xp")
 	r.give_xp(10)
 	check(d.pending == 0 and d.xp == 10, "first mob")
@@ -56,8 +57,8 @@ func _hero() -> void:
 	check(d.level == 2 and d.pending == 1 and d.xp == 0 and r.need_xp() == 30, "two mobs")
 	r.give_xp(30 + 40 + 3)
 	check(d.pending == 3 and d.xp == 3 and d.level == 4, "overflow")
-	check(r.choose("hp") and d.hp == 100 and d.base.hp == 110, "no free heal")
-	check(r.choose("atk") and r.choose("atk") and d.base.atk == 16 and d.pending == 0, "repeat attribute")
+	check(r.choose("hp") and d.hp == 70 and d.base.hp == 80, "no free heal")
+	check(r.choose("atk") and r.choose("atk") and d.base.atk == 12 and d.pending == 0, "repeat attribute")
 	check(not r.choose("crit"), "no negative pending")
 	r.give_xp(5000)
 	for key in r.STATS:
@@ -74,19 +75,21 @@ func _hero() -> void:
 	check(close_number(r.stats().atk,full.atk * 1.25), "half hp talent")
 	d.mp = 0
 	r.tick(1)
-	check(close_number(d.mp,1.2) and close_number(d.hp,full.hp / 2), "mana regen only")
+	check(close_number(d.mp,1.0) and close_number(d.hp,full.hp / 2), "mana regen only")
 	for i in 19:
 		r.charge()
 	check(not r.activate() and d.energy == 95, "ult insufficient")
 	r.charge()
-	check(r.activate() and d.energy == 0 and d.ult == 10, "ult activate")
-	check(close_number(r.stats().speed,full.speed*1.15) and close_number(r.stats().atk,full.atk*1.25*1.8) and close_number(r.stats().haste,full.haste*1.3) and close_number(r.stats().reach,full.reach*1.5), "ult bonuses")
-	check(close_number(r.hurt(25),25.0 * 0.7 * 100.0/(100.0+full.def)), "ult damage reduction")
+	check(r.activate() and d.energy == 0 and d.ult == 5.2, "ult activate")
+	check(close_number(r.stats().speed,full.speed) and close_number(r.stats().atk,full.atk*1.25) and close_number(r.stats().haste,full.haste) and close_number(r.stats().reach,full.reach), "storm never applies old transformation")
+	check(close_number(r.hurt(25),25.0 * 0.2 * 100.0/(100.0+full.def)), "ult damage reduction")
 	r.charge()
 	check(d.energy==0, "ult no recharge")
-	for i in 600:
+	for i in 311:
 		r.tick(1.0 / 60.0)
-	check(d.ult == 0.0 and close_number(r.stats().haste,full.haste) and close_number(r.stats().speed,full.speed) and close_number(r.stats().reach,full.reach), "ult expires after 600 steps")
+	check(d.ult > 0.0, "storm remains active through the final blow")
+	r.tick(1.0 / 60.0)
+	check(d.ult == 0.0 and close_number(r.stats().haste,full.haste) and close_number(r.stats().speed,full.speed) and close_number(r.stats().reach,full.reach), "ult expires after 312 steps")
 	groups += 1
 
 func _skills() -> void:
@@ -108,23 +111,27 @@ func _skills() -> void:
 	d.bag.clear()
 	var key = r.drop(r.book("wave"),Vector3.ZERO)
 	check(not d.objects[key].used and d.skills.is_empty(), "leave ground book")
-	check(r.describe(d.objects[key].item).contains("本局不可替换"), "book disclosure")
-	check(r.learn_drop(key) and d.objects[key].used and not r.learn_drop(key), "ground study once")
-	check(r.cast(0) and d.mp == 38 and not r.cast(0) and d.mp == 38 and d.skills[0].cd == 4, "skill debit only when successful")
-	r.tick(4)
+	check(r.describe(d.objects[key].item).contains("武功大师"), "book disclosure")
+	check(not r.learn_drop(key) and not d.objects[key].used, "unlearned book kept for later")
+	r.earn(500)
+	check(r.study("wave") and r.learn_drop(key) and d.objects[key].used and not r.learn_drop(key), "ground upgrade once")
+	check(r.cast(0) and d.mp == 36 and not r.cast(0) and d.mp == 36 and d.skills[0].cd == 10, "skill debit only when successful")
+	r.tick(10)
 	d.mp = 11
 	check(not r.cast(0) and d.mp == 11 and d.skills[0].cd == 0, "insufficient mana")
 	for id in ["spin", "dash", "roar"]:
-		d.bag.append(r.book(id))
-	check(r.learn(0) and r.learn(0) and not r.learn(0) and d.bag[0].id=="roar", "fourth blocked")
-	for id in ["wave", "dash", "spin"]:
-		for level in [2,3]:
+		check(r.study(id), "master teaches " + id)
+	d.bag.append(r.book("arc"))
+	var before: int = d.gold
+	check(not r.study("arc") and d.gold == before and not r.learn(0) and d.bag[0].id=="arc", "fifth blocked")
+	for id in ["wave", "dash", "spin", "roar"]:
+		for level in range(r._skill(id).level+1,4):
 			d.bag.append(r.book(id))
 			check(r.learn(1) and r._skill(id).level == level, "duplicate upgrade " + id)
 		d.bag.append(r.book(id))
 		check(not r.learn(1) and d.bag[1].id == id and id not in r.book_pool(), "max level no consume " + id)
 		d.bag.remove_at(1)
-	check(r.book_pool().is_empty(), "maxed no fourth book")
+	check(r.book_pool().is_empty(), "maxed no fifth book")
 	var old = d.gold
 	r._drop_book(Vector3.ZERO)
 	check(d.gold == old + 55, "book overflow to coins")
@@ -182,13 +189,13 @@ func _economy() -> void:
 	check(r.sale_price(sword)==550 and sword.affixes==orig_affix and close_number(r.item_stats(sword).atk,13.0+orig_affix.get("atk",0)), "refund math and stable affixes")
 	check(r.sell(0) and d.gold == 550 and d.bag.is_empty() and not r.sell(0) and not r.forge(sword), "sold cannot reuse")
 	var potion_id = d.stock[0].uid
-	check(r.buy(0) and d.bag[0].uid==potion_id and d.gold==510 and d.stock.size()==5, "buy exactly once")
+	check(r.buy(0) and d.bag[0].uid==potion_id and d.gold==500 and d.stock.size()==5, "buy exactly once")
 	check(not r.sell(0), "cannot sell consumables")
 	r.earn(3100)
 	for i in 5:
 		check(r.forge(d.gear.weapon) and d.gear.weapon.level==i+1, "forge equipped %d" % i)
 	check(r.forge_cost(d.gear.weapon)==-1 and not r.forge(d.gear.weapon) and d.gear.weapon.paid == 3100, "forge max")
-	check(d.spent==3865 and d.gold == d.earned-d.spent, "ledger balanced")
+	check(d.spent==3875 and d.gold == d.earned-d.spent, "ledger balanced")
 	groups += 1
 
 func _rewards() -> void:
@@ -198,6 +205,9 @@ func _rewards() -> void:
 	for id in ["mob_a", "mob_b"]:
 		check(r.kill(id,"reward_fixture",0,p) and not r.kill(id,"reward_fixture",0,p), "enemy dedupe " + id)
 	check(d.level==2 and d.kills==2 and d.pending==1, "test route xp")
+	# This drop is now an upgrade book. It must match the only known skill.
+	r.earn(55)
+	check(r.study("spin"), "prepare seeded upgrade drop")
 	# Old saves can still contain a single shared seal in a clearing.
 	for id in ["a","b","c"]:
 		d.objects[id] = obj("chest")
@@ -242,18 +252,24 @@ func _altar() -> void:
 	var d = r.d
 	d.objects.altar = obj("altar")
 	var preview = r.offer("altar")
-	check(preview == r.offer("altar") and not d.objects.altar.used and d.hp==100, "refuse keeps deal")
+	check(preview == r.offer("altar") and not d.objects.altar.used and d.hp==d.base.hp, "refuse keeps deal")
 	var price=d.objects.altar.offer.amount
 	d.hp=price
 	check(not r.accept("altar") and d.hp==price and not d.objects.altar.used, "last life forbidden")
 	d.hp=price+1
 	check(r.accept("altar") and d.hp==1 and not r.accept("altar"), "altar grants once")
-	check("echo" in d.passives or d.objects.size()==2, "altar grants a useful reward")
+	check("echo" in d.passives or d.gold==r.Def.BOOK_TO_GOLD, "altar grants a useful reward")
 	r = fresh()
 	d = r.d
 	d.objects.altar = obj("altar")
 	d.objects.altar.offer = {"cost":"hp","amount":15,"reward":"feather"}
+	r.earn(55)
+	check(r.study("spin"), "prepare altar upgrade book")
+	d.base.hp = 100.0
+	d.hp = 100.0
+	d.base.atk = 10.0
 	check(r.save() and r.restore() and r.double_jump(), "old save inherits the second jump")
+	check(r.d.hp == 100 and r.stats().hp == 100 and r.d.base.atk == 10 and r.stats().atk == 12, "retain old save stats")
 	check("技能书" in r.offer("altar") and r.accept("altar") and r.d.hp==85 and r.d.objects.size()==2, "saved feather offer gives a book at the original price")
 	var costs := {}
 	for seed_value in range(1,70):
@@ -284,7 +300,7 @@ func _angel() -> void:
 			r.hurt(1,true)
 		if scenario == "healed":
 			r.hurt(1)
-			d.hp=100
+			d.hp=r.stats().hp
 		d.objects.angel=obj("angel")
 		check(r.kill("leader1","rank_fixture",2,Vector3.ZERO, 0.0 if scenario=="never" else 1.0), "rank 2 ledger " + scenario)
 		check(d.boss_dead and not d.locked and d.angel_rolled==(scenario in ["unhurt","never"]) and d.angel==(scenario=="unhurt"), "no damage " + scenario)
@@ -298,9 +314,10 @@ func _persistence() -> void:
 	d.pos=Vector3(32.25,2.5,-49.0)
 	d.layout={"spawn":Vector3.ZERO, "tiles":[{"id":12,"pos":d.pos}]}
 	d.seen[12]=true
+	r.earn(80)
+	check(r.study("dash"), "learn for persistence")
 	d.bag.append(r.book("dash"))
-	r.learn(0)
-	r.cast(0)
+	check(r.learn(0) and r.cast(0), "save upgraded skill on cooldown")
 	r.give_xp(95)
 	d.combat={"swing":0.4,"timers":[2.5]}
 	r.earn(100)
@@ -371,8 +388,10 @@ func _transfer() -> void:
 	d.seen[1]=true
 	r.refresh()
 	r.grant_passive("echo")
+	r.earn(80)
+	check(r.study("wave"), "learn for floor transfer")
 	d.bag.append(r.book("wave"))
-	r.learn(0)
+	check(r.learn(0) and r.cast(0), "transfer upgraded skill on cooldown")
 	d.bag.append(r.potion("mp"))
 	d.objects.portal=obj("portal")
 	check(not next.enter(r), "live guardian prevents transfer")

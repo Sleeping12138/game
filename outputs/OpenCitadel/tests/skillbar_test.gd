@@ -2,7 +2,7 @@ extends SceneTree
 ## godot --headless --fixed-fps 60 -s tests/skillbar_test.gd
 ## Exercise the actual HUD hit boxes, inventory and combat inputs in a private save.
 const Main = preload("res://scripts/main.gd")
-const ACTIONS = ["s1","s2","s3","ult","bag","hp","mp"]
+const ACTIONS = ["s1","s2","s3","s4","ult","bag","hp","mp"]
 var app
 var checks := 0
 var failures := 0
@@ -34,7 +34,7 @@ func layout():
 			if rect.intersects(pair[0]): overlaps.append(pair[1])
 		check(overlaps == [cmd], "overlapping actions at %s: %s" % [cmd,overlaps])
 	var last := 0.
-	for cmd in ["s1","s2","s3","ult","bag"]:
+	for cmd in ["s1","s2","s3","s4","ult","bag"]:
 		var point := bounds(cmd).get_center()
 		check(point.y > screen.size.y * .7 and point.x > last, "bottom row order "+cmd)
 		last = point.x
@@ -71,18 +71,24 @@ func exercise(touch):
 	check(app.page() == "bag" and app.pad.fingers.is_empty(), "backpack opens and clears input")
 	await tap("back")
 	check(app.page() == "", "backpack closes")
-	for id in ["wave","spin","roar"]:
-		d.bag.append(run.book(id))
-		check(run.learn(0), "learn "+id)
+	d.gold=500
+	for id in ["wave","spin","roar","triple"]:
+		check(run.study(id), "learn "+id)
 	await settle()
 	for i in d.skills.size():
 		var before = d.mp
 		var cmd := "s"+str(i+1)
 		await tap(cmd)
-		check(d.skills[i].cd > 0. and d.mp < before, "cast "+cmd)
+		check(app.combat.arts.id==run.Def.Arts.IDS.find(d.skills[i].id) and d.mp < before, "cast "+cmd)
 		before = d.mp
 		await tap(cmd)
-		check(d.mp >= before, "cooldown blocks "+cmd)
+		check(d.mp >= before, "active skill blocks repeat "+cmd)
+		for tick in 110:
+			if app.combat.arts.id==0 and app.combat.arts.on_land(): break
+			await physics_frame
+		check(d.skills[i].cd > 0., "cooldown starts "+cmd)
+		await tap(cmd)
+		check(d.mp >= before and app.combat.arts.id==0, "cooldown blocks "+cmd)
 	d.hp = 33.
 	d.mp = 8.
 	for id in ["hp","mp"]: d.bag.append(run.potion(id))

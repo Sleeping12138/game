@@ -2,13 +2,12 @@ extends RefCounted
 ## Artwork, numbers and hit boxes use the same local coordinate system.
 ## All mutations go through the existing action handlers in main.gd.
 const RAIL = preload("res://assets/ui/skill_bar/rail.svg")
-const RUNES = preload("res://assets/ui/skill_bar/runes.svg")
+const Icons = preload("res://scripts/ui/warrior_icons.gd")
 const MOUNT = preload("res://assets/ui/skill_bar/mount.svg")
 const LIQUID = preload("res://assets/ui/skill_bar/vitality.svg")
 const PACK = preload("res://assets/ui/skill_bar/pack.svg")
 const FLASKS = preload("res://assets/ui/skill_bar/flasks.svg")
-const ICONS = {"wave":0, "spin":1, "dash":2, "roar":3, "ult":4}
-const SIZE := Vector2(864,152)
+const SIZE := Vector2(972,152)
 const MAX_SCALE := 0.8
 const CENTER := Vector2(76,76)
 const RADIUS := 57.0
@@ -126,10 +125,10 @@ func _progress(h):
 	var active:bool = h.d.ult>0.
 	var amount:float = h.d.ult/h.run.Def.TACTIC.duration if active else float(h.d.energy)/h.run.Def.MAX_ENERGY
 	_label(h,Vector2(173,21),"Lv. %d"%h.d.level,16,BRASS,67)
-	_label(h,Vector2(625,21),"经验  %d / %d"%[h.d.xp,h.run.need_xp()],15,Color("bbebda"),120)
-	_label(h,Vector2(499,21),"降临 %.1fs"%h.d.ult if active else "战神 %d%%"%h.d.energy,15,BRASS,94)
+	_label(h,Vector2(720,21),"经验  %d / %d"%[h.d.xp,h.run.need_xp()],15,Color("bbebda"),120)
+	_label(h,Vector2(562,21),"风暴 %.1fs"%h.d.ult if active else "怒气 %d%%"%h.d.energy,15,BRASS,94)
 	for i in 10:
-		var p := Vector2(240+i*21,21)
+		var p := Vector2(254+i*26,21)
 		var charge := clampf(amount*10.-i,0.,1.)
 		var gem := Color("4b4245").lerp(Color("ff9235"),charge)
 		h.diamond(p,9,SHADOW)
@@ -137,20 +136,20 @@ func _progress(h):
 		h.draw_colored_polygon(PackedVector2Array([p+Vector2(-7,0),p+Vector2(0,-7),p+Vector2(7,0),p+Vector2(0,3)]),gem)
 		h.draw_line(p+Vector2(-5,-1),p+Vector2(-1,-5),Color("817166").lerp(Color("ffefab"),charge),1.8,true)
 	var xp := clampf(float(h.d.xp)/h.run.need_xp(),0.,1.)
-	h.draw_rect(Rect2(145,36,574,8),Color("172224"))
+	h.draw_rect(Rect2(145,36,682,8),Color("172224"))
 	if xp>0.:
-		h.draw_rect(Rect2(145,36,574*xp,8),Color("159c83"))
-		h.draw_rect(Rect2(145,36,574*xp,3),Color("56f6b3"))
-		h.draw_rect(Rect2(144+574*xp,36,2,8),Color("b7ffde"))
+		h.draw_rect(Rect2(145,36,682*xp,8),Color("159c83"))
+		h.draw_rect(Rect2(145,36,682*xp,3),Color("56f6b3"))
+		h.draw_rect(Rect2(144+682*xp,36,2,8),Color("b7ffde"))
 	for i in range(1,10):
-		var x := roundf(145+57.4*i)
+		var x := roundf(145+68.2*i)
 		h.draw_rect(Rect2(x-1,35,3,10),Color("100f18cc"))
 		h.draw_line(Vector2(x+2,36),Vector2(x+2,43),Color("a7bfba66"))
 
 func _flask(h, i:int):
 	var key := "hp" if i==0 else "mp"
 	var count:int = h.run.potion_count(key)
-	var p := Vector2(177 if i==0 else 687,90)
+	var p := Vector2(177 if i==0 else 795,90)
 	var hover := _button(h,Rect2(p-Vector2(38,41),Vector2(76,82)),key,("生命药水" if i==0 else "魔法药水")+" × %d"%count)
 	var tint := Color.WHITE if count>0 else Color(.67,.66,.72)
 	if hover: tint = Color(1.19,1.18,1.18)
@@ -166,33 +165,47 @@ func _flask(h, i:int):
 func _slot(h, i:int):
 	var box := Rect2(216+i*108,49,108,82)
 	var p := box.get_center()
-	var ult := i==3
+	var ult := i==4
 	var key := "ult" if ult else "s"+str(i+1)
 	var empty:bool = not ult and i>=h.d.skills.size()
-	var title := "未学习技能"
+	var title := "到地图「师」处向武功大师学习"
 	var icon := ""
 	var cost := 0
 	var rank := 0
 	var cd := 0.
 	var cooldown := 1.
 	var ready := false
+	var charges := -1
+	var blood := 0.
 	if ult:
-		icon = "ult"
-		title = "战神降临"
-		ready = h.d.energy>=h.run.Def.MAX_ENERGY or h.d.ult>0.
+		icon = "storm"
+		title = "狂刃风暴  ·  满怒释放，连续挥斩期间减伤 80%"
+		ready = (h.d.energy>=h.run.Def.MAX_ENERGY or h.d.ult>0.) and not h.run.disarmed()
+		if h.run.disarmed(): title = "狂刃风暴  ·  请先拾回武器"
 	elif not empty:
 		var skill:Dictionary = h.d.skills[i]
 		icon = skill.id
 		var data:Dictionary = h.run.SKILLS[icon]
 		rank = skill.level
-		title = "%s Lv.%d    耗魔 %d    冷却 %.0f 秒"%[data.title,rank,data.mp,data.cd]
+		cooldown = h.run.cooldown(skill)
+		title = "%s Lv.%d    耗魔 %d    冷却 %.1f 秒"%[data.title,rank,data.mp,cooldown]
 		cost = data.mp
-		cooldown = data.cd
 		cd = skill.cd
-		ready = h.d.mp>=cost and cd<=0.
+		if data.cap>1:
+			charges = skill.get("charges",data.cap)
+			title += "    充能 %d / %d"%[charges,data.cap]
+		if icon=="blood": blood=h.d.get("blood",0.)
+		ready = h.d.mp>=cost and blood<=0. and (charges>0 or cd<=0.)
+		if icon=="triple" and h.app.combat.arts and h.app.combat.arts.id==15:
+			ready = h.app.combat.arts.chain<3 and h.app.combat.arts.pending==0
+		if h.run.needs_weapon(icon):
+			ready = false
+			title = data.title+"  ·  请先拾回武器"
 	var hover := _button(h,box,key,title)
 	var pressed:bool = h.pad.active(key)
 	var inner := box.grow(-6)
+	var arts=h.app.combat.arts
+	var queued:bool=arts!=null and arts.queue>0 and arts.B.IDS[arts.queue]==icon
 	if hover or pressed or (ult and ready):
 		var color := BRASS if ult else MINT
 		h.draw_rect(inner,Color(color,.23 if pressed else .09))
@@ -207,41 +220,83 @@ func _slot(h, i:int):
 		if hover or pressed: tint *= 1.2
 		var side := 63. if pressed else 71.
 		var area := Rect2(p-Vector2.ONE*side*.5,Vector2.ONE*side)
-		h.draw_texture_rect_region(RUNES,area,Rect2(ICONS[icon]*192,0,192,192),tint)
-		if cd>0.:
+		Icons.draw(h,icon,area,tint)
+		if charges>=0:
+			_label(h,p+Vector2(29,-25),"×%d"%charges,16,MINT if charges>0 else CREAM)
+		if blood>0.:
+			h.draw_rect(inner,Color("92162866"))
+			_label(h,p,"%.1f"%blood,23)
+		elif charges>0 and cd>0.:
+			h.draw_rect(Rect2(inner.position.x+6,inner.end.y-6,(inner.size.x-12)*(1.-cd/cooldown),3),MINT)
+		elif cd>0.:
 			h.draw_rect(Rect2(inner.position,Vector2(inner.size.x,inner.size.y*cd/cooldown)),Color("07091bc7"))
 			_label(h,p,"%.1f"%(ceilf(cd*10.)*.1),25)
 		if ult:
-			_label(h,p+Vector2(26,24),"战神",15,BRASS if ready else Color("bbc4ce"))
+			_label(h,p+Vector2(26,24),"风暴",15,BRASS if ready else Color("bbc4ce"))
 		else:
 			for n in rank:
 				h.diamond(p+Vector2(-39+9*n,25),4,BRASS)
 			_label(h,p+Vector2(33,24),str(cost),16,Color("a4e4ff") if h.d.mp>=cost else Color("ff8071"))
+	if queued:
+		# A small gold bracket confirms a queued command even after key-up.
+		h.draw_rect(inner.grow(1),BRASS,false,3.)
+		h.diamond(Vector2(p.x,inner.position.y+1),6,CREAM)
 	if h.pad.mobile:
 		if not ult: _label(h,p+Vector2(-37,-25),str(i+1),15)
 	else: _key(h,p+Vector2(-25 if ult else -32,-25),key,51 if ult else 35)
 
+# Retain the original artwork. Extend only the central progress strip and
+# repeat the fourth socket once, keeping the endcaps and touch bounds intact.
+func _rail(h):
+	for piece in [[0,0,216,152,0,216],[216,0,432,49,216,540],
+		[216,49,432,82,216,432],[540,49,108,82,648,108],
+		[216,131,432,21,216,540],[648,0,216,152,756,216]]:
+		var from := Rect2(piece[0]*2,piece[1]*2,piece[2]*2,piece[3]*2)
+		var to := Rect2(piece[4],piece[1],piece[5],piece[3])
+		h.draw_texture_rect_region(RAIL,to,from)
+
+func _rhythm(h,arts):
+	var x:float=h.cx-175.
+	var y:float=origin.y-33.
+	var progress:=clampf(arts.t/arts.duration,0.,1.)
+	var left:float=arts.duration-arts.t
+	var label:="三叠斩    第 %d 剑"%arts.chain
+	if arts.pending>0: label+="     "+("完美衔接" if arts.pending==2 else "已接剑")
+	elif left<=.10: label+="     完美！"
+	elif left<=.25: label+="     再按一次"
+	else: label+="     金色续按，青色完美"
+	h.frame(Rect2(x-13,y-36,376,61),h.GHOST,h.EDGE)
+	h.tx(x,y-20,label,16,MINT if arts.pending==2 or left<=.1 else CREAM,350,true)
+	h.draw_rect(Rect2(x,y,350,10),h.EDGE)
+	for span in [.25,.10]:
+		var w:float=350.*span/arts.duration
+		h.draw_rect(Rect2(x+350.-w,y,w,10),BRASS if span==.25 else MINT)
+	h.draw_rect(Rect2(x+350.*progress-2,y-4,4,18),Color.WHITE)
+
 func draw(h):
 	var free_width:float = h.size.x-2.*(h.margin+(265. if h.pad.mobile else 184.))
-	scale = minf(MAX_SCALE,free_width/SIZE.x)*0.6
+	scale = minf(MAX_SCALE if h.pad.mobile else MAX_SCALE*.6,free_width/SIZE.x)
 	origin = Vector2(h.cx-SIZE.x*scale*.5,h.size.y-SIZE.y*scale-6).round()
 	tip = ""
 	h.draw_set_transform(origin,0.,Vector2.ONE*scale)
-	h.draw_texture_rect(RAIL,Rect2(Vector2.ZERO,SIZE),false)
+	_rail(h)
 	_orb(h)
 	_progress(h)
 	for i in 2: _flask(h,i)
-	for i in 4: _slot(h,i)
-	var hover := _button(h,Rect2(725,8,132,136),"bag","背包    %d / %d"%[h.d.bag.size(),h.run.Def.BAG_SIZE])
+	for i in 5: _slot(h,i)
+	var hover := _button(h,Rect2(833,8,132,136),"bag","背包    %d / %d"%[h.d.bag.size(),h.run.Def.BAG_SIZE])
 	var pack_size := Vector2(152,152)*0.7
-	var pack_rect := Rect2(Vector2(788,76)-pack_size*.5,pack_size)
+	var pack_rect := Rect2(Vector2(896,76)-pack_size*.5,pack_size)
 	h.draw_texture_rect(PACK,pack_rect,false,Color(1.25,1.21,1.15) if hover else Color.WHITE)
 	if not h.pad.mobile:
-		_key(h,Vector2(788,134),"bag",78)
+		_key(h,Vector2(896,134),"bag",78)
 	if h.d.bag.size()>=h.run.Def.BAG_SIZE:
-		_label(h,Vector2(833,112),"满",18,Color("ff8e75"))
+		_label(h,Vector2(941,112),"满",18,Color("ff8e75"))
 	h.draw_set_transform(Vector2.ZERO,0.,Vector2.ONE)
-	if tip!="" and h.app.current=="":
+	var arts=h.app.combat.arts
+	if arts and arts.id==15 and arts.chain<3:
+		_rhythm(h,arts)
+	elif tip!="" and h.app.current=="":
 		var width:float = h.font.get_string_size(tip,0,-1,16).x+32.
 		var left := clampf(tip_x-width*.5,h.margin,h.size.x-h.margin-width)
 		h.frame(Rect2(left,origin.y-39,width,36),h.GHOST,Color("9e815e"))

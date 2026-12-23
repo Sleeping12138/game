@@ -169,7 +169,7 @@ func play():
 	tap(KEY_F)
 	key(KEY_F,true)
 	await frames(6)
-	check(p.sprinting and p.face.dot(-pad.RIGHT)>.999,"rebound movement double tap")
+	check(p.sprinting and p.face.dot(-pad.view_axes.x)>.999,"rebound movement double tap")
 	key(KEY_F,false)
 	tap(KEY_L)
 	await frames(1)
@@ -191,7 +191,7 @@ func play():
 	app.back()
 	pad.bind({})
 	await frames(25)
-	check(p.position.distance_to(start-pad.RIGHT*Move.DISTANCE)<.035 and p.rig.transform.is_equal_approx(Transform3D.IDENTITY),"resume lands at 3.8 m without repeated displacement")
+	check(p.position.distance_to(start-pad.view_axes.x*Move.DISTANCE)<.035 and p.rig.transform.is_equal_approx(Transform3D.IDENTITY),"resume lands at 3.8 m without repeated displacement")
 	var recovery:float=app.run.d.roll_cd
 	tap(KEY_L)
 	await frames(4)
@@ -219,7 +219,7 @@ func play():
 	tap(KEY_K)
 	tap(KEY_U)
 	await frames(13)
-	check(p.face.dot(pad.RIGHT)>.999 and p.position.dot(pad.RIGHT)>1. and p.is_on_floor(),"lock roll direction from press even on immediate turn")
+	check(p.face.dot(pad.view_axes.x)>.999 and p.position.dot(pad.view_axes.x)>1. and p.is_on_floor(),"lock roll direction from press even on immediate turn")
 	check(d.energy==100 and d.skills[0].cd==0. and d.ult==0. and app.combat.swing<0.,"roll cancels swing and blocks skill, jump and ultimate")
 	key(KEY_A,false)
 	await frames(23)
@@ -236,8 +236,11 @@ func play():
 	box.size=Vector3(.15,3,4)
 	col.shape=box
 	wall.add_child(col)
+	# Set the test wall perpendicular to W+D in the current view.
+	var roll_dir:Vector3=(pad.view_axes.x-pad.view_axes.z).normalized()
+	wall.basis=Basis(-roll_dir,Vector3.UP,Vector3.UP.cross(roll_dir))
+	wall.position=roll_dir*1.5+Vector3.UP
 	app.arena.add_child(wall)
-	wall.position=Vector3(-1.5,1,0)
 	await frames(2)
 	key(KEY_D,true)
 	key(KEY_W,true)
@@ -245,7 +248,8 @@ func play():
 	key(KEY_D,false)
 	key(KEY_W,false)
 	await frames(36)
-	check(p.position.x < -1. and p.position.x > -1.14 and absf(p.position.z)<.02,"capsule stops against a thin solid wall")
+	var travel:Vector3=wall.basis.inverse()*p.position
+	check(travel.x < -1. and travel.x > -1.14 and absf(travel.z)<.02,"capsule stops against a thin solid wall (%s)"%travel)
 	wall.free()
 	await finish_roll()
 	await center()
@@ -259,7 +263,7 @@ func play():
 	await frames(5)
 	drag(1,origin+Vector2.UP*80.)
 	await frames(4)
-	check(p.sprinting and p.face.dot(pad.FORWARD)>.99,"touch joystick double push")
+	check(p.sprinting and p.face.dot(-pad.view_axes.z)>.99,"touch joystick double push")
 	var point:=Vector2.ZERO
 	for pair in app.ui.actions:
 		if pair[1]=="roll": point=pair[0].get_center()
@@ -277,10 +281,10 @@ func play():
 	pad.mobile=false
 	tap(KEY_SPACE)
 	await frames(8)
-	check(d.energy==0 and d.ult>9.,"Space still triggers ultimate after landing")
+	check(d.energy==0 and d.ult>4.99 and app.combat.arts.id==16,"Space still triggers ultimate after landing")
 	tap(KEY_L)
 	await frames(12)
-	check(p.body.scale.is_equal_approx(Vector3.ONE*1.5) and Move.evading(d.roll_cd,p.roll_period),"roll does not cancel ongoing ultimate")
+	check(p.body.scale.is_equal_approx(Vector3.ONE) and not Move.evading(d.roll_cd,p.roll_period) and app.combat.arts.id==16,"storm locks roll and retains normal scale")
 	var before=d.hp
 	p.position.y=-6.
 	await frames(1)
@@ -297,7 +301,11 @@ func test():
 	check(completed,"reached end")
 	app.set_physics_process(false)
 	app.sound.stop_all()
+	# The audio mixer runs on wall time even when tests use --fixed-fps.
+	var drain:=Time.get_ticks_msec()+320
 	await create_timer(.32,true,false,true).timeout
+	while Time.get_ticks_msec()<drain:await process_frame
 	app.free()
+	await process_frame
 	print("movement checks=",checks," failures=",failures)
 	quit(int(failures>0))

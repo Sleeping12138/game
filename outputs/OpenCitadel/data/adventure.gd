@@ -1,12 +1,26 @@
 extends RefCounted
 ## 战士、装备、成长与经济的共享定义。ID 为存档协议，文本用 tr() 查表。
-const HEROES = {
+const Arts = preload("res://scripts/warrior_skills/book.gd")
+
+# Save stable string IDs. Animation, combat and the master's prices share one table.
+static func _skill_table() -> Dictionary:
+	var table := {}
+	for i in range(1, Arts.U):
+		table[Arts.IDS[i]] = {
+			"hero":"warrior", "title":Arts.NAMES[i], "desc":Arts.HINT[i],
+			"mp":Arts.COST[i], "cd":Arts.COOLDOWN[i],
+			"price":Arts.PRICE[i], "cap":Arts.CAP.get(i, 1)
+		}
+	return table
+
+static var SKILLS := _skill_table()
+static var HEROES := {
 	"warrior": {
 		"title": "见习骑士",
 		"weapon": "rust",
 		"double_jump": true,
-		"base": {"hp": 100.0, "mp": 50.0, "atk": 10.0, "def": 5.0, "speed": 5.0, "haste": 1.0, "crit": 0.05, "mult": 1.5, "luck": 0.0},
-		"skills": ["wave", "spin", "dash", "roar"]
+		"base": {"hp": 70.0, "mp": 50.0, "atk": 6.0, "def": 5.0, "speed": 5.0, "haste": 1.0, "crit": 0.05, "mult": 1.5, "luck": 0.0},
+		"skills": Arts.IDS.slice(1, Arts.U)
 	}
 }
 const STATS = {"hp":"生命上限", "mp":"魔法上限", "atk":"基础攻击", "def":"防御", "speed":"移动速度", "haste":"攻击速度", "crit":"暴击率", "mult":"暴击倍率", "luck":"幸运"}
@@ -14,28 +28,28 @@ const GROWTH = {"hp":10.0, "mp":5.0, "atk":3.0, "def":2.0, "speed":0.2, "haste":
 const XP_BASE = 20
 const XP_STEP = 10
 const XP = [10, 30, 50]
-const SKILLS = {
-	"wave": {"title":"裂地斩", "hero":"warrior", "mp":12, "cd":4.0, "desc":"向前发出冲击波。二级延长距离，三级额外发出两道侧波。"},
-	"spin": {"title":"旋风斩", "hero":"warrior", "mp":18, "cd":7.0, "desc":"挥剑连击周围敌人。二级延长持续时间，三级扩大范围。"},
-	"dash": {"title":"冲锋", "hero":"warrior", "mp":10, "cd":5.0, "desc":"向前突进，期间仍会受伤。二级延长距离，三级命中眩晕。"},
-	"roar": {"title":"战吼", "hero":"warrior", "mp":15, "cd":8.0, "desc":"削弱周围敌人的攻击。二级延长持续时间，三级同时削弱防御。"}
-}
 const PASSIVES = {
 	"feather": {"title":"轻羽", "desc":"赋予二段跳，不与天生二段跳或翼靴叠加。"},
-	"echo": {"title":"余响", "desc":"普攻击中时额外获得 3 点战神能量。"}
+	"echo": {"title":"余响", "desc":"普攻击中时额外获得 3 点怒气。"}
 }
-const MAX_SKILLS = 3
+const MAX_SKILLS = Arts.POLICY.limit
 const MAX_SKILL_LEVEL = 3
-const MAX_ENERGY = 100
+const MAX_ENERGY = Arts.ULT.cost
 const ENERGY_GAIN = 5
 const ECHO_GAIN = 3
-const TACTIC = {"duration":10.0, "atk":1.8, "haste":1.3, "speed":1.15, "reach":1.5, "incoming":0.7}
+const TACTIC = {"duration":Arts.DURATION[Arts.U], "incoming":1.0 - Arts.ULT.reduction}
 const RESISTANCE = 100.0
 const TALENT = 0.5
 const REGEN = 2.0
 const POTIONS = {"hp":{"title":"生命药水","amount":30,"price":25}, "mp":{"title":"魔法药水","amount":20,"price":15}}
 const SLOTS = {"weapon":"主武器", "head":"头", "chest":"胸", "hands":"手", "legs":"腿", "feet":"脚", "neck":"项链", "ring":"戒指"}
 const EQUIPMENT = {
+	"tusk_lance": {"title":"獠牙骑士枪", "slot":"weapon", "hero":"warrior", "reach":3.2, "base":{"atk":10.0,"speed":0.2}, "sale":200, "desc":"象牙枪尖，擅长远距离突刺。"},
+	"spider_sword": {"title":"蛛牙长剑", "slot":"weapon", "hero":"warrior", "reach":2.5, "base":{"atk":9.0,"haste":0.16}, "sale":200, "desc":"普攻有 25% 概率使敌人中毒 3 秒。"},
+	"mountain_maul": {"title":"碎山巨锤", "slot":"weapon", "hero":"warrior", "reach":2.2, "base":{"atk":15.0,"haste":-0.12}, "sale":200, "desc":"沉重的锤头提高普通攻击的击退力度。"},
+	"blood_greatsword": {"title":"血祭重剑", "slot":"weapon", "hero":"warrior", "reach":2.8, "base":{"atk":12.0}, "sale":200, "desc":"普攻击中时吸取实际伤害的 5% 恢复生命。"},
+	"bear_axe": {"title":"熊王战斧", "slot":"weapon", "hero":"warrior", "reach":2.4, "base":{"atk":12.0,"crit":0.05}, "sale":200, "desc":"生命低于 30% 时，攻击力额外提高 35%。"},
+	"bell_scythe": {"title":"丧钟巨镰", "slot":"weapon", "hero":"warrior", "reach":3.0, "base":{"atk":11.0,"mult":0.25}, "sale":200, "desc":"长柄弧刃，适合横扫成群的敌人。"},
 	"rust": {"title":"生锈铁剑", "slot":"weapon", "hero":"warrior", "reach":2.3, "base":{"atk":2.0}, "sale":6, "desc":"锈斑下依稀可见旧卫队的羽徽。"},
 	"sword": {"title":"卫队长剑", "slot":"weapon", "hero":"warrior", "reach":2.5, "base":{"atk":7.0}, "sale":70, "desc":"城门卫兵曾用这柄剑叩响换岗钟。"},
 	"greatsword": {"title":"铁誓巨剑", "slot":"weapon", "hero":"warrior", "reach":2.8, "base":{"atk":11.0, "haste":-0.12}, "sale":130, "desc":"铸在剑脊上的誓词，比城门还重。"},

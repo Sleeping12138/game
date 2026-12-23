@@ -139,6 +139,13 @@ func test():
 	await click("forge")
 	check(d.gear.weapon.level==1,"forge worn")
 	await click("back")
+	await visit("master")
+	var before_study: int = d.gold
+	await click("master_select/wave")
+	check(d.skills.is_empty() and d.gold==before_study, "preview costs nothing")
+	await click("master_learn/wave")
+	check(d.skills.size()==1 and d.skills[0].id=="wave" and d.gold==before_study-80,"study at master")
+	await click("back")
 	await visit("altar")
 	var hp=d.hp
 	await click("back")
@@ -152,7 +159,7 @@ func test():
 	app.toast=""
 	tap(KEY_E)
 	await wait_frames(3)
-	check(app.page()=="" and app.toast=="" and not d.objects.oath_0.used,"tap is silent and does not open")
+	check(app.page()=="" and app.toast.contains("E") and app.toast.contains("1.3") and not d.objects.oath_0.used,"tap explains hold without opening")
 	key(KEY_E)
 	await wait_frames(20)
 	key(KEY_E,false)
@@ -172,11 +179,11 @@ func test():
 	check(location("use").x>=0,"ordinary loot interaction returns after release")
 	var bag_before=d.bag.size()
 	tap(KEY_E)
-	check(app.page()=="" and d.bag.size()==bag_before+1 and d.bag.back().kind=="book" and d.skills.is_empty(),"E stores book without learning")
+	check(app.page()=="" and d.bag.size()==bag_before+1 and d.bag.back().kind=="book" and d.bag.back().id=="wave" and d.skills[0].level==1,"E stores a matching book without upgrading")
 	tap(KEY_TAB)
 	await click("select/"+str(bag_before))
 	await click("learn")
-	check(d.skills.size()==1 and d.bag.size()==bag_before,"learn from bag")
+	check(d.skills.size()==1 and d.skills[0].level==2 and d.bag.size()==bag_before,"upgrade from bag")
 	tap(KEY_TAB)
 	tap(KEY_U)
 	await wait_frames(6)
@@ -211,9 +218,10 @@ func test():
 	for chest_id in ["oath_0","oath_1","oath_2"]:
 		check(app.run.d.objects[chest_id]==d.objects[chest_id],"preserve field chest on resume "+chest_id)
 	await click("back")
+	var initial_atk:float=app.run.d.base.atk
 	await click("level/atk")
 	await click("level/atk")
-	check(app.run.d.base.atk==16 and app.page()=="","repeat growth")
+	check(app.run.d.base.atk==initial_atk+6 and app.page()=="","repeat growth")
 	await wait_frames(12)
 	app.test_mode=false
 	key(KEY_J)
@@ -247,7 +255,7 @@ func test():
 	await wait_frames(60)
 	tap(KEY_SPACE)
 	await wait_frames(6)
-	check(app.player.is_on_floor() and app.run.d.ult>9 and app.run.d.energy==0,"Space activates ultimate without jumping")
+	check(app.player.is_on_floor() and app.run.d.ult>5.0 and app.run.d.ult<=5.2 and app.combat.arts.id==16 and app.run.d.energy==0,"Space activates storm without jumping")
 	await stop()
 	print("Interface checks=",checks," failures=",fails)
 	quit(1 if fails>0 else 0)

@@ -1,24 +1,30 @@
 extends RefCounted
 ## Nightmare is a property of one adventure. The saved guardian IDs are
 ## stable even if another elite of the same species is defeated first.
-const HP_SCALE := [1.5,1.8]
-const DAMAGE_SCALE := [1.6,1.8,1.8]
-const BOSS_HP := 850.
+const HP_SCALE := [1.7,2.2]
+const DAMAGE_SCALE := [1.9,2.1,1.8]
+const BOSS_HP := 1150.
 const BOSS_ARMOR := 20.
-const BOSS_PHASES := [.70,.35]
+const BOSS_PHASES := [.70,.35,.15]
 # Cooldowns start at windup. Recovery starts after the active hit or travel.
-const SKILL_COOLDOWN := .56
-const BOSS_COOLDOWN := .54
-const RECOVERY := .58
-const BOSS_RECOVERY := .60
+const TUTORIAL_COOLDOWN := .56
+const TUTORIAL_RECOVERY := .58
+const LEASH := 32.
+const SPEED := 1.32
+const ATTACKERS := 6
+const RAGE_THRESHOLD := .40
+const SKILL_COOLDOWN := .41
+const BOSS_COOLDOWN := .40
+const RECOVERY := .32
+const BOSS_RECOVERY := .36
 const HEAL_PERIOD := 10.
 const HEAL_FRACTION := .02
 const MIST_RADIUS := 3.2
 const POTION_HP := 25
-const POTION_PRICE := 40
-const POTION_DELAY := 5.
-const POTION_DROP := .12
-const MANA_REGEN := 1.2
+const POTION_PRICE := 50
+const POTION_DELAY := 8.
+const POTION_DROP := .09
+const MANA_REGEN := 1.0
 const BLESSINGS := {
 	"stone_giant": ["岩甲","防御提高 30%"],
 	"broodmother": ["毒牙","命中时附加林毒"],

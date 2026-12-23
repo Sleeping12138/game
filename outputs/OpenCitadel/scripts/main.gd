@@ -21,6 +21,8 @@ var nearby=[]
 var current=""
 var _held_chest:=""
 var _chest_time:=0.
+var _chest_pointer:=false
+var _chest_hint:=""
 var toast=""
 var lasting=0.0
 var stop=0.0
@@ -42,7 +44,7 @@ var ready_for_input=false
 var scene_lights=[]
 var controller_time=0.0
 var leaving=false
-var last_cds=[0.,0.,0.]
+var last_cds=[0.,0.,0.,0.]
 var _orbit_origin:=Vector2.INF
 
 func _ready():
@@ -165,11 +167,14 @@ func start(seed_value:int,resume=false):
 	combat=Combat.new()
 	arena.add_child(combat)
 	combat.feedback.connect(feedback)
+	combat.skill_cue.connect(skill_cue)
+	combat.skill_impact.connect(skill_impact)
 	if world.water_renderer:
 		combat.child_entered_tree.connect(world.water_renderer.track_enemy)
 	combat.setup(run,world,player)
 	player.bind_combat(combat.state)
-	player.pose(0,false,combat.swing,run.d.ult>0)
+	player.pose(0,false,combat.swing,false)
+	if combat.arts:combat.arts.restore()
 	live=true
 	metrics=Meter.new()
 	pages.clear()
@@ -177,7 +182,7 @@ func start(seed_value:int,resume=false):
 	stop=0
 	_clear_strike()
 	danger=0
-	last_cds=[0.,0.,0.]
+	last_cds=[0.,0.,0.,0.]
 	toast=""
 	find_nearby()
 	if run.d.pending>0: push("level")
@@ -187,7 +192,7 @@ func start(seed_value:int,resume=false):
 		draw_once()
 	else:
 		save()
-		notify("噩梦  ·  查看地图寻找守卫，或直接挑战鹿神")
+		notify("噩梦  ·  入口附近的武功大师可传授战技")
 	sound.theme("explore")
 	if DisplayServer.get_name()!="headless":
 		measure_entry(started,metrics)
@@ -197,7 +202,9 @@ func measure_entry(started,meter):
 	meter.entry_ms=(Time.get_ticks_usec()-started)/1000.
 
 func clear_actions():
-	if live and is_instance_valid(combat) and combat.warrior:combat.warrior.cancel_input()
+	if live and is_instance_valid(combat) and combat.warrior:
+		combat.warrior.cancel_input()
+		combat.arts.clear_queue()
 	_end_orbit()
 	_held_chest=""
 	ui.pack.cancel_drag()
@@ -243,6 +250,7 @@ func save():
 
 func finish(reason):
 	if not live: return
+	if reason=="death" and combat.arts:combat.arts.clear()
 	if not run.end_run(reason):
 		push("pause")
 		return
@@ -356,14 +364,14 @@ func _input(event):
 			return
 		var a=ui.pick(event.position)
 		if a=="":
-			if live and pages.is_empty() and _over_chest(current,event.position):
+			if live and pages.is_empty() and not combat.can_recover_weapon() and _over_chest(current,event.position):
 				pad.touch(finger,"use",event.position)
 				interact(current)
 				return
 			if finger>=0 and page()=="" and event.position.x<ui.size.x*.47 and not pad.fingers.values().has("move"):
 				pad.touch(finger,"move",event.position)
 			return
-		if a in ["attack","jump","roll","s1","s2","s3","ult"] and page()=="":
+		if a in ["attack","jump","roll","s1","s2","s3","s4","ult"] and page()=="":
 			pad.touch(finger,a,event.position)
 		else: action(a)
 
@@ -371,7 +379,9 @@ func cancel_attack_touch(finger:int):
 	pad.release(finger)
 	if not pad.active("attack"):
 		pad.presses.erase("attack")
-		if live and combat.warrior:combat.warrior.cancel_input()
+		if live and combat.warrior:
+			combat.warrior.cancel_input()
+			if combat.arts.queue==combat.arts.B.BASIC:combat.arts.clear_queue()
 
 func rebind(code):
 	var k=pad.keys.duplicate()
@@ -392,11 +402,24 @@ func _over_chest(id:String,point:Vector2) -> bool:
 	var center:Vector2=camera.unproject_position(o.pos+Vector3.UP*.5)*ui.size/Vector2(viewport.size)
 	return point.distance_to(center)<=maxf(36.,ui.size.y/camera.size)
 
+func _chest_feedback(text:String):
+	_chest_hint=text
+	notify(text)
+
 func _advance_chest(dt:float) -> bool:
 	if _held_chest=="": return false
-	var id:=_held_chest
-	if not pad.active("use") or not run.d.objects.has(id) or not _in_reach(run.d.objects[id]):
+	if combat.can_recover_weapon():
 		_held_chest=""
+		return false
+	var id:=_held_chest
+	if not run.d.objects.has(id) or not _in_reach(run.d.objects[id]):
+		_held_chest=""
+		_chest_feedback("开箱中断，请靠近宝箱再试")
+		return false
+	if not pad.active("use"):
+		_held_chest=""
+		var gesture:="按住宝箱" if _chest_pointer else "按住 "+str(pad.key_title("use"))
+		_chest_feedback("%s %.1f 秒即可开箱"%[gesture,CHEST_HOLD_SECONDS])
 		return false
 	_chest_time+=dt
 	if _chest_time+0.000001<CHEST_HOLD_SECONDS: return false
@@ -417,26 +440,42 @@ func find_nearby():
 	# Preserve the target of an open shop, altar or replacement prompt.
 	if page()!="" and current in nearby: return
 	current=nearby.front() if nearby else ""
-	if d.bag.size()<Run.Def.BAG_SIZE:
+	for id in nearby:
+		if run.can_pickup(id):
+			current=id
+			break
+	if current!="" and d.objects[current].kind=="loot" and not run.can_pickup(current):
+		# A full pack cannot collect the drop, but the chest pays out on the ground.
 		for id in nearby:
-			if d.objects[id].kind=="loot":
+			var chest:Dictionary=d.objects[id]
+			if chest.kind=="chest" and run.Nightmare.guards_left(d,chest)==0:
 				current=id
 				break
 	# Chests never open a selection panel, even beside a letter or another chest.
 	if nearby.size()>1:
-		if d.objects[current].kind=="chest": nearby.resize(1)
+		if d.objects[current].kind=="chest": nearby=[current]
 		else: nearby=nearby.filter(func(id): return d.objects[id].kind!="chest")
 
 func can_pick_up_current()->bool:
-	return current!="" and run.d.bag.size()<Run.Def.BAG_SIZE and run.d.objects[current].kind=="loot"
+	return current!="" and run.can_pickup(current)
 
 func interact(id):
 	if id not in nearby: return
 	current=id
 	var o=run.d.objects[id]
 	if o.kind=="chest":
+		var guards:int=run.Nightmare.guards_left(run.d,o)
+		if guards>0:
+			_held_chest=""
+			_chest_feedback("宝箱上锁，先击败营地剩余的 %d 名守军"%guards)
+			return
+		# Clear only our own hint on retry, leaving unrelated messages alone.
+		if _chest_hint!="" and toast==_chest_hint:
+			toast=""
+			lasting=0.
 		_chest_time=0.
-		_held_chest=id if pad.active("use") and run.Nightmare.guards_left(run.d,o)==0 else ""
+		_chest_pointer=pad.fingers.values().has("use")
+		_held_chest=id if pad.active("use") else ""
 		return
 	if o.kind=="altar":
 		run.offer(id)
@@ -461,6 +500,11 @@ func action(cmd):
 	var arg=cmd.get_slice("/",1)
 	var d=run.d
 	var was=page()
+	if a in ["master_select","master_learn"]:
+		if was!="master" or current not in nearby or not d.objects.has(current):return
+		if d.objects[current].kind!="master" or not _in_reach(d.objects[current]):return
+		if arg not in Run.Def.SKILLS:return
+		if a=="master_learn" and ui.master_id!=arg:return
 	if a in ["buy","sell","refresh","forge"]:
 		if page()!=("forge" if a=="forge" else "shop"): return
 		if a=="buy" and source!="stock": return
@@ -480,7 +524,7 @@ func action(cmd):
 			push("metrics")
 		"choose","settings","history","map","stats","help","bestiary": push(a)
 		"field_note":
-			if was=="bestiary": ui.field_note=clampi(int(arg),1,15)
+			if was=="bestiary": ui.field_note=clampi(int(arg),1,ui.Forest.Book.MODELS.size()-1)
 		"new":
 			launch_seed=randi_range(1000,2147483646)
 			if resumable: push("overwrite")
@@ -526,8 +570,13 @@ func action(cmd):
 			push("bag")
 		"use":
 			if not live or was!="": return
+			if run.disarmed() and Combat.HitReaction.locked(d.combat): return
 			find_nearby()
-			if can_pick_up_current():
+			if combat.recover_weapon():
+				_held_chest=""
+				ok=true
+				ui.actions.clear()
+			elif can_pick_up_current():
 				# One press, one item. Leave movement and held attack inputs intact.
 				ok=run.pickup(current)
 				ui.actions.clear()
@@ -535,6 +584,7 @@ func action(cmd):
 				nearby_page=0
 				push("nearby")
 			elif current!="": interact(current)
+			elif run.disarmed(): notify("起身后靠近箭头，拾回武器")
 			else: notify("请靠近可互动物品")
 		"object":
 			if was!="nearby" or arg not in nearby: return
@@ -574,6 +624,8 @@ func action(cmd):
 		"replace":
 			ok=run.wear_drop(current,true)
 			if ok: back()
+		"master_select": ui.master_select(arg)
+		"master_learn": ok=run.study(arg)
 		"study": ok=run.learn_drop(current)
 		"altar": ok=run.accept(current)
 		"angel": ok=run.bless(current)
@@ -597,7 +649,7 @@ func action(cmd):
 		find_nearby()
 		save()
 		sound.fx("pickup")
-	if was=="bag" or was!=page() or a in ["refresh","buy","sell","forge","source","select","equip","learn","key","swap","paginate","hp","mp","field_note"]: ui.actions.clear()
+	if was=="bag" or was!=page() or a in ["master_select","master_learn","refresh","buy","sell","forge","source","select","equip","learn","key","swap","paginate","hp","mp","field_note"]: ui.actions.clear()
 	ui.queue_redraw()
 
 func back_level():
@@ -613,12 +665,15 @@ func notify(msg):
 var strike_impulse := Vector2.ZERO
 var strike_age := 0.
 var strike_duration := 0.
+var _skill_peak := false
 func _clear_strike():
+	_skill_peak=false
 	strike_duration=0.
 	camera.h_offset=0.
 	camera.v_offset=0.
 
 func _kick(id:int, power:float):
+	_skill_peak=false
 	# Two opposing downstrokes, a forward jab, then a rising finish.
 	var axes := [Vector2.ZERO,Vector2(.84,-.56),Vector2(-.74,-.68),Vector2(.97,.23),Vector2(.18,.98)]
 	strike_duration=[0.,.091,.104,.091,.147][id]
@@ -632,18 +687,41 @@ func _pulse(dt:float):
 		_clear_strike()
 		return
 	strike_age+=dt
-	var f:=minf(strike_age/strike_duration,1.)
+	# Give a skill contact its peak on the first drawn frame, including at 30 Hz.
+	var f:=0. if _skill_peak and strike_age<strike_duration else minf(strike_age/strike_duration,1.)
+	if dt>0.:_skill_peak=false
 	var impulse:=strike_impulse*(-cos(2.15*PI*f)*(1.-f)*(1.-f))
 	camera.h_offset=impulse.x
 	camera.v_offset=impulse.y
 	if f>=1.:_clear_strike()
+
+func skill_cue(kind:String,pitch:float):
+	sound.fx(kind)
+	if pitch!=1. and DisplayServer.get_name()!="headless":
+		sound.voices[sound.current].pitch_scale=pitch
+
+func skill_impact(strength:float,finisher:bool):
+	if finisher:stop=maxf(stop,.045)
+	if not run.settings.shake or not live or not pages.is_empty() or strength<=0.:return
+	# Each skill beat emits once across all targets. Share the melee envelope
+	# so simultaneous hits never add up or bury a heavier strike.
+	var heavy:=strength>.1
+	var power:=minf(strength*1.36,camera.size*(.005 if heavy else .0017))
+	if strike_duration>0. and not heavy and (strike_age<.05 or strike_impulse.length()>power):return
+	strike_impulse=(Vector2(.28,.96) if heavy else Vector2(.8,-.6))*power
+	strike_age=0.
+	strike_duration=.125 if heavy else .08
+	_skill_peak=true
+	_pulse(0.)
 
 func feedback(kind):
 	var strike:=0
 	if kind=="hit" and combat.warrior and combat.warrior.hit_stop>0.:
 		strike=int(combat.warrior.s.action)
 		if strike>4:strike=0
-	sound.fx("impact%d"%strike if strike else kind)
+	# The dedicated ground impact already contains the blade and debris.
+	if not (kind=="hit" and combat.warrior and combat.warrior.s.action==5):
+		sound.fx("impact%d"%strike if strike else kind)
 	if kind=="hurt":
 		player.flash=.18
 		danger=.28
@@ -700,7 +778,7 @@ func _physics_process(dt):
 		if not player.is_on_floor():
 			player.velocity.y=minf(0.,player.velocity.y)
 			player.move_step(dt,Vector3.ZERO,false,0.,false)
-		player.pose(dt,false,-1.,run.d.ult>0.)
+		player.pose(dt,false,-1.,false)
 		combat.fx.begin()
 		combat.fx.end(dt)
 		if not showing_defeat(): ui.queue_redraw()
@@ -717,23 +795,28 @@ func _physics_process(dt):
 	var gold=d.gold
 	var pending=d.pending
 	var object_count=d.objects.size()
+	var weapon_before=d.combat.get("dropped_weapon")
 	var energy=d.energy
 	danger=maxf(0,danger-dt)
 	var v=pad.move()
 	var sheet=run.tick(dt)
 	var move_speed:float=sheet.speed*(.75 if combat.state.get("web",0.)>0. else 1.)
+	var slot=-1
+	for i in 4:
+		if pad.presses.has("s"+str(i+1)):slot=i
+	var casting:=bool(combat.prepare_skill(dt,slot,pad.presses.has("ult"),v,pad.presses.has("attack"),pad.presses.has("roll")))
 	var driver=combat.warrior if combat.warrior!=null else player
-	if driver.drive(dt,pad,move_speed,run.double_jump(),combat.state.dash<=0.):
+	if not casting and driver.drive(dt,pad,move_speed,run.double_jump(),combat.state.dash<=0.):
 		sound.fx("roll")
 	d.roll_cd=player.roll_cooldown
 	var prev_hp=d.hp
 	world.tick(dt,player)
 	if d.hp<prev_hp:
+		if combat.arts:combat.arts.clear()
 		combat.state.cause="fall"
 		feedback("hurt")
 	d.pos=player.position
 	d.face=player.face
-	var slot=2 if pad.presses.has("s3") else 1 if pad.presses.has("s2") else 0 if pad.presses.has("s1") else -1
 	if d.hp>0:
 		var down=pad.active("attack") or (not combat.warrior and pad.presses.has("attack"))
 		combat.tick(dt,down,slot,pad.presses.has("ult"))
@@ -747,7 +830,7 @@ func _physics_process(dt):
 		last_cds[i]=d.skills[i].cd
 	if d.energy==100 and energy!=100:
 		sound.fx("charged")
-		notify("能量已满  ·  战神降临可用")
+		notify("怒气已满  ·  狂刃风暴可用")
 	if d.pending>0: push("level"); sound.fx("level")
 	_advance_chest(dt)
 	sound.theme("battle" if combat.fighting else "explore")
@@ -758,7 +841,7 @@ func _physics_process(dt):
 	if controller_time>.1 or d.objects.size()!=object_count:
 		controller_time=0
 		find_nearby()
-	if timeout>=12 or kills!=d.kills or gold!=d.gold or pending!=d.pending or object_count!=d.objects.size(): save()
+	if timeout>=12 or kills!=d.kills or gold!=d.gold or pending!=d.pending or object_count!=d.objects.size() or weapon_before!=d.combat.get("dropped_weapon"): save()
 
 ## Warm up shared prop and damage effects behind the opaque title panel.
 func warm_materials():

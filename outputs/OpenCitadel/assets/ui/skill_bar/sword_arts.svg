@@ -1,0 +1,111 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="768" height="576" viewBox="0 0 384 288">
+ <defs>
+  <linearGradient id="edge" x1="0" x2=".76" y1="1" y2=".12">
+   <stop stop-color="#175881"/><stop offset=".47" stop-color="#2fd8b1"/><stop offset=".76" stop-color="#8dffde"/><stop offset="1" stop-color="#f4fffa"/>
+  </linearGradient>
+  <linearGradient id="sun" x1=".14" x2=".8" y1=".94" y2=".04">
+   <stop stop-color="#a44122"/><stop offset=".48" stop-color="#ff9839"/><stop offset=".76" stop-color="#ffe771"/><stop offset="1" stop-color="#ffffda"/>
+  </linearGradient>
+  <linearGradient id="red" x1=".16" x2=".89" y1=".73" y2=".26">
+   <stop stop-color="#981c50"/><stop offset=".43" stop-color="#f03d50"/><stop offset=".81" stop-color="#ff8864"/><stop offset="1" stop-color="#fff3a4"/>
+  </linearGradient>
+  <linearGradient id="moon" x1=".07" x2=".84" y1=".97" y2=".12">
+   <stop stop-color="#343990"/><stop offset=".4" stop-color="#538fff"/><stop offset=".74" stop-color="#8defff"/><stop offset="1" stop-color="#ecffff"/>
+  </linearGradient>
+  <linearGradient id="amethyst" x1=".07" x2=".73" y1=".97" y2=".04">
+   <stop stop-color="#56218d"/><stop offset=".4" stop-color="#a666e8"/><stop offset=".74" stop-color="#efb7ff"/><stop offset="1" stop-color="#fffcff"/>
+  </linearGradient>
+  <g id="sword">
+   <path d="M41 61L40 23L48 4L56 23L55 61Z" stroke="#132542" stroke-width="2"/>
+   <path d="M48 7V59L43 57L42 24Z" fill="#f7fffb"/>
+   <path d="M32 54L48 59L64 54L60 63L52 66L51 77L54 83L48 90L42 83L45 77L44 66L36 63Z" stroke="#132542" stroke-width="2"/>
+   <path d="M36 57L48 61L60 57L48 64Z" fill="#faffea"/>
+  </g>
+  <path id="spark" d="M0-10L2-2L7 0L2 2L0 10L-2 2L-7 0L-2-2Z" fill="#fffbd0"/>
+ </defs>
+
+ <!-- 血嗜 -->
+ <g fill="url(#red)">
+  <path d="M49 4C51 25 79 42 78 60A30 30 0 1 1 18 60C17 42 39 30 49 4Z"/>
+  <path d="M49 29C49 49 64 49 64 63A16 16 0 0 1 33 65C31 59 36 54 40 50L41 60Q50 45 49 29Z" fill="#ffd591"/>
+  <path d="M13 31L27 19L20 34L6 45ZM79 35L72 14L83 24L91 46Z"/>
+  <use xlink:href="#spark" transform="translate(60 37)"/>
+ </g>
+
+ <!-- 连斩 -->
+ <g transform="translate(96 0)" fill="url(#sun)">
+  <path d="M4 57Q26 14 66 8L28 33L34 34ZM6 83Q39 30 91 10L59 36L70 34L39 55L44 45ZM25 90Q59 54 91 38L72 59L76 59Z"/>
+  <path d="M13 72Q53 25 88 13L48 40Z" fill="#fffcd1"/>
+  <use xlink:href="#spark" transform="translate(79 76)"/>
+ </g>
+
+ <!-- 挑飞 -->
+ <g transform="translate(192 0)" fill="url(#sun)">
+  <path d="M7 88Q43 62 52 28L29 33L72 4L85 49L68 34Q56 77 7 88Z"/>
+  <path d="M7 88Q54 61 72 4L36 30L55 24Q45 60 7 88Z" fill="#fffddb"/>
+  <path d="M39 90Q68 74 76 51L75 65L83 54Q76 77 39 90ZM11 69L25 42L23 55Z"/>
+ </g>
+
+ <!-- 重力一击 -->
+ <g transform="translate(288 0)" fill="url(#amethyst)">
+  <path d="M20 57Q5 16 44 7Q71 1 82 28L87 15L89 47L61 34L73 33Q57 9 37 23Q23 33 20 57Z"/>
+  <path d="M51 28L55 55L68 49L48 76L28 49L41 55L44 34Z"/>
+  <path d="M34 83L9 78L27 75L6 55L43 78L48 84L54 78L90 55L71 75L88 78L56 84L48 92Z"/>
+  <use xlink:href="#spark" transform="translate(48 56)"/>
+ </g>
+
+ <!-- 瞬斩 -->
+ <g transform="translate(0 96)" fill="url(#edge)">
+  <path d="M5 46L41 33L24 46L90 17L54 50L73 45L17 86L42 54L8 61L27 48Z"/>
+  <path d="M25 75L50 46L26 50L84 21L50 43L61 40Z" fill="#f6ffff"/>
+  <path d="M24 33L47 10L70 12L57 18ZM55 75L72 59L87 56Z"/>
+  <use xlink:href="#spark" transform="translate(76 70)"/>
+ </g>
+
+ <!-- 剑气斩 -->
+ <g transform="translate(96 96)" fill="url(#moon)">
+  <path d="M11 74Q66 59 67 6Q38 50 11 74ZM20 83Q71 72 77 19Q87 80 20 83ZM5 58L48 20L28 48Z"/>
+  <path d="M11 74Q60 45 67 6Q38 50 11 74Z" fill="#dcfdff"/>
+  <use xlink:href="#spark" transform="translate(29 22)"/>
+ </g>
+
+ <!-- 乱剑飞舞 -->
+ <g transform="translate(192 96)" fill="url(#amethyst)">
+  <use xlink:href="#sword" transform="rotate(-44 48 48)"/>
+  <use xlink:href="#sword" transform="rotate(44 48 48)"/>
+  <path d="M5 63L20 44L15 50L5 48L18 40L9 39L31 36L24 50ZM91 63L76 44L81 50L91 48L78 40L87 39L65 36L72 50Z"/>
+  <use xlink:href="#spark" transform="translate(48 18) scale(1.4)"/>
+ </g>
+
+ <!-- 快速位移 -->
+ <g transform="translate(288 96)" fill="url(#edge)">
+  <path d="M14 19L58 50L9 78L33 49L9 47L30 41ZM45 11L91 49L39 86L65 49Z"/>
+  <path d="M51 76L83 49L53 20L91 49ZM4 61L21 54L14 61Z" fill="#e7ffff"/>
+ </g>
+
+ <!-- 双重横斩 -->
+ <g transform="translate(0 192)" fill="url(#sun)">
+  <path d="M15 11Q-10 45 49 57L47 48L77 69L41 75L45 69Q-13 55 15 11Z"/>
+  <path d="M81 85Q106 51 47 39L49 48L19 27L55 21L51 27Q109 41 81 85Z"/>
+  <path d="M4 39Q12 58 46 63L74 68L45 69Q8 61 4 39ZM92 57Q84 38 50 33L22 28L51 27Q88 35 92 57Z" fill="#fff6c9"/>
+ </g>
+
+ <!-- 崩山刺 -->
+ <g transform="translate(96 192)" fill="url(#moon)">
+  <use xlink:href="#sword" transform="translate(6 -1) scale(.875) rotate(180 48 48)"/>
+  <path d="M3 51L34 73L29 59L45 82L24 89L28 81L5 76L20 73ZM93 51L62 73L67 59L51 82L72 89L68 81L91 76L76 73Z"/>
+ </g>
+
+ <!-- 三叠斩 -->
+ <g transform="translate(192 192)" fill="url(#sun)">
+  <path d="M7 47L48 6L89 47L48 26ZM7 67L48 31L89 67L48 51ZM11 88L48 57L85 88L48 76Z"/>
+  <path d="M7 47L48 6L69 27L48 14ZM7 67L48 31L69 50L48 39ZM11 88L48 57L69 75L48 65Z" fill="#fffbcd"/>
+ </g>
+
+ <!-- 狂刃风暴 -->
+ <g transform="translate(288 192)">
+  <path fill="url(#sun)" d="M50 12Q4 27 21 62L7 54L16 75Q-10 44 25 18L32 19ZM46 84Q92 69 75 34L89 42L80 21Q106 52 71 78L64 77Z"/>
+  <use xlink:href="#sword" fill="url(#edge)" transform="rotate(32 48 48)"/>
+  <use xlink:href="#spark" transform="translate(63 20) scale(1.25)"/>
+ </g>
+</svg>

@@ -34,7 +34,7 @@ func walk(to:Vector2):
 		var v:=Vector3(to.x-p.x,0,to.y-p.z)
 		if v.length()<.09: return
 		v=v.normalized()
-		app.pad.drag(0,Vector2(v.dot(app.pad.RIGHT),-v.dot(app.pad.FORWARD))*70.)
+		app.pad.drag(0,app.pad.view_xy(v)*70.)
 		await physics_frame
 		var last:=p
 		p=app.player.position

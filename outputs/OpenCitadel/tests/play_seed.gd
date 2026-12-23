@@ -15,5 +15,5 @@ func launch():
 	if "--charged" in args:
 		app.run.d.energy=100
 		app.save()
-		app.notify("能量已满  ·  战神降临可用")
+		app.notify("怒气已满  ·  狂刃风暴可用")
 	print("Lab seed=",app.run.d.seed," energy=",app.run.d.energy," tiles=",app.run.d.layout.tiles.size())

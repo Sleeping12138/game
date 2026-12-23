@@ -1,6 +1,7 @@
 extends RefCounted
 ## Original, hand-pixelled sprites. Source colours are mapped once, on demand.
 ## Every sprite has a one-pixel ink contour and transparent negative space.
+const Forest = preload("res://data/forest_icons.gd")
 const SIZE := 20
 const PALETTE := {
 	"#":"171526", "0":"292238", "1":"343450", "2":"49517a", "3":"667bad",
@@ -360,8 +361,24 @@ const SPRITES := {
 }
 
 # The rune on a book matches the corresponding active skill.
-const THEMES := {"wave":"uBCA","spin":"vVfF","dash":"gaty","roar":"rRqp"}
+const THEMES := {
+	"wave":"uBCA","spin":"vVfF","dash":"gaty","roar":"rRqp",
+	"blood":"bRqp","flurry":"gaty","launch":"odty","gravity":"vVfF",
+	"blink":"uBCA","arc":"u34A","dance":"vfF5","step":"uBCA",
+	"gather":"oday","plunge":"u34A","triple":"gtyY"
+}
 const RUNES := {
+	"blood":["...6....","...6H...","..6HHM..",".6HMHHM.","6HM..HHM","HHM..HHM",".HH66HM.","..MMMM.."],
+	"flurry":["..H6..H6",".HM..H6.","HM..H6..","...H6..6","..H6..6.",".H6..6..","H6..6...","M..M...."],
+	"launch":["....666.","..H6.H6.","....H.HM","....H..M","...HH..M","..H6..M.",".H6..M..","6M..M..."],
+	"gravity":[".H666HM.","6....H6.","H..6..HM","M..6....","..H6H...",".H.H.M.H","..H..HM.","...MM..."],
+	"blink":["....HH66","...H66M.","..H6M...",".H6666H.","....6M..","..H6....",".H6.....","M......."],
+	"arc":[".....H.M",".....6.H","....6M.H","...H6..H","..H6..HM",".H6..HM.","6M..HM..","..HM...."],
+	"dance":["6......6",".6.H..6.","..H..H..","...66...","...HH...",".HM..HH.","M..M..M.","..M.H..M"],
+	"step":["..H.....","H..6....",".6..6...","..6..6H.","..H..HM.",".H..HM..","H..HM...","..M....."],
+	"gather":["...6....",".H666HH.","...6..HM",".H....HM","6M..H.M.","H...H...","..HH6HM.","....H..."],
+	"plunge":["...H....",".66666..","...6H...","...6H...","6..6H..6",".H.6H.H.","..M6MM..",".M....M."],
+	"triple":["...6....",".H6.6H..","6..6..6.",".H6.6H..","6..6..6.",".H6.6H..","6.....6.","MM...MM."],
 	"wave":[
 		"......6.",
 		"....HHM.",
@@ -502,15 +519,27 @@ static func icon(id:String) -> Texture2D:
 	var skill:=id.begins_with("skill_")
 	var key:=id.trim_prefix("skill_")
 	var themed:=THEMES.has(key)
-	if not themed and not SPRITES.has(id):
+	if not themed and not SPRITES.has(id) and not Forest.SPRITES.has(id):
 		return icon("?")
-	var rows:Array=(EMBLEMS[key] if skill else BOOK) if themed else SPRITES[id]
+	var rows:Array=BOOK if themed else SPRITES.get(id, Forest.SPRITES.get(id))
+	if skill and themed:
+		if EMBLEMS.has(key):
+			rows=EMBLEMS[key]
+		else:
+			# Continue the small book rune into the larger shortcut icon.
+			rows=[]
+			for line in RUNES[key]:
+				var wide:=""
+				for pixel in line: wide+=pixel+pixel
+				rows.append(wide)
+				rows.append(wide)
 	var picture:=Image.create(SIZE,SIZE,false,Image.FORMAT_RGBA8)
 	var width:=0
 	for row in rows: width=maxi(width,row.length())
 	var origin:=Vector2i((SIZE-width)>>1,(SIZE-rows.size())>>1)
 	if _colors.is_empty():
 		for ink in PALETTE: _colors[ink]=Color(PALETTE[ink])
+		for ink in Forest.EXTRA_PALETTE: _colors[ink]=Color(Forest.EXTRA_PALETTE[ink])
 	var palette:=_colors.duplicate() if themed else _colors
 	if themed:
 		for i in 4: palette["DLMH"[i]]=_colors[THEMES[key][i]]

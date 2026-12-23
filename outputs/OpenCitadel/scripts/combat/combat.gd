@@ -2,9 +2,27 @@ extends Node3D
 ## Owns the deterministic combat step. All mutable gameplay state is kept in run.d,
 ## including hit sets and lingering skill effects. Scene nodes are disposable.
 signal feedback(kind:String)
+signal skill_cue(kind:String,pitch:float)
+signal skill_impact(strength:float,finisher:bool)
+const Arts=preload("res://scripts/warrior_skills/arts.gd")
+var arts:Arts
+var cc=preload("res://scripts/combat/warrior_control.gd").new()
+var prepared=false
+
+func _exit_tree():
+	if arts:arts.detach()
+
+# Skills and V3 have exclusive movement ownership for any one physics tick.
+func prepare_skill(dt:float,slot:int,ult:bool,direction:Vector3,attack:bool,rolling:=false)->bool:
+	if not arts:return false
+	prepared=true
+	return arts.input_step(dt,slot,ult,direction,attack,rolling)
+
 const Motion=preload("res://data/movement.gd")
 const Nightmare=preload("res://data/nightmare.gd")
 const HitReaction = preload("res://data/hit_reaction.gd")
+const DroppedWeapon = preload("res://scripts/combat/dropped_weapon.gd")
+var dropped_weapon:DroppedWeapon
 const Stats = preload("res://data/enemies.gd")
 const Forest=preload("res://scripts/combat/forest.gd")
 const ForestDisplay=preload("res://forest_skills/display.gd")
@@ -62,6 +80,10 @@ func setup(session, map, hero:CharacterBody3D) -> void:
 		swing=state.swing
 	add_child(forest_view)
 	rules.attach(self)
+	cc.attach(self)
+	if warrior:
+		arts=Arts.new(self)
+	if run.disarmed(): _plant_weapon(state.dropped_weapon)
 	for spawn in d.layout.spawns:
 		if d.enemies.has(spawn.id) or d.defeated.has(spawn.id) or (spawn.kind=="morgas" and d.boss_dead): continue
 		var mob:=spawn_enemy(spawn.id,spawn.kind,spawn.pos)
@@ -135,7 +157,7 @@ func _mount(e:Dictionary) -> void:
 func _wake() -> void:
 	near.clear()
 	var hero_pos = player.global_position
-	var leash:=27. if d.get("nightmare",false) else 24.
+	var leash:=Nightmare.LEASH+2. if d.get("nightmare",false) else 24.
 	for id in d.enemies:
 		var e = d.enemies[id]
 		if e.dead:
@@ -161,6 +183,19 @@ func _inside_mist(center:Vector3)->bool:
 func _mists(dt:float):
 	var inside:=false
 	if not d.locked and not _hero_safe:
+		for cloud in state.get("spores",[]):
+			cloud.left-=dt
+			var at:Vector3=cloud.center
+			if _inside_mist(at): inside=true
+			if world.visible_at(at):
+				fx.arc(at+UP*.085,Nightmare.MIST_RADIUS,.09,Color("cdec70"),Vector3.BACK,TAU)
+				for i in 12:
+					var p:=at+Vector3.RIGHT.rotated(UP,i*2.4+d.elapsed*.4)*sqrt(i*.73)
+					p.y=world.ground(p)+.1+fposmod(cloud.left+i*.37,1.)*.8
+					fx.beam(p-UP*.28,p+UP*.28,.58,Color("a7ce553f"))
+		if state.has("spores"):
+			state.spores=state.spores.filter(func(cloud):return cloud.left>0.)
+			if state.spores.is_empty(): state.erase("spores")
 		for center:Vector3 in d.layout.get("mists",[]):
 			if player.global_position.distance_squared_to(center)>400.: continue
 			if _inside_mist(center): inside=true
@@ -214,6 +249,7 @@ func _present(e:Dictionary) -> void:
 	var t = Stats.TYPES[e.kind]
 	model.set_hp(e.hp/e.max_hp,t.rank==1)
 	model.pose(e.face,e.clock,e.lift,e.stride,e.wind,e.strike,e.flash*6,e,rules.active(e))
+	cc.pose(e,model)
 	if e.weaken>0:
 		fx.arc(e.pos+UP*(e.lift+.15),t.r*Stats.visual_scale(e.kind)+.12,.06,Effects.SPELL)
 	if e.stun>0:
@@ -232,6 +268,9 @@ func tick(dt:float, attack_held:bool, skill:int=-1, ult:bool=false) -> void:
 	_hero_safe = world.is_safe(player.global_position)
 	_spikes = world.spikes()
 	rules.begin(dt)
+	# If the arena seals behind an unarmed hero, move the same weapon inside.
+	if dropped_weapon and d.locked and not rules.in_bounds(state.dropped_weapon):
+		_plant_weapon(DroppedWeapon.landing(self,d.face))
 	if d.get("nightmare",false): _mists(dt)
 	var remaining:float=d.get("roll_cd",0.)
 	var rolling:=Motion.phase(remaining,Motion.cooldown(d))>=0.
@@ -245,22 +284,36 @@ func tick(dt:float, attack_held:bool, skill:int=-1, ult:bool=false) -> void:
 		if Motion.evading(remaining,Motion.cooldown(d)) and not knocked_down:
 			var at=player.global_position+UP*.16
 			fx.arc(at,.52,.066,Color(Effects.STEEL,.62),-d.face,.84)
-	if ult and run.activate():
+	if arts and not prepared:prepare_skill(dt,skill,ult,Vector3.ZERO,attack_held)
+	prepared=false
+	if not arts and ult and run.activate():
 		fx.burst(player.global_position+UP,Effects.GOLD,28)
 		feedback.emit("ult")
 	_sheet = run.stats()
-	if skill>=0 and not _hero_safe:
+	if not arts and skill>=0 and not _hero_safe:
 		_cast(skill)
 	var dashing:bool = state.dash>0.
 	_skills(dt)
 	_hero_safe = world.is_safe(player.global_position)
 	rules.restrict_player()
-	if not rolling and not dashing and not _hero_safe:
+	var casting:bool=arts!=null and arts.id!=0
+	if not rolling and not dashing and not _hero_safe and (not casting or arts.id not in [1,7,8,9,12,14]):
 		_separate_bodies(dt)
-	if warrior:
-		warrior.step(dt,attack_held,rolling or knocked_down or dashing)
+	if casting:
+		warrior.hit_stop=0.
+		warrior.ignore_hold=attack_held
+		warrior.vfx.update(dt,warrior.s,null,PackedVector3Array(),false)
+		arts.step(dt)
+		rules.restrict_player()
+		_hero_safe=world.is_safe(player.position)
+	elif warrior:
+		warrior.step(dt,attack_held,rolling or knocked_down or dashing or run.disarmed())
+		arts.rig.recover(dt,not warrior.s.action and not knocked_down and not rolling)
 	else:
-		_swing(dt,attack_held)
+		_swing(dt,attack_held and not run.disarmed())
+	if arts:arts.travel(dt)
+	for e in near:
+		if not e.dead and e.has("fang_ticks"): _fang_tick(e, dt)
 	_traps(dt)
 	_bolts(dt)
 	rules.advance(dt)
@@ -270,6 +323,8 @@ func tick(dt:float, attack_held:bool, skill:int=-1, ult:bool=false) -> void:
 		_present(e)
 		if e.get("guardian",false) and not d.boss_dead and actors[e.id].body.visible:
 			fx.arc(e.pos+UP*.13,Stats.TYPES[e.kind].r+.27,.065,Color("ff975b"),e.face.rotated(UP,d.elapsed),2.72)
+		if e.get("enraged",false) and actors[e.id].body.visible:
+			fx.arc(e.pos+UP*.18,Stats.TYPES[e.kind].r+.42,.10,Color("ff4234"),e.face.rotated(UP,-d.elapsed*3.),4.9)
 		if e.aggro:
 			aggro_count += 1
 			fighting = true
@@ -283,6 +338,9 @@ func tick(dt:float, attack_held:bool, skill:int=-1, ult:bool=false) -> void:
 			center.y = maxf(center.y,swim.water.calc_water_height(center))
 		fx.arc(center+UP*.105,.66,.06,Color(Effects.STEEL,.84),Vector3.FORWARD,PI*shield/HitReaction.PROTECTION)
 	forest_view.sync(self)
+	if arts:
+		if d.hp<=0.:arts.clear()
+		else:arts.fx.tick(dt,arts)
 	fx.end(dt)
 
 func clear_line(a:Vector3, b:Vector3) -> bool:
@@ -309,7 +367,7 @@ func _separate_bodies(dt:float) -> void:
 	var step := SEPARATION_SPEED*dt
 	var budget := step+flat(player.velocity).length()*dt
 	for e in near:
-		if e.has("v3_air"):continue
+		if e.has("v3_air") or cc.displaced(e):continue
 		var delta := flat(pos+shift-e.pos)
 		var t:Dictionary = Stats.TYPES[e.kind]
 		# Allow for the larger silhouettes without putting even an unarmed
@@ -490,16 +548,44 @@ func _displace(v:Vector3, allow_step:=false) -> bool:
 	if trails and allow_step: Stepper.try_step(player,v,trails.max_step)
 	return player.move_and_collide(v)==null
 
-func _hit(e:Dictionary, factor:float, direction:Vector3,ordinary:=false) -> void:
+# Both basic and learned attacks use nightmare protections, shields, armor and loot.
+func weapon_damage(e:Dictionary,factor:float,ordinary:bool,cut:int):
 	var crit = run.randf_combat()<_sheet.crit
 	var armor:float=0. if e.exposed>0. else Stats.TYPES[e.kind].armor
 	if e.rank==2 and e.exposed<=0. and d.get("nightmare",false):
 		armor=Nightmare.boss_armor(d)
+	if e.get("frenzy",false): armor*=.5
 	if e.sunder and e.weaken>0:
 		armor *= Stats.ROAR_ARMOR
 	var raw = _sheet.atk*factor*(_sheet.mult if crit else 1.0)
-	var cut:int=warrior.s.action if warrior and ordinary and warrior.s.action in [1,2,3,4] else 0
+	var before: float = e.hp
 	_damage_enemy(e,rules.defend(e,raw*100.0/(100+armor),ordinary),crit,true,cut)
+	if ordinary and e.hp < before and not run.disarmed():
+		match d.gear.get("weapon", {}).get("id", ""):
+			"blood_greatsword":
+				d.hp = minf(_sheet.hp, d.hp + (before - e.hp) * .05)
+			"spider_sword":
+				if not e.dead and run.randf_combat() < .25:
+					# Refresh the duration, preserving progress towards the next tick.
+					e.fang_ticks = 3
+					e.fang_clock = e.get("fang_clock", 1.)
+
+func _fang_tick(e: Dictionary, dt: float):
+	e.fang_clock -= dt
+	while e.fang_clock <= 0. and not e.dead:
+		e.fang_clock += 1.
+		e.fang_ticks -= 1
+		if _target(e, -INF, INF):
+			_damage_enemy(e, rules.defend(e, 2., false))
+			if world.visible_at(e.pos): fx.burst(e.pos + UP * .5, Color("9ad73d"), 4)
+		if e.fang_ticks == 0:
+			e.erase("fang_ticks")
+			e.erase("fang_clock")
+			break
+
+func _hit(e:Dictionary, factor:float, direction:Vector3,ordinary:=false) -> void:
+	var cut:int=warrior.s.action if warrior and ordinary and warrior.s.action in [1,2,3,4] else 0
+	weapon_damage(e,factor,ordinary,cut)
 	if e.rank<2 and not e.dead and e.mode not in ["wind","act"]:
 		e.recoil = direction*(1.42 if e.rank else 3.45)
 	_hero_hit = true
@@ -517,6 +603,9 @@ func _damage_enemy(e:Dictionary, amount:float, crit:bool=false, provoked:bool=fa
 		var h:float = Stats.TYPES[e.kind].h*Stats.visual_scale(e.kind)
 		# Tall enemies can extend above the camera and behind the boss HUD.
 		var label_at:Vector3=e.pos+UP*(e.lift+minf(h,4.))
+		if warrior and warrior.s.action==5 and warrior.s.slam_step>1:
+			var view=get_viewport().get_camera_3d()
+			if view:label_at+=view.global_basis.x*(.72 if warrior.s.slam_step==2 else -.72)
 		if cut:
 			# Reserve a short column on the outer side of the target. Keep the
 			# launch path and health bar clear. The blade contact emits its own sparks.
@@ -557,16 +646,47 @@ func _die(e:Dictionary) -> void:
 		run.message="鹿神祝福「%s」已解除  ·  剩余 %d/4"%[Nightmare.BLESSINGS[e.kind][0],Nightmare.remaining(d)]
 	if e.rank==2: run.message="击败幽林鹿神·莫尔加斯，青色传送门已开启"
 
+func _plant_weapon(at:Vector3) -> void:
+	state.dropped_weapon = at
+	if dropped_weapon:
+		dropped_weapon.global_position = at
+		return
+	dropped_weapon = DroppedWeapon.new()
+	add_child(dropped_weapon)
+	dropped_weapon.plant(player,at)
+
+func can_recover_weapon() -> bool:
+	if not dropped_weapon or d.hp<=0. or HitReaction.locked(state): return false
+	var at:Vector3 = state.dropped_weapon
+	var here := player.global_position
+	return here.distance_squared_to(at)<=DroppedWeapon.PICKUP_RADIUS**2 and melee_line(here+UP*.8,at+UP*.8)
+
+func recover_weapon() -> bool:
+	if not can_recover_weapon(): return false
+	state.erase("dropped_weapon")
+	dropped_weapon.hide()
+	dropped_weapon.queue_free()
+	dropped_weapon = null
+	if player.has_method("blade_frame"):
+		player.weapon.visible = not player.in_water()
+	run.message = "已拾回 · "+run.name_of(d.gear.weapon)
+	return true
+
 func hurt(amount:float, direction:Vector3, source:String, force_down:bool=false) -> void:
-	if d.hp<=0 or _hero_safe or HitReaction.immune(state):
+	if d.hp<=0 or _hero_safe or HitReaction.immune(state) or state.get("art_invincible",false):
 		return
 	var dealt = run.hurt(amount)
 	if dealt<=0:
 		return
+	var armored:bool=d.ult>0.
 	if d.hp<=0:
+		if arts:arts.clear()
 		if warrior:warrior.cancel()
 		state.erase("reaction")
-	elif HitReaction.receive(state,force_down):
+	elif not armored and HitReaction.receive(state,force_down):
+		if arts:
+			arts.end(false)
+			arts.clear_queue()
 		if warrior:warrior.cancel()
 		# Keep spent resources, cooldowns and projectiles already in flight.
 		state.swing = -1.
@@ -574,8 +694,10 @@ func hurt(amount:float, direction:Vector3, source:String, force_down:bool=false)
 		state.dash = 0.
 		state.spin = 0.
 		state.shout = 0.
+		if not run.disarmed() and d.gear.has("weapon") and run.randf_combat()<HitReaction.WEAPON_DROP_CHANCE:
+			_plant_weapon(DroppedWeapon.landing(self,direction))
 	state.cause = source
-	state.knock = direction.normalized()*minf(5,amount*.34)
+	state.knock = Vector3.ZERO if armored else direction.normalized()*minf(5,amount*.34)
 	var at = player.global_position+UP
 	fx.damage(at+UP,dealt,Effects.FIRE)
 	fx.burst(at,Effects.FIRE)
