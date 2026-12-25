@@ -51,21 +51,22 @@ func check_lighting(app: Game, forest: bool):
 		check(env.ambient_light_color.is_equal_approx(Color("9cb5e8")) and is_equal_approx(env.ambient_light_energy, .57), "title ambient light")
 		check(not env.fog_enabled and not sun.shadow_enabled, "title has no fog or real-time shadows")
 		return
-	check(sun.light_color.is_equal_approx(Color("95bbff")) and is_equal_approx(sun.light_energy, .33), "forest sunlight")
-	check(env.ambient_light_color.is_equal_approx(Color("7996de")) and is_equal_approx(env.ambient_light_energy, .182), "forest ambient light")
-	check(env.fog_enabled and env.fog_mode == Environment.FOG_MODE_DEPTH and env.fog_light_color.is_equal_approx(Color("628a9c"))
-		and is_equal_approx(env.fog_density, .78), "forest depth fog")
-	check(absf(env.fog_depth_begin - 61.8) <= .1 and absf(env.fog_depth_end - 92.0) <= .1, "forest fog follows the game camera distance")
+	check(sun.light_color.is_equal_approx(Color("bcdffb")) and is_equal_approx(sun.light_energy, .471), "forest sunlight")
+	check(env.ambient_light_color.is_equal_approx(Color("75a9cd")) and is_equal_approx(env.ambient_light_energy, .245), "forest ambient light")
+	check(env.fog_enabled and env.fog_mode == Environment.FOG_MODE_DEPTH and env.fog_light_color.is_equal_approx(Color("1e516f"))
+		and is_equal_approx(env.fog_density, .83), "forest depth fog")
+	check(absf(env.fog_depth_begin - 61.4) <= .1 and absf(env.fog_depth_end - 88.0) <= .1, "forest fog follows the game camera distance")
 	check(env.background_color.is_equal_approx(Color("3c576d")), "moonlit forest backdrop")
 	var water = app.world.water_renderer
+	check(water.surface.get_shader_parameter("moonwood") == true, "forest surface highlights")
 	var mirror: Environment = water.mirror._mirror.environment
 	check(mirror.ambient_light_color.is_equal_approx(env.ambient_light_color)
 		and is_equal_approx(mirror.ambient_light_energy, env.ambient_light_energy), "moonlight in the reflection")
-	check(is_equal_approx(water.surface.get_shader_parameter("reflection_strength"), .5), "forest reflection intensity")
+	check(is_equal_approx(water.surface.get_shader_parameter("reflection_strength"), .45), "forest reflection intensity")
 	var tint := Color(.42,.52,.64)
 	var palette := {
-		"shallow": Color("498f83") * tint, "middle": Color("276b68") * tint,
-		"deep": Color("123f48") * tint, "abyss": Color("092831") * tint,
+		"shallow": Color(.126,.445,.413), "middle": Color(.059,.29,.362),
+		"deep": Color(.031,.155,.24), "abyss": Color("092831") * tint,
 		"foam": Color("c3e8d9") * Color(.48,.60,.73)
 	}
 	var soil: ShaderMaterial = app.world._landscape.plane.material
@@ -88,6 +89,7 @@ func verify():
 	app.start(354)
 	for i in 186: await physics_frame
 	var field = app.world._landscape
+	check(not app.arena.has_node("ForestPrewarm"), "transient first-frame geometry released")
 	check_lighting(app, true)
 	check(field.water.renderer.quality == Quality.HIGH and field.water.renderer.stats().reflection_width == 480, "default high water reflections")
 	var high := grass_count(app.world)

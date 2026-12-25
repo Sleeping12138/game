@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>赤焰熔都 · 同机位对比</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#121115;color:#f8ecda;font:15px/1.55 system-ui,"PingFang SC",sans-serif}
+main{margin:auto;max-width:1328px;padding:22px clamp(12px,3vw,24px)}
+header,section,footer{display:flex;align-items:center;gap:16px;flex-wrap:wrap;justify-content:space-between}
+h1,h2,p,figure{margin:0}
+h1{font-size:23px;font-weight:650;letter-spacing:.05em}
+h1 small{font-size:13px;color:#ffa764;letter-spacing:.18em;display:block}
+h2{font-size:19px;font-weight:600}
+header{padding-bottom:18px;border-bottom:1px solid #393339}
+a{color:#ffbc86;text-decoration:none}a:hover{text-decoration:underline}
+nav{display:flex;gap:6px;flex-wrap:wrap;margin:15px 0}
+button{color:#d0c6c2;cursor:pointer;font:inherit;font-size:14px;background:#222025;border:1px solid transparent;border-radius:5px;padding:5px 10px}
+button:hover{color:white;border-color:#93654a}
+button[aria-pressed=true]{color:#281612;background:#ffae71}
+figure{--split:50%;position:relative;background:#09090b;aspect-ratio:16/9;overflow:hidden;isolation:isolate}
+img{position:absolute;inset:0;height:100%;width:100%;display:block;pointer-events:none}
+#past{clip-path:inset(0 calc(100% - var(--split)) 0 0)}
+#line{position:absolute;top:0;height:100%;left:var(--split);width:2px;background:#ffd1a6;box-shadow:0 0 6px #230e00}
+#line:after{content:"‹  ›";color:#191715;position:absolute;left:1px;top:50%;transform:translate(-50%,-50%);width:40px;height:40px;border-radius:50%;text-align:center;font:600 24px/37px system-ui;background:#ffe4c8;box-shadow:0 1px 7px #0007}
+input{position:absolute;display:block;inset:0;cursor:ew-resize;opacity:0;margin:0;width:100%;height:100%;touch-action:pan-y}
+figure:focus-within{outline:2px solid #ffad6b}
+section{margin:12px 0 4px}
+p,footer{font-size:14px;color:#b6afb1}
+footer{margin-top:16px;gap:8px}
+b{font-weight:550;color:#ffd2a9}
+@media(max-width:650px){nav{flex-wrap:nowrap;overflow:auto;padding-bottom:5px}button{white-space:nowrap}h1{font-size:20px}section{gap:6px}header{gap:4px}}
+</style>
+<main>
+<header><h1><small>地下三层　/　种子 354</small>赤焰熔都 · 同机位对比</h1><a href="赤焰熔都-实机演示.mp4">▶　观看 14 秒游戏实录</a></header>
+<nav aria-label="地点和招式"></nav>
+<figure aria-label="拖动分界线查看同一地点的前后变化">
+<img id="now" alt="升级后"><img id="past" alt="升级前">
+<div id="line"></div><input type="range" id="slider" min="0" max="100" step="0.25" value="50" aria-label="左侧旧画面占比">
+</figure>
+<section><h2 id="title" aria-live="polite"></h2><div><button id="old">升级前</button> <button id="split">左右对比</button> <button id="latest">升级后</button></div></section>
+<p id="info"></p>
+<footer><span><b>左旧右新</b>　拖动画面中的分界线，或按方向键微调。</span>
+<span>Godot 4.8　·　1280 × 720　·　固定机位，招式按测试脚本触发</span></footer>
+</main>
+<script>
+const scenes=[
+['entry','铸火封印厅','观察城门的铜羽浮雕、断链，以及流动熔岩边缘的冷却岩壳。'],
+['forge','锻造厂','锻锤起落时，两侧齿轮反向转动，落锤时火星从铁砧两侧飞出。'],
+['master','吊运区','沿横梁往返的熔桶、两侧蓝色垂旗和矿车标记了运输区。'],
+['shop','商店','绷起的棚布、货架和铜铃将摊位与周围厂房区分开。'],
+['cache_c','黑曜石裂谷','从冷色岩壁边缘看向熔岩谷底。'],
+['altar','祭火神殿','火光照亮祭台、供物与垂旗。'],
+['depot','灰烬城区','断梁与封死的窗户勾勒出废弃仓库的轮廓。'],
+['shaft','矿井','观察矿井的吊运设施和炉火反光。'],
+['bridge','吊桥','压盘生效后，桥面仍连通两岸。'],
+['approach','熔炉入口','接近圆台时，仍能看清两侧的熔岩瀑布和炉心。'],
+['whale','熔河跃击','红色矩形以锁定点为中心，沿地面高差铺开。'],
+['swing','凤翼横扫','红色扇区标明横扫的 160° 张角。贴近首领的 1 米内圈留空。'],
+['fan','赤羽飞刃','五道黄色轨迹分别显示飞羽的宽度和可达终点。'],
+['rush','烈焰俯冲','红色通道标示俯冲范围。经过后留下的火迹单独计时。'],
+['safe','焚尽天地','红色危险范围中留出两个青绿色安全区，角色脚下的中心进入圆内即可。'],
+['touch','横屏触控','本机模拟触控布局。低画质关闭烟尘和环境粒子，保留地面的攻击边界。']
+]
+const byId=id=>document.getElementById(id)
+const rail=byId("slider"), stage=document.querySelector("figure"), nav=document.querySelector("nav")
+function set(value){
+ rail.value=value
+ stage.style.setProperty("--split",rail.value+"%")
+ byId("line").hidden=+rail.value===0||+rail.value===100
+ rail.setAttribute('aria-valuetext','升级前占 '+rail.value+'%')
+}
+function show(i){
+ const [key,label,note]=scenes[i]
+ byId("now").src="after/"+key+".png"
+ byId("past").src="before/"+key+".png"
+ byId("title").textContent=String(i+1).padStart(2,'0')+"　"+label
+ byId("info").textContent=note
+ for(let j=0;j<scenes.length;j++)nav.children[j].setAttribute("aria-pressed",String(i===j))
+}
+for(const [i,row] of scenes.entries()){
+ const b=document.createElement('button')
+ b.textContent=row[1]
+ b.onclick=()=>{location.hash=row[0]}
+ nav.append(b)
+}
+const select=()=>show(Math.max(0,scenes.findIndex(s=>s[0]===location.hash.slice(1))))
+window.addEventListener("hashchange",select)
+rail.oninput=()=>set(rail.value)
+byId("old").onclick=()=>set(100)
+byId("split").onclick=()=>set(50)
+byId("latest").onclick=()=>set(0)
+select()
+set(50)
+</script>
+</html>

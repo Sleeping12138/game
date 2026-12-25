@@ -7,7 +7,7 @@ const HABITATS := {"moss":0., "heath":1./3., "ash":2./3., "ruin":1.}
 const FULL_RANGE := [8., 12., 16.]
 const DENSITY := [0.37, 0.67, 1.]
 const FPS := [8., 12., 16.]
-const CANDIDATES := 192
+const CANDIDATES := 306
 const STRIDE := 16 # 3 transform rows plus INSTANCE_CUSTOM.
 const OFFSCREEN := Vector3(0., -1000., 0.)
 
@@ -78,7 +78,9 @@ func _refresh_density():
 
 func _set_count(batch: MultiMesh, center: Vector3):
 	var falloff := smoothstep(FULL_RANGE[_quality], 23., center.distance_to(_eye))
-	var fraction: float = DENSITY[_quality] * density * (1. - 0.63 * falloff)
+	var dist=center.distance_to(_eye)
+	var screen=1.-smoothstep(6.,24.,dist)*.45
+	var fraction: float = DENSITY[_quality] * density * (1. - 0.74 * falloff)*screen
 	var count := ceili(batch.instance_count * fraction)
 	if batch.visible_instance_count != count: batch.visible_instance_count = count
 
@@ -95,12 +97,13 @@ static func _anchor(p: Vector3, d: PackedFloat32Array, i: int) -> Vector3:
 	return p
 
 # Transform rows and four custom values, ready for a single GPU upload.
-func _scatter(t: Dictionary) -> PackedFloat32Array:
+func _scatter(t: Dictionary, meadow: Array = []) -> PackedFloat32Array:
 	var data := PackedFloat32Array()
 	if not t.has("depth") or t.kind in ["boss","high","stairs","ramp","bridge","hidden"]: return data
 	var rng := RandomNumberGenerator.new()
 	rng.seed = t.seed ^ 0x51de
 	var biome: float = HABITATS.get(t.biome, 0.)
+	if Vector2(t.pos.x,t.pos.z-8.).length()<=18.: biome=0.
 	var depths: PackedFloat32Array = t.depth
 	var alpine: bool=t.has("surface")
 	var levels: PackedFloat32Array=t.get("surface",depths)
@@ -129,13 +132,15 @@ func _scatter(t: Dictionary) -> PackedFloat32Array:
 		p = _anchor(p, levels, cell)
 		var q := Vector2(p.x + origin.x, p.z + origin.z)
 		if q.length_squared() < 7.7 or deck.has_point(q): continue
+		if q.y>=2. and q.y<19. and absf(q.x-(1.5-maxf(q.y-14.,0.)*.25))<1.:continue
+		if meadow.has(cell): continue
 		if entry and q.distance_squared_to(Vector2(2.7,1.35)) < .64: continue
 		if cleared and p.length_squared() < 12.25: continue
 		if blocked:
 			if Vector2(p.x-obstacle.x, p.z-obstacle.z).length_squared() < .82: continue
 		var bank := 1. - smoothstep(0., .54, -depth)
 		var patch := sin(q.x*.66+q.y*.48)+cos(q.y*.73-q.x*.25)
-		var chance := .45 + .22 * patch + .37 * bank
+		var chance := .37 + .33 * patch + .48 * bank
 		if alpine:
 			var hardness:float=stone[cell]/255.
 			chance*=abundance*forest*(1.-smoothstep(.14,.87,hardness))
@@ -161,8 +166,8 @@ func _scatter(t: Dictionary) -> PackedFloat32Array:
 	data.resize(offset)
 	return data
 
-func build(root: Node3D, t: Dictionary):
-	var data := _scatter(t)
+func build(root: Node3D, t: Dictionary, meadow: Array = []):
+	var data := _scatter(t, meadow)
 	if data.is_empty(): return
 	var batch := MultiMesh.new()
 	batch.transform_format = MultiMesh.TRANSFORM_3D
@@ -192,14 +197,14 @@ static func _tuft() -> ArrayMesh:
 	var indices := PackedInt32Array()
 	for i in 7:
 		var s := float(i-3)/3.
-		var h: float = [0.58, 0.80, 0.63, 1.0, 0.80, 0.93, 0.60][i]
-		var root := right * s * .22 + front * (.12 * sin(i*2.37))
-		var lean := right * (s * .085 + .041 * cos(i * 1.66))
-		var width := right * .045
-		var middle := root + lean * .33 + Vector3.UP * h * .53
+		var h: float = [0.58, 0.94, 0.61, 1.07, 0.72, 0.99, 0.55][i]
+		var root := right * s * .26 + front * (.164 * sin(i*2.37))
+		var lean := right * (s * .128 + .058 * cos(i * 1.66))
+		var width := right * (.037+.013*cos(i*1.93))
+		var middle := root + lean * .215 + Vector3.UP * h * .53
 		var tip := root + lean + Vector3.UP * h
 		var start := verts.size()
-		verts.append_array([root - width, root + width, middle - width*.72, middle + width*.72, tip])
+		verts.append_array([root - width, root + width, middle - width*.81, middle + width*.81, tip])
 		for v in [0.,0.,.53,.53,1.]:
 			normals.append(Vector3.UP)
 			uv.append(Vector2(float(i%3)*.5, v))

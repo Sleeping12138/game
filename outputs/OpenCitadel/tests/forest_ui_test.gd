@@ -93,7 +93,17 @@ func verify():
 		check(not h.shows("右键转视角") and not h.shows("同向双击") and not h.shows("同向连推"),"no movement hints in play")
 		check(not h.shows("Esc") and h.shows("暂停")==mobile,"only touch play needs a pause button")
 		var corner=Vector2(h.size.x-h.margin-225,40)
-		check(h.pick(corner)==("pause" if mobile else "stats"),"top corner matches visible button")
+		check(h.pick(corner)==("pause" if mobile else ""),"top corner reserved for touch pause")
+		var retired:=Rect2(h.size.x-h.margin-268,73 if mobile else 20,91,100)
+		check(not h.shows("属性"),"no floating hero attributes label")
+		for button in h.actions:
+			check(not retired.intersects(button[0]),"former portrait area clear of "+button[1])
+		d.skill_points=2
+		fixture.roll_cooldown=.4
+		await redraw(h)
+		check(h.shows("技能") and h.shows("· 2"),"skill points remain visible during roll recovery")
+		d.skill_points=0
+		fixture.roll_cooldown=0.
 		await redraw(h,"help")
 		check(h.shows("怪物图鉴") and h.shows("鸦印"),"guide and statuses")
 		await redraw(h,"pause")

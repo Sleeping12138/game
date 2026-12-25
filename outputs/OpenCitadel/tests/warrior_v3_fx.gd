@@ -18,7 +18,7 @@ func run():
 	root.add_child(v)
 	var pos=Vector3(103.2,-1.75,51.1)
 	var face=Vector3.FORWARD
-	var combat={"d":{"ult":0.},"player":{"global_position":pos,"face":face},"run":{"settings":{}},"world":World.new()}
+	var combat={"d":{"ult":0.,"gear":{"weapon":{"id":"rust"}}},"player":{"global_position":pos,"face":face},"run":{"settings":{}},"world":World.new()}
 	v.setup(combat)
 	var state={"action":0,"serial":0,"phase":0.,"angle":0.,"ratio":0.,"charging":false,"period":.175}
 	var pts:=PackedVector3Array([pos,pos,pos+Vector3.UP,pos+Vector3.UP*1.2,pos])

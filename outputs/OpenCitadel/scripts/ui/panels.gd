@@ -1,49 +1,39 @@
 extends "res://scripts/ui/canvas.gd"
 
-func attributes(level):
-	var o=window_box("选择一项成长   ·   还有 %d 次"%d.pending if level else "战士属性     /     等级 %d"%d.level,1000,604,not level)
+func attributes():
+	var o=window_box("战士属性     /     等级 %d"%d.level,1000,604)
+	panel_action(Rect2(o.x+599,o.y+532,366,50),"技能加点"+hint("skills")+"    ·    %d 技能点"%d.skill_points,"skills",true)
+	panel_action(Rect2(o.x+398,o.y+532,163,50),"属性成长","growth_view")
 	var s=run.stats()
 	var bonus=run.bonus()
-	if level:
-		tx(o.x+35,o.y+109,"等级 %d    每次选择立刻生效。增加生命上限不会回复生命。"%d.level,19)
-	else:
-		for j in 4: tx(o.x+[41,178,302,440][j],o.y+102,["属性","本体","装备加成","当前值"][j],18,MUTED)
+	for j in 4: tx(o.x+[41,178,302,440][j],o.y+102,["属性","本体","装备加成","当前值"][j],18,MUTED)
 	var i=0
 	for k in run.STATS:
-		if level:
-			var x=o.x+35+(i%3)*316
-			var y=o.y+155+floori(i/3.0)*125
-			btn(x,y,297,105,"","level/"+k)
-			tx(x+22,y+28,run.STATS[k],20,GOLD)
-			tx(x+22,y+70,run.fmt(k,d.base[k])+"    →    "+run.fmt(k,d.base[k]+run.GROWTH[k]),22)
-		else:
-			var y=o.y+143+i*43
-			if i%2==0: draw_rect(Rect2(o.x+27,y-19,530,39),Color("202c41"))
-			tx(o.x+41,y,run.STATS[k],18)
-			tx(o.x+178,y,run.fmt(k,d.base[k]),18)
-			tx(o.x+302,y,run.fmt_add(k,bonus[k]),18,GREEN)
-			tx(o.x+440,y,run.fmt(k,s[k]),18,GOLD)
+		var y=o.y+143+i*43
+		if i%2==0: draw_rect(Rect2(o.x+27,y-19,530,39),Color("202c41"))
+		tx(o.x+41,y,run.STATS[k],18)
+		tx(o.x+178,y,run.fmt(k,d.base[k]),18)
+		tx(o.x+302,y,run.fmt_add(k,bonus[k]),18,GREEN)
+		tx(o.x+440,y,run.fmt(k,s[k]),18,GOLD)
 		i+=1
-	if level:
-		tx(o.x+35,o.y+558,"暴击率每次增加 3 个百分点，实际生效上限 100%。幸运只影响装备品质。",18,MUTED)
-	else:
-		var x=o.x+598
-		var y=o.y+102
-		tx(x,y,"主动技能    %d / %d"%[d.skills.size(),run.Def.MAX_SKILLS],20,GOLD)
-		for skill in d.skills:
-			var spec=run.SKILLS[skill.id]
-			y+=31
-			tx(x,y,"%s  Lv.%d     %d 魔法  /  %.1f 秒"%[spec.title,skill.level,spec.mp,run.cooldown(skill)],18)
-		y+=36
-		tx(x,y,"专属大招    狂刃风暴    " + ("满怒释放" if pad.mobile else pad.key_title("ult")),18,GREEN)
+	var x=o.x+598
+	var y=o.y+102
+	tx(x,y,"主动技能    %d / %d"%[d.skills.size(),run.Def.MAX_SKILLS],20,GOLD)
+	for skill in d.skills:
+		var spec=run.SKILLS[skill.id]
+		y+=31
+		tx(x,y,"%s  Lv.%d     %d 魔法  /  %.1f 秒"%[spec.title,skill.level,spec.mp,run.cooldown(skill)],18)
+	y+=36
+	tx(x,y,"专属大招    狂刃风暴    " + ("满怒释放" if pad.mobile else pad.key_title("ult")),18,GREEN)
+	y+=38
+	tx(x,y,"被动    ·    "+("天生二段跳" if run.double_jump() else "一段跳"),20,GOLD)
+	for k in d.passives:
 		y+=38
-		tx(x,y,"被动    ·    "+("天生二段跳" if run.double_jump() else "一段跳"),20,GOLD)
-		for k in d.passives:
-			y+=38
-			y=para(x,y,run.PASSIVES[k].title+"   "+run.PASSIVES[k].desc,371,16)
-		tx(x,o.y+464,"攻击距离  %.2f 米     天赋增幅  %.1f%%"%[s.reach,50*(1-d.hp/s.hp)],17,GREEN)
-		tx(x,o.y+501,"暴击率上限 100%    幸运影响装备品质",16,MUTED)
-		tx(o.x+40,o.y+556,"击杀 %d    ·    收入 %d    ·    支出 %d    ·    本局种子 %d"%[d.kills,d.earned,d.spent,d.seed],18,MUTED)
+		y=para(x,y,run.PASSIVES[k].title+"   "+run.PASSIVES[k].desc,371,16)
+	tx(x,o.y+464,"攻击距离  %.2f 米     天赋增幅  %.1f%%"%[s.reach,50*(1-d.hp/s.hp)],17,GREEN)
+	tx(x,o.y+501,"暴击率上限 100%    幸运影响装备品质",16,MUTED)
+	tx(o.x+40,o.y+543,"击杀 %d    ·    收入 %d    ·    支出 %d"%[d.kills,d.earned,d.spent],17,MUTED)
+	tx(o.x+40,o.y+571,"本局种子 %d"%d.seed,16,MUTED)
 
 func history():
 	var o=window_box("守望记录    /    最近八局",940,600)
@@ -58,8 +48,10 @@ func history():
 		i+=1
 	tx(o.x+34,o.y+492,"成就   "+("  /  ".join(run.profile.achievements) if run.profile.achievements else "未获得"),18,GOLD)
 	var names=[]
-	for k in run.profile.unlocks: names.append(run.EQUIPMENT[k].title)
-	tx(o.x+34,o.y+543,"新增掉落   "+("  /  ".join(names) if names else "尚未解锁"),18,GREEN)
+	for k in run.profile.unlocks:
+		if run.EQUIPMENT.has(k):names.append(run.EQUIPMENT[k].title)
+		elif k==run.EmberLoot.WHITE:names.append("白焰外观")
+	tx(o.x+34,o.y+543,"永久解锁   "+("  /  ".join(names) if names else "尚未解锁"),18,GREEN)
 
 func settings_page():
 	var o=window_box("设置   /   简体中文",956,630)
@@ -73,7 +65,7 @@ func settings_page():
 	var tier=app.EnvironmentQuality.read(s)
 	btn(x,y+(131 if pad.mobile else 195),253,48,"环境品质   "+app.EnvironmentQuality.LABELS[tier],"environment_quality")
 	if pad.mobile:
-		para(x+315,y+15,"固定横屏\n左侧摇杆同向连推两次，第二次推住即可奔跑。右侧可长按攻击，轻点翻滚或跳跃。空中再点跳跃可二段跳。水中不能跳跃、奔跑或翻滚。点小地图查看全层，点背包换装，点属性查看技能。",497,21)
+		para(x+315,y+15,"固定横屏\n左侧摇杆同向连推两次，第二次推住即可奔跑。右侧可长按攻击，轻点翻滚或跳跃。空中再点跳跃可二段跳。水中不能跳跃、奔跑或翻滚。点小地图查看全层，点背包换装，点「技能」升级招式。",497,21)
 	else:
 		btn(x,y+131,253,48,"全屏   "+("开" if s.fullscreen else "关"),"fullscreen")
 		btn(x,y+259,253,48,"恢复默认键位","defaults")
@@ -81,7 +73,7 @@ func settings_page():
 		var i=0
 		for a in pad.keys:
 			var xx=x+305+(i%2)*292
-			var yy=y+floori(i/2.)*54
+			var yy=y+floori(i/2.)*51
 			btn(xx,yy,274,44,pad.LABEL[a]+"    "+pad.key_title(a),"key/"+a,app.waiting==a,true,18)
 			i+=1
 	if app.waiting!="":
@@ -132,6 +124,18 @@ func inventory(kind):
 	var msg="在左侧选中物品查看详情。"
 	if shop: msg=app.Texts.STORY.shop
 	if forge: msg=app.Texts.STORY.forge
+	if forge and run.CourtLoot.active(d):
+		var n:int=run.CourtLoot.clear_count(d)
+		var ready:bool=run.CourtLoot.eligible(d)
+		var full:bool=d.bag.size()>=run.Def.BAG_SIZE
+		var status:String=d.choices.get("court_legend","")
+		msg="精英清剿  %d / 6    全部击败且未掉落专属装备，免费重铸一件。" % n
+		if status=="forge":msg="本层已重铸。装备已交付。"
+		elif status=="drop":msg="本层精英已掉落专属装备，无需重铸。"
+		elif ready:msg="清剿完成    随机获得一件精英传说装备。每层一次。"
+		if ready and full:msg="清剿完成    请先腾出一格背包。重铸资格保留。"
+		if status=="":
+			panel_action(Rect2(x+402,y,172,48),"免费重铸" if ready else "精英清剿  %d / 6"%n,"court_reforge",true,ready and not full)
 	para(x,y+458,msg,564,17)
 	x+=600
 	frame(Rect2(x,y,454,518))

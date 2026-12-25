@@ -7,6 +7,8 @@ const Terraces=preload("res://scripts/world/terraces.gd")
 const River=preload("res://scripts/world/water_mesh.gd")
 const Grass=preload("res://scripts/environment/grass.gd")
 const Trees=preload("res://scripts/environment/trees.gd")
+var understory=preload("res://scripts/world/understory.gd").new()
+var moon
 var water
 var grass
 var trees
@@ -18,6 +20,8 @@ const Z=Vector3.BACK
 const GRASS={"moss":["#2c6353","#578e60","#82b871","#d8db7c"],"heath":["#74583d","#a18845","#cca557","#f4d77b"],"ash":["#624052","#96505d","#c56b56","#ffa871"],"ruin":["#314c57","#406e6b","#649a84","#93bb98"]}
 var plane=PlaneMesh.new()
 func _init(phase,quality:int=1):
+	moon=preload("res://moon/bank.gd").new(phase,quality)
+	understory.moon=moon
 	water=River.new(phase,quality)
 	grass=Grass.new(phase,quality)
 	trees=Trees.new(phase,quality)
@@ -31,17 +35,19 @@ func _init(phase,quality:int=1):
 
 func tick(seconds:float, player:Vector3):
 	plane.material.set_shader_parameter("player",player)
+	moon.tick(seconds,player)
 	grass.tick(seconds,player)
 	trees.tick(seconds,player)
 	water.tick(seconds,player)
 
 func set_quality(tier:int):
 	plane.material.set_shader_parameter("quality",tier)
+	moon.set_quality(tier)
 	grass.set_quality(tier)
 	trees.set_quality(tier)
 	water.set_quality(tier)
 
-func build(root,t,mode):
+func build(root,t,mode,water_ready=false):
 	var draw=mode!=Castle.Build.COLLISION
 	var solid=mode!=Castle.Build.VISUAL
 	var b=Batch.new(root,solid)
@@ -57,14 +63,14 @@ func build(root,t,mode):
 			for j in t.remnants.size():
 				var h=(4-j%3)*.466+.106
 				b.solid(t.remnants[j]+UP*h*.5,Vector3(.8,h,.67),UP*(-PI*.25))
-		if t.has("block"):
+		if t.has("block") and t.get("prop","")=="pine":
 			b.solid(t.block+UP*1.3,Vector3(1.1,2.6,1.1))
 	if not draw:return
 	if t.has("heights") or t.has("surface"):
 		Terraces.new().paint(root,t,plane.material,true)
-		grass.build(root,t)
-		water.build(root,t,b)
-		Terraces.footbridge(b,t)
+		grass.build(root,t,understory.meadows.get(t.get("id",-1),[]))
+		if not water_ready:water.build(root,t,b)
+		moon.span(root,t)
 	else:
 		var surface=MeshInstance3D.new()
 		surface.mesh=plane
@@ -97,13 +103,13 @@ func build(root,t,mode):
 				var clump=at+dir*.56+perp*r.randf_range(-.31,.31)
 				b.box(clump-UP*r.randf_range(.12,.49),Vector3(.105,r.randf_range(.27,1.16),.16),Castle.MOSS,rot)
 	if t.has("surface"):
-		_shelf_cover(b,t,r)
+		understory.grow(root,t,b)
 	elif maxf(absf(t.pos.x-shrine.x),absf(t.pos.z-shrine.z))>12.:
 		_cover(b,t,r)
 	if t.has("forest") and not t.forest.is_empty():
 		trees.build_grove(root,t)
 		for p:Vector3 in t.forest: _shadow(b,t,p)
-	if t.has("block"): _landmark(b,t,r)
+	if t.has("block") and t.get("prop","")=="pine": _pine(b,t,r)
 	if t.kind=="entry":
 		Castle.seal(b,Vector3.ZERO,2.31,"#d6a963")
 		Castle.seal(b,Vector3.ZERO,1.97,"#787a91")
@@ -115,13 +121,11 @@ func build(root,t,mode):
 	elif t.kind in ["reward","altar","hidden"]:
 		Castle.seal(b,Vector3.ZERO,3.41,"#e5ab55")
 	elif t.kind in ["shop","forge"]:
-		Castle.brazier(root,b,Vector3(2.75,0,2.25))
+		moon.lamp(root,t.pos,Vector3(2.75,0,2.25),false)
 	# Fragments of the gate mark the starting meadow. No surrounding wall.
-	if t.has("remnants"):
-		for side in [-1,1]:
-			var p=t.remnants[0 if side<0 else 3]
-			_sunken(b,p,side,r)
-			Castle.brazier(root,b,p+Vector3(.75,0,-.68))
+	if t.has("remnants"):moon.ruins(root,t)
+	if t.kind=="entry":moon.lamp(root,t.pos,Vector3(2.87,0,3.44),false)
+	if t.has("surface"):moon.finish(root,t)
 	if not t.has("surface") and t.cell in [Vector2i(1,0),Vector2i(0,-1),Vector2i(-1,-1),Vector2i(1,1)]:
 		var p=Vector3(1.76,0,2.82)
 		_grove(b,p,r,1.25,t)
@@ -220,48 +224,6 @@ func _crossing(b,t,draw):
 			var q=center+side*(k-2.5)*(8./6.)
 			b.box(q-UP*.09,Vector3(dx*(.978 if stairs else 1.014),.18,1.31),Castle.SLATE[(j+2*k)%6],angle)
 
-# Keep roots on the selected top. A fallen branch needs two level cells,
-# whereas small stone, flower and toadstool groups fit inside one cell.
-func _shelf_cover(b,t,r):
-	var colors=GRASS[t.biome]
-	var height:PackedFloat32Array=t.surface
-	for j in 18:
-		var x:int=r.randi_range(0,7)
-		var z:int=r.randi_range(0,7)
-		var i:=(z+1)*10+x+1
-		if t.depth[i]>0. or t.trail[i]>0:continue
-		var p:=Vector3(x-3.5+r.randf_range(-.14,.14),height[i]-t.pos.y,z-3.5+r.randf_range(-.14,.14))
-		var world:Vector3=t.pos+p
-		var flat:=Vector2(world.x,world.z)
-		if flat.length_squared()<9. or (t.has("deck") and t.deck.grow(.4).has_point(flat)):continue
-		if t.has("block") and p.distance_squared_to(t.block)<.9:continue
-		var turn:Vector3=Vector3.UP*r.randf_range(-.82,.82)
-		if t.rock[i]>152 or j%5==0:
-			var w:float=r.randf_range(.14,.41)
-			var h:float=w*(.26+.75*t.rock[i]/255.)
-			b.box(p+UP*h*.37,Vector3(w,h,.95*w),Castle.SLATE[j%5],turn)
-			b.box(p+UP*h*.86,Vector3(w*.81,h*.18,.78*w),Castle.SLATE[(j+1)%5],turn)
-		elif j==1 and x<7 and height[i+1]==height[i] and t.trail[i+1]==0 and t.depth[i+1]<=0.:
-			b.box(p+X*.5+UP*.084,Vector3(1.48,.19,.19),"#604533",Vector3(0,.11,0))
-			b.box(p+X*1.24+UP*.084-Z*.08,Vector3(.035,.15,.15),"#b88d5e")
-			b.box(p+X*.29+UP*.21,Vector3(.084,.27,.089),"#634135",Vector3(0.,.14,.31))
-		elif j%7==0:
-			for side in [-1,1]:
-				var stem:Vector3=p+X*side*.115
-				var h:float=r.randf_range(.1,.23)
-				b.box(stem+UP*h*.48,Vector3(.048,h,.048),"#d6c0a1")
-				b.box(stem+UP*h,Vector3(.19,.094,.17),"#bd5140",turn)
-				b.box(stem+UP*(h+.055),Vector3(.11,.048,.105),"#e3824f",turn)
-		elif j%6==0:
-			b.box(p+UP*.076,Vector3(.5,.19,.47),"#274d42",turn)
-			b.box(p+UP*.162,Vector3(.38,.13,.36),"#467450",turn)
-		elif j%3==0:
-			for dx in [-1,0,1]:
-				var h:float=r.randf_range(.21,.46)
-				var a:Vector3=p+X*.103*dx
-				b.box(a+UP*h*.48,Vector3(.051,h,.051),colors[1],Vector3(0.,0.,.06*dx))
-				b.box(a+UP*h,Vector3(.09,.086,.09),colors[3],turn)
-
 # Trunks use a single immutable cylinder shape and one body per grove.
 static var trunk:CylinderShape3D
 func _grove_collision(root:Node3D,t:Dictionary):
@@ -349,19 +311,9 @@ func _sunken(b,p,k,r):
 		for i in 3:
 			b.box(q+UP*(n*.46+.136)+X*r.randf_range(-.17,.15),Vector3(.1,.20,.13),"#7dad68",Z*(i-.82)*.51)
 
-func _landmark(b,t,r):
+func _pine(b,t,r):
 	var p=t.block
-	var height=r.randf_range(3.6,5.6) if t.prop=="pine" else r.randf_range(2.65,4.55)
-	if t.prop=="pine":
-		if t.has("surface"): _shadow(b,t,p)
-		else: b.add("oct",p+UP*.009,Vector3(height*.66,.013,height*.57),"#253f3f")
-		trees.build(b.root,t,height * Trees.PLANTING_SCALE)
-		return
-	var middle=p+UP*height*.5
-	b.box(p+UP*.24,Vector3(1.25,.48,1.25),Castle.DARK)
-	b.box(p+UP*.53,Vector3(1.12,.14,1.12),Castle.TRIM)
-	b.box(middle+UP*.17,Vector3(.89,height-.72,.89),Castle.WALL[2])
-	b.box(middle+UP*(height*.5-.15),Vector3(1.12,.26,1.12),Castle.TRIM)
-	b.box(middle+UP*(height*.5-.019),Vector3(1.21,.064,1.02),Castle.MOSS)
-	b.box(middle+Vector3(.0,.07,-.46),Vector3(.6,height*.48,.07),Castle.RED)
-	b.box(middle+Vector3(.0,.15,-.5),Vector3(.21,.21,.05),Castle.GOLD,Z*.785)
+	var height=r.randf_range(3.6,5.6)
+	if t.has("surface"): _shadow(b,t,p)
+	else: b.add("oct",p+UP*.009,Vector3(height*.66,.013,height*.57),"#253f3f")
+	trees.build(b.root,t,height * Trees.PLANTING_SCALE)

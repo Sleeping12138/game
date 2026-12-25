@@ -31,6 +31,9 @@ func _solid(a:Vector3,b:Vector3,c:Vector3,d:Vector3):
 func _columns(t:Dictionary,draw:bool):
 	var h:PackedFloat32Array=t.surface if draw else t.ground
 	var origin_y:float=t.pos.y
+	# The cave shader lowers tall rock in front of the camera. Preserve unit
+	# edges on both sides of each moving seam, including across parcels.
+	var cutaway:bool=draw and t.get("biome") in ["azure","ember","crimson"]
 	var used:=PackedByteArray()
 	used.resize(100)
 	var mask:=PackedByteArray()
@@ -67,8 +70,9 @@ func _columns(t:Dictionary,draw:bool):
 			var y:=h[i]
 			var w:=1
 			var length:=1
-			while x+w<8 and not used[i+w] and h[i+w]==y and mask[i+w]==mask[i]: w+=1
-			while z+length<8:
+			var unit:bool=cutaway and y>5.6
+			while not unit and x+w<8 and not used[i+w] and h[i+w]==y and mask[i+w]==mask[i]: w+=1
+			while not unit and z+length<8:
 				var ok:=true
 				for dx in w:
 					var n:=i+10*length+dx
@@ -118,7 +122,7 @@ func _columns(t:Dictionary,draw:bool):
 					u+=1
 					continue
 				var w:=1
-				while u+w<8 and h[i+w*stride]==top and h[i+w*stride+off]==lower: w+=1
+				while not (cutaway and top>5.6) and u+w<8 and h[i+w*stride]==top and h[i+w*stride+off]==lower: w+=1
 				u+=w
 				var drop:=top-(-10. if lower<=-98. else lower)
 				if drop<.001: continue
@@ -139,11 +143,24 @@ func _columns(t:Dictionary,draw:bool):
 				shades.append(col)
 				shades.append(col)
 
+	if cutaway:
+		# UV.x is free on the cave mantle. The shared 1 m rim gives the same
+		# minimum height at a corner in all parcels, so the shortened wall
+		# can never invert through a neighbouring shelf on high ground.
+		for k in vertices.size():
+			var v:=vertices[k]
+			if v.y+origin_y<=5.6: continue
+			var i:=(int(v.z)+5)*10+int(v.x)+5
+			var base:=0.
+			for n in [i,i-1,i-10,i-11]:
+				if not rock[n]: base=maxf(base,h[n])
+			coords[k].x=base+.18
+
 static func collision(root:Node3D,t:Dictionary):
 	if t.has("ground"):
 		var columns:=new()
 		columns._columns(t,false)
-		_attach_shape(root,columns.faces)
+		_attach_shape(root,columns.faces,t.get("biome")=="azure")
 		return
 	var heights:PackedFloat32Array=t.get("walk",t.heights)
 	var points:=PackedVector3Array()
@@ -163,13 +180,14 @@ static func collision(root:Node3D,t:Dictionary):
 				k+=1
 	_attach_shape(root,faces)
 
-static func _attach_shape(root:Node3D,triangles:PackedVector3Array):
+static func _attach_shape(root:Node3D,triangles:PackedVector3Array,azure:=false):
 	var shape:=ConcavePolygonShape3D.new()
 	shape.set_faces(triangles)
 	var node:=CollisionShape3D.new()
 	node.shape=shape
 	var body:=StaticBody3D.new()
 	body.collision_mask=0
+	if azure: body.add_to_group(&"azure_terrain")
 	body.add_child(node)
 	root.add_child(body)
 

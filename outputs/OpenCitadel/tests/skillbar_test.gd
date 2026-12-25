@@ -2,7 +2,7 @@ extends SceneTree
 ## godot --headless --fixed-fps 60 -s tests/skillbar_test.gd
 ## Exercise the actual HUD hit boxes, inventory and combat inputs in a private save.
 const Main = preload("res://scripts/main.gd")
-const ACTIONS = ["s1","s2","s3","s4","ult","bag","hp","mp"]
+const ACTIONS = ["s1","s2","s3","s4","ult","bag","hp","mp","stats","skills","map"]
 var app
 var checks := 0
 var failures := 0
@@ -64,6 +64,12 @@ func exercise(touch):
 	var run = app.run
 	var d = run.d
 	layout()
+	check(bounds("stats").get_center().y > app.ui.size.y*.7,"attributes on vitality orb")
+	check(bounds("skills").position.y >= bounds("map").end.y,"skill growth below minimap")
+	await tap("stats")
+	check(app.page()=="stats" and app.pad.fingers.is_empty(),"orb opens attributes")
+	await tap("back")
+	check(app.page()=="","attributes return to play")
 	await tap("s1")
 	await tap("ult")
 	check(d.skills.is_empty() and d.mp == run.stats().mp and d.ult == 0., "empty slots cost nothing")

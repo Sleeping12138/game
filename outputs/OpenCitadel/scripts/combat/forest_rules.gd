@@ -1,5 +1,6 @@
 extends RefCounted
 ## The save holds all mutable records. Scene references never enter the snapshot.
+const CaveGear=preload("res://scripts/combat/cave_effects.gd")
 const Stats=preload("res://data/enemies.gd")
 const Timing=preload("res://data/forest_actions.gd")
 const Skills=Timing.SKILLS
@@ -69,7 +70,7 @@ func ground(at:Vector3)->Vector3:
 	return at
 
 func dry(p:Vector3)->bool:
-	return p.y > -4.5 and (not water or not water.covers_feet(p+Y*.02)) and not world.is_safe(p)
+	return p.y > (-.7 if d.layout.get("ember_encounters",false) else -4.5) and (not water or not water.covers_feet(p+Y*.02)) and not world.is_safe(p)
 
 func continuous(a:Vector3,b:Vector3,avoid_water:=true)->bool:
 	var prev:=ground(a)
@@ -83,12 +84,15 @@ func continuous(a:Vector3,b:Vector3,avoid_water:=true)->bool:
 
 func in_bounds(p:Vector3,pad:=0.)->bool:
 	var v:Vector3=p-d.layout.boss
+	if d.layout.get("abyss",false) or d.layout.get("ember_encounters",false):return flat(v).length()<=d.layout.arena_radius-pad+EPS
 	return maxf(absf(v.x),absf(v.z))<=EDGE-pad+EPS
 
 func bounded_position(pos:Vector3)->Vector3:
 	if not d.locked: return pos
 	var center:Vector3=d.layout.boss
 	var diff:=pos-center
+	if d.layout.get("abyss",false) or d.layout.get("ember_encounters",false):
+		return center+flat(diff).limit_length(d.layout.arena_radius-Motion.BODY_RADIUS)+Y*diff.y
 	var limit:=EDGE-Motion.BODY_RADIUS
 	diff.x=clampf(diff.x,-limit,limit)
 	diff.z=clampf(diff.z,-limit,limit)
@@ -162,7 +166,7 @@ func on_death(e:Dictionary):
 		s.bolts.clear()
 
 func knock_scale(e:Dictionary)->float:
-	if e.rank==2: return 0.
+	if e.rank==2 or e.get("ember_id",0) in [12,18,26] or e.get("abyss_id",0) in [10,11]: return 0.
 	return AIR_PROFILE.get(e.kind,{}).get("knock",.4 if e.rank==1 else 1.)
 
 # Position remains the navigation/loot anchor. Lift drives both the model and
@@ -175,7 +179,7 @@ func sync_air_shape(e:Dictionary):
 func _land_enemy(e:Dictionary):
 	if not e.has("v3_air"): return
 	e.erase("v3_air")
-	e.lift=Stats.TYPES[e.kind].get("lift",0.)
+	e.lift=Stats.stats(e.kind).get("lift",0.)
 	sync_air_shape(e)
 
 func disengage(e:Dictionary):
@@ -238,10 +242,10 @@ func begin(dt:float):
 func _conditions(dt:float):
 	for k in ["web_immunity","poison_immunity"]: s[k]=maxf(0.,s[k]-dt)
 	var rolling:=Motion.phase(d.roll_cd,Motion.cooldown(d))>=0.
-	if d.ult>0. or s.get("art_invincible",false):
+	if c.run.armored() or s.get("art_invincible",false):
 		s.pull=0.
 		s.knock=ZERO
-	if d.ult>0.: s.web=0.
+	if c.run.armored(): s.web=0.
 	if s.web>0.:
 		s.web-=dt
 		if s.web<EPS or (s.rolling and not rolling):
@@ -258,7 +262,7 @@ func _conditions(dt:float):
 			s.poison-=1
 			s.poison_next+=1.
 			if not Hit.immune(s) and not s.get("art_invincible",false):
-				var dealt:float=c.run.hurt(2.)
+				var dealt:float=CaveGear.incoming(c, 2., "poison")
 				if dealt>0.:
 					s.cause="poison"
 					c.fx.damage(hero.global_position+Y*1.75,dealt,Color("c3ed60"))
@@ -281,7 +285,7 @@ func _conditions(dt:float):
 			s.pull-=delta
 
 func apply_web():
-	if d.ult>0. or s.get("art_invincible",false): return
+	if c.run.armored() or s.get("art_invincible",false): return
 	if d.get("nightmare",false) and s.pull>0.: return
 	if s.web<=0. and s.web_immunity<=0. and not Motion.evading(d.roll_cd,Motion.cooldown(d)) and not Hit.immune(s):
 		s.web=1.8
@@ -316,15 +320,16 @@ func hit_hero(a:Dictionary,e:Dictionary,slot:=0):
 	if action==38 and slot==0: raw=Skills[34].power
 	var axis:Vector3=flat(hero.global_position-e.pos).normalized()
 	if action==3: axis=ZERO
+	var armored: bool = c.run.armored()
 	if not nightmare_hit(e,action,raw,axis): return
 	a.hits[slot]=true
 	a.hit=true
 	if d.get("nightmare",false) and not d.locked: s.next_field_hit=d.elapsed+.20
-	if d.ult<=0. and action==37 and slot==1 and e.phase==1 and d.get("nightmare",false):
+	if not armored and action==37 and slot==1 and e.phase==1 and d.get("nightmare",false):
 		s.knock=axis.normalized()*5.
 	if action in [5,6,8,17,24,41]: poison()
-	if action==52 and d.ult<=0.: s.knock=axis*6.
-	if d.ult<=0. and action==3 and s.pull<=0. and (not d.get("nightmare",false) or s.web<=0.):
+	if action==52 and not armored: s.knock=axis*6.
+	if not armored and action==3 and s.pull<=0. and (not d.get("nightmare",false) or s.web<=0.):
 		s.pull=clampf(flat(e.pos-hero.global_position).length()-.9,0.,1.2)
 		s.pull_dir=flat(e.pos-hero.global_position).normalized()
 	if action==7:

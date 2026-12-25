@@ -3,6 +3,7 @@ extends RefCounted
 ## chest yaw, lean, hip compression, front-foot stride. Local forward is +Z.
 const B=preload("book.gd")
 const Single=preload("single_hand.gd")
+const GrowthPose=preload("growth_pose.gd")
 const Y=Vector3.UP
 const X=Vector3.RIGHT
 const Z=Vector3.BACK
@@ -26,6 +27,7 @@ var p
 var sk
 var rest=[]
 var single
+var growth:GrowthPose
 var posed=false
 var base=[]
 var entry=[]
@@ -38,6 +40,7 @@ func _init(hero):
 	p=hero
 	sk=p.avatar.bones
 	single=Single.new(p)
+	growth=GrowthPose.new(p)
 	for i in sk.get_bone_count():
 		rest.append(sk.get_bone_global_rest(i))
 		base.append(sk.get_bone_global_rest(i).origin)
@@ -186,12 +189,17 @@ func hands(i,pivot,target,blade,chest,down):
 	global_pose(i+2,elbow,aim(i+2,i+3,wrist-elbow))
 	global_pose(i+3,wrist,hand_rot)
 	global_pose(i+4,target,basis_map(blade,X*signum*.24-Y)*rest[i+4].basis.inverse())
-func power_pose(s,dt):
+func power_pose(s,dt,track=null):
 	spinning=0.
 	reverse=0.
 	var q=power_key(s)
+	if track:q=track.two_handed(s,q)
 	var grip=Vector3(q[2],q[3],q[4])
 	var blade=Basis(Y,deg_to_rad(q[0]))*Basis(X,-deg_to_rad(q[1]))*Z
+	# The upgraded reverse-grip landing follows the equipped blade length.
+	# Lift both palms together before solving the elbows.
+	if track and s.id==14 and s.land>=0.:
+		grip.y=maxf(grip.y,.02-blade.y*(.073+p.avatar.blade_reach))
 	var run=s.id in [10,16] and Vector2(p.velocity.x,p.velocity.z).length()>.1
 	walking+=dt*13. if run else 0.
 	var lean=deg_to_rad(q[6])
@@ -233,15 +241,19 @@ func sample(s,dt):
 	var keep=[]
 	for i in sk.get_bone_count():keep.append(sk.get_bone_pose(i))
 	var support=B.two_handed(s.id,s.chain)
-	if support:power_pose(s,dt)
-	else:single.sample(s,keep)
+	var track=growth if s.id!=B.U and s.ctx.get("rank",1)>=2 and s.ctx.get("branch",-1) in [0,1,2] else null
+	if support:power_pose(s,dt,track)
+	else:single.sample(s,keep,track)
 	var start_span={1:.094,2:.132,3:.038,5:.131,7:.07,9:.058,10:.072,11:.08,12:.049,13:.123}.get(s.id,.094)
 	if s.id==15:
 		if s.chain==2:start_span=0.
-		if s.chain==3:start_span=.158
+		if s.chain in [3,5]:start_span=.158
 	var blend=1. if start_span==0. else smoothstep(0.,start_span,s.t)
 	var entering=blend<.99999
-	if (s.id!=15 or s.chain==3) and s.id!=12 and (s.id not in [8,14] or s.land>=0.):
+	# The airborne finisher hits at duration. Blend it back via release()
+	# after the strike, never toward idle while it is still descending.
+	var air_cut=s.route(3,2,3) and s.duration>B.DURATION[3] and s.queue!=8 and not s.on_land()
+	if not air_cut and (s.id!=15 or s.chain==s.chain_limit()) and s.id!=12 and (s.id not in [8,14] or s.land>=0.):
 		blend*=smoothstep(0.,.104 if support else .064,s.duration-s.t)
 	if blend<.99999:
 		for i in range(1,sk.get_bone_count()):
@@ -251,5 +263,5 @@ func sample(s,dt):
 	if p.swim and p.swim.in_water:
 		p.rig.position.y+=maxf(0.,p.swim.water.calc_water_height(p.position)-p.position.y-p.swim.MAX_STRIKE_DEPTH)
 	# Capture the actual last single-hand pose. No re-grip on an expired press.
-	if s.id==15 and s.chain==2 and s.pending and s.t>=s.duration-.00001:
+	if s.id==15 and s.chain in [2,3,4] and s.pending and s.t>=s.duration-.00001:
 		for i in sk.get_bone_count():entry[i]=sk.get_bone_pose(i)

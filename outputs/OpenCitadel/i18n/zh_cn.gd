@@ -3,8 +3,30 @@ extends RefCounted
 ## use Chinese source strings as Godot translation keys, see TranslationServer.
 const ACTIONS={"up":"前进","left":"左移","down":"后退","right":"右移","attack":"攻击","jump":"跳跃","roll":"翻滚",
 	"s1":"技能一","s2":"技能二","s3":"技能三","s4":"技能四","ult":"狂刃风暴","use":"互动","hp":"生命药水","mp":"魔法药水",
-	"bag":"背包","map":"地图","stats":"属性","pause":"暂停 / 返回"}
-const OBJECTS={"master":"拜访武功大师","tablet":"读誓言碑","letter":"读换岗令","shop":"拜访商人","forge":"前往铁砧","altar":"查看献祭","angel":"接受赐福","portal":"进入传送门","loot":"查看物品"}
+	"bag":"背包","map":"地图","stats":"属性","skills":"技能加点","pause":"暂停 / 返回"}
+const STATUES={
+	"keeper":{
+		"name":"捧芽翁",
+		"history":"北门落成那年，园丁给每个新兵发了一颗种子。\n他说，等到换岗，就把幼苗带回家去。\n城门封死后的第一个春天，家人把空碗摆在林边。\n只有石翁手里那只，年年都长出两片新叶。",
+		"inscription":"碗底刻着一行小字。「记得带我回家。」"},
+	"owl":{
+		"name":"引路鸮",
+		"history":"旧卫队的石匠在每个岔路口都立了一只夜鸮。\n大雾里，信使摸着石羽就能找到去北门的路。\n王城停钟那晚，巡林人听见林中传来石头转动声。\n天亮时，所有夜鸮的翅膀都指向了城外。",
+		"inscription":"石座上有一道新月形的磨痕。"},
+	"stag":{
+		"name":"守誓鹿",
+		"history":"鹿神莫尔加斯把一对鹿角借给了北门的守卫。\n只要林中还有人没能归家，角上的铃就会响。\n最后一班守卫跪地持剑，等了整整一夜。\n天亮时，双手已化作石头。林间的铃声却没停。",
+		"inscription":"剑上只剩半行誓言。「最后一人离城前……」"},
+	"toad":{
+		"name":"吐泉蟾",
+		"history":"大旱那年，石匠循着蛙声找到暗泉，凿出这只笑蟾。\n石槽蓄满一次，正好够一队守卫装满水囊。\n撤城那夜，逃难的人怕火把招来追兵。\n他们牵着彼此的衣角，听着这道水声过了河。",
+		"inscription":"槽沿的缺口，被无数只手摸得光滑。"},
+	"fox":{
+		"name":"衔灯狐",
+		"history":"守夜人养过一只红狐。每逢大雾，它就衔起小灯，\n领迟归的人穿过林子。它死后，守夜人刻了这尊像。\n北门信使失踪的第三夜，石狐嘴里的灯亮了。\n一串脚印从王城方向延伸过来，到灯下就断了。",
+		"inscription":"灯环内侧刻着信使的小名。「阿临」"}
+}
+const OBJECTS={"statue":"读石像历史","master":"拜访武功大师","tablet":"读誓言碑","letter":"读换岗令","shop":"拜访商人","forge":"前往铁砧","altar":"查看献祭","angel":"接受赐福","portal":"进入传送门","loot":"查看物品"}
 const STORY={
 	"prologue":"王城的钟停了。林中传来第一声鹿铃。",
 	"tablet":"「最后一人离城前，我不卸甲。换岗钟声响起前，我不离开。」\n红色鹿角标出鹿神祭场。无需清剿林中怪物，击败莫尔加斯便能开启传送门。",
@@ -23,7 +45,7 @@ const BOSS_TIPS={
 	37:"绕到背后，留意第二击",
 	38:"留在路径侧面，等鹿影折返"
 }
-const CAUSES={"spike":"地刺","fall":"坠落","poison":"林毒"}
+const CAUSES={"spike":"地刺","fall":"坠落","lava":"熔岩","poison":"林毒"}
 
 # Indexed by the same skill IDs as forest_skills/book.gd. The field guide
 # pairs each visible tell in the book with one move the warrior can use.

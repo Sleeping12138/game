@@ -3,12 +3,13 @@ extends MeshInstance3D
 ## MultiMesh packing adapted from riverfjs/stylized-tree
 ## godot/plant.gd, MIT, Copyright (c) 2026 riverfjs.
 
-const NEAR = preload("res://assets/environment/trees/spruce.glb")
-const FAR = preload("res://assets/environment/trees/spruce_far.glb")
-const PALETTE = preload("res://assets/environment/trees/tree.tres")
+const NEAR = preload("res://moon/spruce_near.glb")
+const FAR = preload("res://moon/spruce_far.glb")
+const PALETTE = preload("res://moon/wood.tres")
 const SPRIGS = preload("res://assets/environment/trees/tree_sprigs.tres")
 const COUNTS = [6, 12, 20]
-const CROWN_LIFT := 4.12
+const MID = preload("res://moon/spruce_mid.glb")
+static var middle:Mesh
 
 static var detailed: Mesh
 static var distant: Mesh
@@ -23,27 +24,7 @@ static func _mesh(source: PackedScene) -> Mesh:
 	var instance: MeshInstance3D = scene if scene is MeshInstance3D else scene.find_children("*", "MeshInstance3D", true, false)[0]
 	var result := instance.mesh
 	scene.free()
-	var arrays := result.surface_get_arrays(0)
-	var vertices:PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
-	for i in vertices.size():
-		var v=vertices[i]
-		var s=smoothstep(.31,1.11,v.y)
-		var tex:Vector2=arrays[Mesh.ARRAY_TEX_UV][i]
-		var bark=tex.x>=.5 and tex.y>=.5
-		var width=lerpf(1.1,1.38,smoothstep(.07,.6,Vector2(v.x,v.z).length()))
-		if bark:width=lerpf(.97,.79,smoothstep(.28,1.80,v.y))
-		var off=s*.09+maxf(v.y-1.1,0.)*.014
-		v.x=v.x*width+off
-		v.z=v.z*width+s*.043
-		# Keep the root flare in contact with the original soil. The two LODs
-		# and the separate needle clusters all use this same tall spruce.
-		v.y+=s*(CROWN_LIFT+.095*(v.y-1.11))
-		vertices[i]=v
-	arrays[Mesh.ARRAY_VERTEX]=vertices
-	var tall:=ArrayMesh.new()
-	tall.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
-	return tall
-
+	return result
 
 # Three small, opaque triangles. No atlas, alpha blend or empty quad corners.
 static func _sprig() -> ArrayMesh:
@@ -81,10 +62,10 @@ static func _scatter(count: int) -> MultiMesh:
 		for j in 3:
 			var a := indices[i+j]
 			var b := indices[i+(j+1)%3]
-			# Each half-atlas cell has a vertical stem at U = 0.25 or 0.75.
-			if absf(fposmod(uv[a].x, 0.5) - 0.25) > 0.002 or absf(uv[b].x - uv[a].x) > 0.002:
+			# The needle fan occupies the second column of the first row.
+			if absf(fposmod(uv[a].x, 0.5) - 0.375) > 0.002 or absf(uv[b].x - uv[a].x) > 0.002:
 				continue
-			if uv[b].y > uv[a].y and points[a].distance_squared_to(points[b]) > 0.10:
+			if uv[a].y>.75 and uv[b].y > uv[a].y and points[a].distance_squared_to(points[b]) > 0.10:
 				ribs.append(Vector2i(a, b))
 	if ribs.is_empty():
 		push_error("Tree mesh has no branch midribs for the sprigs.")
@@ -106,6 +87,7 @@ static func prepare() -> void:
 	if not detailed:
 		detailed = _mesh(NEAR)
 		distant = _mesh(FAR)
+		middle = _mesh(MID)
 
 func configure(bark: ShaderMaterial, tips: ShaderMaterial, tier: int) -> void:
 	prepare()
@@ -120,9 +102,14 @@ func set_lod(close: bool, tier: int) -> void:
 	mesh = detailed if close else distant
 	# Exchange immutable resources. No visibility toggle, including behind the player.
 	var count: int = COUNTS[tier] if close else 0
+	$Sprigs.multimesh = sprigs(count)
+
+
+static func sprigs(count: int) -> MultiMesh:
 	if not needles.has(count):
+		prepare()
 		needles[count] = _scatter(count)
-	$Sprigs.multimesh = needles[count]
+	return needles[count]
 
 
 func _ready() -> void:

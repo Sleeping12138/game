@@ -24,7 +24,8 @@ func test():
 		if faults or not await march(target):break
 		for i in 60:await step(orientation)
 		check(not wall.used and not world.visible_at(d.objects.letter.pos) and (wall.pos-player.position).dot(orientation)>.6,"wall intact")
-		for i in 45:await step(V,true)
+		# A tap releases the blade. Holding through all 45 ticks only charges it.
+		for i in 45:await step(V,i==0)
 		check(wall.used and world.visible_at(d.objects.letter.pos),"break with initial sword")
 		if faults: break
 		if not await march(d.objects.letter.pos):break

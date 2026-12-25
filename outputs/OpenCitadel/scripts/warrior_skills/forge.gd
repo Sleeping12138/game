@@ -16,6 +16,7 @@ var idle_ghosts=[]
 var overlay=ColorRect.new()
 var grade=ShaderMaterial.new()
 var reduced=false
+const Colors=preload("route_colors.gd")
 const Quality=preload("res://scripts/environment/quality.gd")
 func _ready():
 	super._ready()
@@ -68,7 +69,7 @@ func step(dt,s):
 	if s.id==9 and serial!=s.serial:
 		serial=s.serial
 		ghost_idx=0
-		ghost_blades.append({"serial":serial,"t":0.,"valid":false,"stop":false})
+		ghost_blades.append({"serial":serial,"branch":s.ctx.get("branch",-1),"t":0.,"valid":false,"stop":false})
 	var active=casting or w.action==5 or s.id==9 or ghost_blades or trail or shake_waves or ghosts
 	var camera=get_viewport().get_camera_3d() if active else null
 	if not camera or not is_visible_in_tree() or s.c.run.disarmed():
@@ -90,6 +91,11 @@ func step(dt,s):
 		if wave.t>.81:shake_waves.remove_at(i)
 	for i in range(ghost_blades.size()-1,-1,-1):
 		var b=ghost_blades[i]
+		if b.branch>=0:
+			amber=Colors.pigment(9,b.branch)
+			hot=amber.lerp(WHITE,.67)
+			ember=amber.lerp(Color("241736"),.42)
+			dark=amber.lerp(Color("130f22"),.79)
 		if s.id==9 and b.serial==s.serial:
 			b.t=s.t
 			if s.tip>.61:

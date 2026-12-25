@@ -325,6 +325,17 @@ func _patrol_route(e:Dictionary,to:Vector3)->bool:
 	for trap in patrol_hazards:
 		if trap.distance_to(Geometry3D.get_closest_point_to_segment(trap,start,end))<Stats.SPIKE_RADIUS+.45: return false
 	if e.rank==2 and not in_bounds(to,1.): return false
+	# Avoid picking a patrol leg through a nearby ally. A blocked first
+	# choice should try the remaining directions before entering a pause.
+	if d.get("floor",1)==1 and d.layout.get("open_field",false):
+		var along:=end-start
+		for other in c.near:
+			if other.id==e.id or other.dead:continue
+			var center:=flat(other.pos)
+			if along.dot(center-start)<=0.:continue
+			var gap:float=Stats.TYPES[e.kind].r+Stats.TYPES[other.kind].r+.25
+			if center.distance_squared_to(Geometry3D.get_closest_point_to_segment(center,start,end))<gap*gap:
+				return false
 	if c.trails: return c.trails.direct(e.pos,to,Stats.TYPES[e.kind].r>.55)
 	return continuous(e.pos,to)
 
@@ -358,6 +369,7 @@ func _patrol(e:Dictionary,dt:float):
 	var delta:=flat(e.patrol_to-e.pos)
 	var speed:=.8 if e.rank==2 else clampf(Stats.TYPES[e.kind].speed*.5,.7,1.6)
 	if _nightmare_ai(e) and e.rank<2: speed*=Nightmare.SPEED
+	if e.get("gravity_until", 0.) > d.elapsed: speed *= .5
 	var motion:=delta.limit_length(dt*speed)
 	# Even when the aggro cap is full, don't let an idle walker overlap
 	# the player. Monster bodies only collide with the map.
@@ -432,6 +444,7 @@ func _steer(e:Dictionary,dt:float,gap:float,focus:Vector3):
 	var speed:float=Stats.TYPES[e.kind].speed
 	var hard:=_nightmare_ai(e)
 	if hard: speed=3.85 if e.rank==2 else speed*Nightmare.SPEED
+	if e.get("gravity_until", 0.) > d.elapsed: speed *= .5
 	var dir:=flat(focus-e.pos).normalized()
 	if dir.length_squared()<.1: dir=e.face
 	var retreat:bool=(e.kind=="moss_slime" and gap<1.25) or (e.kind=="giant_hornet" and gap<1.65) or (e.kind=="goblin_archer" and gap<3.3)
@@ -474,7 +487,7 @@ func _steer(e:Dictionary,dt:float,gap:float,focus:Vector3):
 func launch_enemy(e:Dictionary,height:float,direction:Vector3)->bool:
 	var profile:Dictionary=AIR_PROFILE.get(e.kind,{})
 	var count:int=e.get("v3_air",{}).get("count",0)
-	if e.dead or e.rank==2 or profile.get("immune",false) or count>=profile.get("max_launches",1): return false
+	if e.dead or e.rank==2 or e.get("ember_id",0) in [12,18,26] or e.get("abyss_id",0) in [10,11] or profile.get("immune",false) or count>=profile.get("max_launches",1): return false
 	height*=1.-profile.get("resist",.5 if e.rank==1 else 0.)
 	if height<=EPS or not c.actors.has(e.id): return false
 	var anchor:=ground(e.pos)

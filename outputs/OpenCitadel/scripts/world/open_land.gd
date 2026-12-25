@@ -12,6 +12,7 @@ var rng
 var land={}
 var protected={}
 var phase:float
+var area_factor:=1.
 var branch=[]
 var fringe=[]
 var ridge_cells=[]
@@ -107,13 +108,14 @@ func _shape():
 func _features(cells):
 	# A broad, flat 3x3 clearing around the exit. Players may approach from any side.
 	var far=[]
+	var minimum:=8.3*sqrt(area_factor)
 	for c in cells:
-		if Vector2(c).length()>=8.3 and _free(c,1): far.append(c)
+		if Vector2(c).length()>=minimum and _free(c,1): far.append(c)
 	if far.is_empty():return false
 	var boss=_pick(far)
 	_place(boss,"boss")
 	_reserve(boss,2)
-	# Three low ruins, each climbed from four sides. Optional, never the only way through.
+	# Low ruins, each climbed from four sides. Optional, never the only way through.
 	var count=0
 	for c in cells:
 		if not _free(c,2):continue
@@ -132,9 +134,9 @@ func _features(cells):
 			slope.dst=top.id
 		_reserve(c,1)
 		count+=1
-		if count==3:break
+		if count==roundi(3.*area_factor):break
 	if not count:return false
-	# Two very local clefts. The intact bridge is a shortcut, not a corridor.
+	# Local clefts. The intact bridge is a shortcut, not a corridor.
 	for c in cells:
 		if not _free(c,2):continue
 		var side=_pick(DIR)
@@ -150,7 +152,7 @@ func _features(cells):
 		t.dst=land[c+side].id
 		branch.append(c)
 		_reserve(c,1)
-		if branch.size()==2:break
+		if branch.size()==roundi(2.*area_factor):break
 	if branch.is_empty():return false
 	for c in cells:
 		if not land.has(c) or protected.has(c):continue
@@ -236,6 +238,7 @@ func _populate(cells):
 	_mix(order)
 	# Space the glades apart. Every third glade has a spike trap.
 	var clearings=[]
+	var wanted:=roundi(37.*area_factor)
 	for t in order:
 		var p=t.pos+Vector3(rng.randf_range(-2.5,2.5),0,rng.randf_range(-2.5,2.5))
 		if p.length()<21:continue
@@ -247,31 +250,35 @@ func _populate(cells):
 		if not available:continue
 		clearings.append(p)
 		protected[t.cell]=true
-		if clearings.size()==37:break
-	if clearings.size()<37:return false
+		if clearings.size()==wanted:break
+	if clearings.size()<wanted:return false
 	for i in range(0,clearings.size(),3):
 		var p:Vector3=clearings[i]
 		var center=Vector3(roundf(p.x/STEP)*STEP,0,roundf(p.z/STEP)*STEP)
 		plan._object("spike",center+Vector3(-1.7,0,2.35))
 	# v7 consumed 38 draws here. Preserve seeded breakables and terrain decorations.
 	for _i in 38: rng.randi()
-	# Single trees, fallen stone and breakables sit clear of the axes through each parcel.
+	# Single trees, clearings and breakables sit clear of the axes through each parcel.
 	var debris=0
 	for t in order:
 		if protected.has(t.cell):continue
 		var u=Vector3(_pick([-1,1])*rng.randf_range(1.55,2.93),0,_pick([-1,1])*rng.randf_range(1.55,2.93))
 		if (t.pos+u).length()<17.:continue
-		if debris<76 and rng.randf()<.38:
+		if debris<roundi(76.*area_factor) and rng.randf()<.38:
 			plan._object(_pick(["barrel","pot","crate"]),t.pos+u)
 			debris+=1
 		elif rng.randf()<.69:
+			# Reserve the same sites through terrain and encounter placement so
+			# existing seeds retain their trees, chests and enemy positions.
 			t.block=u
-			t.prop="pine" if t.biome in ["heath","moss"] and rng.randf()>.18 else "ruin"
+			if t.biome in ["heath","moss"] and rng.randf()>.18:
+				t.prop="pine"
 	return true
 
 func build(owner,flat):
 	plan=owner
 	rng=plan.rng
+	area_factor=plan.Settings.area_factor(plan.config)
 	phase=rng.randf_range(0.,TAU)
 	var cells=_shape()
 	if not _features(cells):return false

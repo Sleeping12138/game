@@ -1,0 +1,243 @@
+{
+  "format": "maneki-vfx/0",
+  "name": "miner_skill_2",
+  "space": "3d",
+  "duration": 0.414,
+  "style": "镐光.style.json",
+  "palette": {
+    "core": "#fffbd8",
+    "accent": "#ffdf78",
+    "primary": "#f79131",
+    "secondary": "#bd4025",
+    "dark": "#511e31"
+  },
+  "assets": {
+    "swing": "motions/miner_skill_2.motion.json",
+    "model_miner": "lost_miner.glb"
+  },
+  "preview": {
+    "model": "model_miner",
+    "extent": 1.684,
+    "center": [
+      0,
+      1.268,
+      0.256
+    ],
+    "ground": 0.0
+  },
+  "motion": {
+    "asset": "swing",
+    "offset": 0.583
+  },
+  "anchors": {
+    "pick": [
+      "blade_base",
+      "blade_tip"
+    ]
+  },
+  "events": [
+    {
+      "type": "cue",
+      "name": "cut",
+      "at": 0.142
+    }
+  ],
+  "layers": [
+    {
+      "id": "hot_edge",
+      "type": "trail",
+      "role": "trail",
+      "life": 0.311,
+      "length": 0.124,
+      "segments": 36,
+      "path": {
+        "type": "anchor",
+        "anchor": "pick"
+      },
+      "opacity": {
+        "curve": [
+          [
+            0,
+            1
+          ],
+          [
+            0.68,
+            1
+          ],
+          [
+            1,
+            0
+          ]
+        ]
+      },
+      "material": {
+        "nodes": [
+          {
+            "id": "foot",
+            "op": "mask",
+            "axis": "v",
+            "start": 0.06,
+            "end": 0.975,
+            "feather_start": 0.02,
+            "feather_end": 0.026
+          },
+          {
+            "id": "taper",
+            "op": "mask",
+            "axis": "u",
+            "start": -0.1,
+            "end": 0.88,
+            "feather_start": 0,
+            "feather_end": 0.018
+          },
+          {
+            "id": "visible",
+            "op": "math",
+            "fn": "multiply",
+            "a": "foot",
+            "b": "taper"
+          },
+          {
+            "id": "tones",
+            "op": "posterize",
+            "in": "uv.y",
+            "steps": 4
+          },
+          {
+            "id": "pigment",
+            "op": "gradient_map",
+            "in": "tones",
+            "gradient": [
+              [
+                0,
+                "$secondary"
+              ],
+              [
+                0.34,
+                "$primary"
+              ],
+              [
+                0.69,
+                "$accent"
+              ],
+              [
+                1,
+                "$core"
+              ]
+            ]
+          }
+        ],
+        "alpha": "visible",
+        "color": "pigment",
+        "blend": "mix",
+        "emission": 1.0
+      }
+    },
+    {
+      "id": "chip",
+      "type": "burst",
+      "role": "sparks",
+      "start": 0.045,
+      "life": 0.141,
+      "rate": 193,
+      "seed": 14,
+      "emit_shape": "anchor",
+      "emit_anchor": "pick",
+      "emit_along": [
+        0.63,
+        0.987
+      ],
+      "emit_size": [
+        0.033,
+        0,
+        0
+      ],
+      "inherit_velocity": 0.152,
+      "speed": [
+        0.37,
+        1.89
+      ],
+      "drag": 6,
+      "gravity": -8.4,
+      "ground": 0,
+      "on_ground": "die",
+      "shape": "spark",
+      "orient": "velocity",
+      "stretch": 0.0,
+      "lifetime": [
+        0.103,
+        0.221
+      ],
+      "size": [
+        0.054,
+        0.082
+      ],
+      "color": [
+        [
+          0,
+          "$core"
+        ],
+        [
+          0.36,
+          "$accent"
+        ],
+        [
+          0.71,
+          "$primary"
+        ],
+        [
+          1,
+          "$secondary"
+        ]
+      ],
+      "blend": "mix",
+      "emission": 1.0
+    },
+    {
+      "id": "glint",
+      "type": "sprite",
+      "role": "core",
+      "start": 0.089,
+      "life": 0.178,
+      "follow": "blade_tip",
+      "size": {
+        "curve": [
+          [
+            0,
+            0.155
+          ],
+          [
+            0.26,
+            0.682
+          ],
+          [
+            0.61,
+            0.437
+          ],
+          [
+            1,
+            0.019
+          ]
+        ],
+        "ease": "out"
+      },
+      "material": {
+        "nodes": [
+          {
+            "id": "edge",
+            "op": "shape",
+            "shape": "star",
+            "points": 4,
+            "radius": 0.94,
+            "thickness": 0.281,
+            "softness": 0
+          }
+        ],
+        "color": "$core",
+        "alpha": "edge",
+        "blend": "mix",
+        "emission": 1.0
+      }
+    }
+  ]
+}

@@ -25,6 +25,45 @@ const TYPES = {
 	"bell_keeper":{"name":"丧钟守林人","hp":145.0,"armor":12.0,"speed":2.2,"rank":1,"r":0.54,"h":2.46,"sense":8.5},
 	"spiderling":{"name":"幼蛛","hp":8.0,"armor":0.0,"speed":2.95,"rank":0,"r":.21,"h":.42,"sense":7.5}
 }
+# Keep the forest bestiary and its per-species loot table independent.
+# The cavern uses the same metre-scale rig, timings and body data as the trial.
+const AbyssRoster=preload("res://scripts/combat/abyss/roster.gd")
+static var _cavern:Dictionary={}
+
+const Crimson=preload("res://scripts/combat/crimson/roster.gd").ROWS
+static func stats(kind:String)->Dictionary:
+	if Crimson.has(kind):return Crimson[kind]
+	if TYPES.has(kind):return TYPES[kind]
+	if not kind.begins_with("abyss_"):return preload("res://scripts/combat/ember/roster.gd").stats(kind)
+	if _cavern.is_empty():
+		var entries=JSON.parse_string(FileAccess.get_file_as_string("res://scripts/combat/abyss/monsters.json"))
+		if not entries is Dictionary:return {}
+		for i in AbyssRoster.IDS:
+			var row:Array=AbyssRoster.ROWS[i]
+			var info:Dictionary=entries[str(i)]
+			var rank:=2 if i==23 else (1 if i>15 else 0)
+			info.merge({"id":i,"hp":float(row[0]),"armor":float(row[1]),"speed":row[2],
+				"r":row[3],"h":row[4],"rank":rank,"sense":8.5 if rank else 7.5})
+			_cavern["abyss_%02d"%i]=info
+	return _cavern.get(kind,{})
+
+static func health(kind:String,floor_number:int,nightmare:bool,tutorial:=false)->float:
+	var row:=stats(kind)
+	if Crimson.has(kind):return float(row.hp)
+	var hp:float=row.hp*(1.+LEVEL_STEP*(floor_number-1))
+	if not nightmare or tutorial:return hp
+	# The stag's fixed health cap is specific to the first floor.
+	if row.rank==2 and kind=="abyss_23":return hp
+	return preload("res://data/nightmare.gd").health(hp,row.rank)
+
+static func allowed(layout:Dictionary,kind:String)->bool:
+	if layout.get("biome")=="crimson":return layout.get("procession",0)==1 and Crimson.has(kind)
+	if layout.get("biome")=="ember":
+		return layout.get("ember_encounters",false) and not preload("res://scripts/combat/ember/roster.gd").stats(kind).is_empty()
+	if layout.get("biome","")=="azure":
+		return layout.get("abyss",false) and kind.begins_with("abyss_") and not stats(kind).is_empty()
+	return TYPES.has(kind) and layout.get("biome","") not in ["ember","crimson"]
+
 const LEVEL_STEP = .18
 const SWING_BEGIN = .12
 const SWING_END = .34
@@ -51,8 +90,41 @@ const ROAR_RANGE = 5.0
 const ROAR_POWER = .56
 const ROAR_ARMOR = .25
 
-## Render size only. The combat dimensions in TYPES stay in world metres.
+## Uniform rig scale and unscaled overhead clearance in metres. The later
+## floors use independently sized rigs (including both bodies of the twins).
+## Keep these out of the combat stats, spawn tables and saved enemy state.
+const ELITE_SIZE = {
+	"abyss_16": Vector2(1.70, 1.62),
+	"abyss_17": Vector2(1.17, 3.20),
+	"abyss_19": Vector2(1.12, 3.90),
+	"abyss_20": Vector2(1.08, 3.94),
+	"abyss_21": Vector2(1.22, 4.28),
+	"abyss_22": Vector2(1.16, 2.10),
+	"anvil_minotaur": Vector2(1.36, 4.15),
+	"caldera_whale": Vector2(1.05, 3.86),
+	"shackle_executioner": Vector2(1.40, 3.11),
+	"arsenal_coffer": Vector2(1.23, 3.80),
+	"infernal_succubus": Vector2(1.70, 2.12),
+	"firemaw_gate": Vector2(1.14, 3.90),
+	"ember_twins": Vector2(1.62, 2.19),
+	"ember_twins_blades": Vector2(1.85, 1.86),
+	"crimson_16": Vector2(1.23, 3.00),
+	"crimson_17": Vector2(1.35, 3.28),
+	"crimson_18": Vector2(1.38, 2.96),
+	"crimson_19": Vector2(1.21, 3.91),
+	"crimson_20": Vector2(1.29, 3.15),
+	"crimson_21": Vector2(1.36, 3.31),
+}
+
+static func visual_top(kind:String,base_height:float) -> float:
+	if ELITE_SIZE.has(kind):
+		var size:Vector2=ELITE_SIZE[kind]
+		return size.x*size.y
+	return base_height*visual_scale(kind)
+
 static func visual_scale(kind:String) -> float:
+	if ELITE_SIZE.has(kind):return ELITE_SIZE[kind].x
+	if not TYPES.has(kind):return 1.
 	match TYPES[kind].rank:
 		1: return 1.7
 		2: return 2.0
@@ -62,11 +134,11 @@ static func visual_scale(kind:String) -> float:
 static func discard_retired(d: Dictionary) -> void:
 	var layout: Dictionary = d.layout
 	if not layout.get("spawns",[]).is_empty():
-		layout.spawns = layout.spawns.filter(func(s): return TYPES.has(s.get("kind","")))
+		layout.spawns = layout.spawns.filter(func(s): return allowed(layout,s.get("kind","")))
 	var state: Dictionary = d.combat
 	for id in d.enemies.keys():
 		var kind = d.enemies[id].get("kind","")
-		if TYPES.has(kind):
+		if allowed(layout,kind):
 			continue
 		if kind != "" and state.get("cause","") == kind:
 			state.cause = ""
@@ -76,7 +148,9 @@ static func discard_retired(d: Dictionary) -> void:
 		for id in state.get(key,{}).keys():
 			if not d.enemies.has(id):
 				state[key].erase(id)
-	if d.get("locked",false) and not d.enemies.has("morgas"):
+	var boss_id:="abyss_boss" if layout.get("abyss",false) else ("ember_boss" if layout.get("ember_encounters",false) else "morgas")
+	if layout.get("procession",0)==1:boss_id="crimson_boss"
+	if d.get("locked",false) and not d.enemies.has(boss_id):
 		d.locked = false
 		if not d.get("boss_dead",false):
 			d.flawless = false

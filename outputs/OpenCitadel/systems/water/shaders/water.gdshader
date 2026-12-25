@@ -4,6 +4,7 @@ shader_type spatial;
 render_mode unshaded, blend_mix, cull_disabled, depth_draw_opaque, shadows_disabled, world_vertex_coords;
 #include "res://shaders/environment/grass_clouds.gdshaderinc"
 
+uniform bool moonwood=false;
 uniform vec3 shallow_color : source_color;
 uniform vec3 middle_color : source_color;
 uniform vec3 deep_color : source_color;
@@ -214,6 +215,23 @@ void fragment() {
 			if (fv>.36) { color=foam_color*(.93+.07*clamp(dot(n,Ld)*1.3,0.,1.)); alpha=.99; }
 			else if (fv>.20) { color=mix(color,foam_color,.81); alpha=max(alpha,.9); }
 			else if (fv>.12) { color=mix(color,foam_color,.45); alpha=max(alpha,.65); }
+		}
+		if(moonwood){
+			vec2 cut=floor(p*vec2(6.,8.))/vec2(6.,8.);
+			float vein=vn(cut*.42+current*t*.17);
+			float silt=vn(cut*vec2(2.,4.)-wind*t*1.4);
+			float fleck=smoothstep(.69,.91,silt*.68+ripple*.38);
+			vec3 blue=mix(vec3(.11,.55,.61),vec3(.039,.21,.34),smoothstep(.19,1.98,d));
+			float tiles=floor((.5*vein+.5*silt)*6.)/6.;
+			vec3 water=blue*(.72+tiles*.65);
+			color=mix(color*vec3(.72,1.03,1.14),water,.43);
+			color+=vec3(.024,.19,.235)*smoothstep(.42,.86,vein)*(.44+tiles);
+			if(near_detail){
+				float lace=1.-smoothstep(.02,.094,abs(COLOR.r-(.093+.063*sin(t*2.3+wp.x*3.7+wp.z*2.43))));
+				float spray=.44*lace*step(.23,ripple)+.49*fleck+.21*smoothstep(.47,.83,foam);
+				color=mix(color,vec3(.55,.94,1.),clamp(spray,0.,.79));
+				alpha=max(alpha,spray);
+			}
 		}
 		color = mix(color,foam_color,ring);
 		alpha = max(alpha,ring);

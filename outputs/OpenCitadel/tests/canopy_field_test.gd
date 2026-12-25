@@ -24,7 +24,7 @@ func verify_mesh(mesh: Mesh, tag: String):
 	var uv: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV]
 	var bottom := INF
 	for i in vertices.size():
-		if uv[i].x < .5 or uv[i].y < .5:
+		if uv[i].x > .25 and uv[i].x < .5 and uv[i].y > .75:
 			bottom = minf(bottom, vertices[i].y)
 	check(bottom > 5.2 and bottom < 5.5, tag+" clear lower trunk")
 
@@ -37,11 +37,11 @@ func verify_lens(label: String):
 	var centre := cam.unproject_position(app.player.position+Vector3.UP*.9)/Vector2(app.viewport.size)
 	check(centre.distance_to(Vector2(.5,.5)) < .08, label+" hero framing")
 
-func verify_defaults(label: String):
+func verify_defaults(label: String, pitch:float=26.):
 	verify_lens(label)
 	var expected: Basis = Basis(Vector3.UP, deg_to_rad(-19.))*AXES
 	check(app.pad.view_axes.is_equal_approx(expected), label+" default azimuth")
-	check(absf(app.camera.rotation_degrees.x+26.) < .2 and absf(app.camera.size-15.9)<.04, label+" lowland angle and span")
+	check(absf(app.camera.rotation_degrees.x+pitch) < .2 and absf(app.camera.size-15.9)<.04, label+" terrain angle and span")
 
 func verify_mirror(label: String):
 	var water = app.world.water_renderer
@@ -93,6 +93,10 @@ func river():
 	await frames(3)
 	var end: Vector3 = app.player.position
 	check(foot.z-end.z>1.4 and absf(foot.x-end.x)<.03 and not app.player.in_water(), "bridge follows world-space stick")
+	# At the south end of the bridge a distant peak can lift the lens.
+	# Check that resuming restores this same local view, including clearance.
+	app.follow(0., true)
+	var bridge_pitch:float=-app.camera.rotation_degrees.x
 	var map_seed = hash(app.run.d.layout)
 	app.orbit_camera(Vector2(43.,-9.))
 	app.set_zoom(.7)
@@ -102,7 +106,7 @@ func river():
 	app.action("continue")
 	await frames(3)
 	check(app.page()=="pause" and app.player.position.distance_to(end)<.001 and hash(app.run.d.layout)==map_seed, "continue restores position and terrain")
-	verify_defaults("continue")
+	verify_defaults("continue",bridge_pitch)
 	app.back()
 
 func sample(pixel: Vector2i) -> Image:
@@ -171,6 +175,7 @@ func play():
 	if draw:DisplayServer.window_set_input_event_callback(Callable())
 	await river()
 	verify_mesh(Pine.detailed,"near")
+	verify_mesh(Pine.middle,"mid")
 	verify_mesh(Pine.distant,"far")
 	for route in [[112403,Vector3(-37.6,0,20.5)],[23,Vector3(-53.6,0,12.5)]]:
 		app.start(route[0])
@@ -184,5 +189,8 @@ func play():
 		await frames(8)
 		check(initial.x-app.player.position.x>7.6 and app.player.is_on_floor(),"slope traversal "+str(route[0]))
 		verify_lens("follow "+str(route[0]))
+	# Seed 23 has an open clearing after the traverse. Use a flat patch
+	# where the trunk and the test avatar stand at the same elevation.
+	await place(Vector3(-37.5,0,33.9))
 	await occlusion()
 	completed=true

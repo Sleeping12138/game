@@ -138,15 +138,22 @@ func sites() -> void:
 		var at: Vector3 = master.pos
 		var start: Vector3 = r.d.layout.spawn
 		check(w._props.has("master") and w.visible_at(at) and w.active(master), "visible master")
-		check(at.distance_to(start)<3.5 and not w.is_safe(start) and w.ground(at)==at.y, "reachable near spawn, original combat zone")
+		check(is_equal_approx(w.ground(at),at.y), "master stands on the ground")
+		if r.d.floor==1:
+			check(at.distance_to(start)<3.5 and not w.is_safe(start), "forest master near the spawn seal")
+		else:
+			# The second teacher is on the far shelf. azure_walk covers the dry approach.
+			check(w.is_azure() and r.d.layout.validation.ok and at.distance_to(start)>20., "cavern master along the validated route")
 		check(r.d.skills[0].charges==2 and r.d.skills[0].cd==3., "charges through floor changes")
 		w.free()
 		if i==0:
 			r.d.objects.erase("master")
 			check(r.save() and r.restore(), "load layout predating master")
-		else:
+		elif i==1:
 			r.d.boss_dead = true
-			check(r.advance_floor(), "floor transfer")
+			check(r.descend_to_azure(World.prepare_azure) and r.d.floor==2, "transfer to the cavern with skills")
+		else:
+			check(not r.d.objects.has("portal") and not r.advance_floor(), "no further exit in the cavern")
 	groups += 1
 
 func verify() -> void:

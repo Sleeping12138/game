@@ -13,6 +13,7 @@ var metrics=Meter.new()
 var readings=[]
 var run
 var combat
+var lesson=preload("res://scripts/ui/master_lesson.gd").new()
 var ui
 var sound
 var live=false
@@ -33,8 +34,18 @@ var conflict=""
 var selected=0
 var nearby_page=0
 var source="bag"
+var skill_drop := ""
+var manual_uid := ""
 var launch_seed=0
-var save_folder="user://citadel"
+const FORMAL_SAVE = "user://citadel"
+const PREVIEW_SAVE = "user://azure_preview"
+var ember_combat_preview:=false
+const EMBER_PREVIEW_SAVE = "user://ember_preview"
+const CRIMSON_PREVIEW_SAVE = "user://crimson_preview"
+var save_folder=FORMAL_SAVE
+var _preview_seed := -1
+var _preview_floor := 0
+var crimson_encounters:=true
 var scene_time=0.0
 var facing=0.0
 var danger=0.0
@@ -47,8 +58,38 @@ var leaving=false
 var last_cds=[0.,0.,0.,0.]
 var _orbit_origin:=Vector2.INF
 
+# Resolve the save root before constructing Run. Menu settings, progress,
+# history and checkpoints all belong to this one preview seed.
+static func preview_from_args(args:PackedStringArray)->Dictionary:
+	var crimson:="--crimson-preview" in args
+	var ember:="--ember-preview" in args
+	if not crimson and not ember and "--azure-preview" not in args: return {}
+	var seed_value:=354
+	for arg in args:
+		var value:=arg.trim_prefix("--seed=")
+		if arg.begins_with("--seed=") and value.is_valid_int() and value.to_int()>=0:
+			seed_value=value.to_int()
+	var floor_no:=4 if crimson else (3 if ember else 2)
+	var base:String={2:PREVIEW_SAVE,3:EMBER_PREVIEW_SAVE,4:CRIMSON_PREVIEW_SAVE}[floor_no]
+	var folder:=base.path_join("seed_%d"%seed_value)
+	# The river shortcut can run alongside a saved preview with the old terrain.
+	if floor_no==2:
+		if "--hollows" in args:folder=folder.path_join("hollows")
+		elif "--river-v2" in args:folder=folder.path_join("river_v2")
+	return {"floor":floor_no,"seed":seed_value,"folder":folder}
+
 func _ready():
 	super()
+	var args:=OS.get_cmdline_user_args()
+	var preview:=preview_from_args(args) if not test_mode else {}
+	if not preview.is_empty():
+		_preview_floor=preview.floor
+		_preview_seed=preview.seed
+		save_folder=preview.folder
+		crimson_encounters="--map-only" not in args
+		if preview.floor==4 and crimson_encounters:save_folder=save_folder.path_join("court_v1")
+		ember_combat_preview=preview.floor==3 and "--map-only" not in args
+		if ember_combat_preview:save_folder=save_folder.path_join("combat_v1")
 	run=Run.new(save_folder)
 	TranslationServer.set_locale(run.settings.language)
 	if OS.has_feature("mobile"): Engine.max_fps=60
@@ -66,7 +107,9 @@ func _ready():
 	ready_for_input=true
 	warm_materials()
 	# Opt-in desktop shortcut. A missing save always leaves the menu open.
-	if resumable and not test_mode and "--continue" in OS.get_cmdline_user_args():
+	if _preview_seed>=0:
+		_start_preview.call_deferred(_preview_seed,_preview_floor)
+	elif resumable and not test_mode and "--continue" in args:
 		action.call_deferred("continue")
 
 func settings():
@@ -75,6 +118,7 @@ func settings():
 		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN if run.settings.fullscreen else DisplayServer.WINDOW_MODE_WINDOWED)
 
 func menu(initial=false):
+	lesson.close(self)
 	sound.reset_cues()
 	live=false
 	resumable=run.can_continue()
@@ -124,24 +168,92 @@ func menu(initial=false):
 	toast=""
 	sound.theme("explore")
 
+# Explicit preview sessions are isolated from the playable campaign. Each
+# seed gets a separate save and opens at the pause screen on subsequent visits.
+func start_azure(seed_value:int):
+	_start_preview(seed_value,2)
+
+func start_ember(seed_value:int):
+	_start_preview(seed_value,3)
+
+func start_crimson(seed_value:int,encounters:=true):
+	crimson_encounters=encounters
+	_start_preview(seed_value,4)
+
+func _start_preview(seed_value:int, floor_no:int):
+	if live or save_folder==FORMAL_SAVE or run._store.folder==FORMAL_SAVE: return
+	if _preview_floor and (_preview_floor!=floor_no or _preview_seed!=seed_value): return
+	_preview_floor=floor_no
+	_preview_seed=seed_value
+	if resumable:
+		start(0,true)
+		return
+	var started:=Time.get_ticks_usec()
+	run.new_preview(seed_value,floor_no)
+	var prepare:Callable={2:World.prepare_azure,3:World.prepare_ember,4:World.prepare_crimson}[floor_no]
+	if floor_no==3 and ember_combat_preview:prepare=World.prepare_ember_combat
+	if floor_no==4:prepare=World.prepare_crimson.bind(crimson_encounters)
+	if not prepare.call(run.d):
+		notify(HUD.Forest.exploration_name(floor_no)+"地图生成失败")
+		return
+	_mount_floor(false,started)
+
+func _can_restore_crimson()->bool:
+	var state:Dictionary=run.d
+	if state.layout.get("biome")!="crimson":return false
+	if _preview_floor==4:
+		return not state.has("ember_clear") and (state.layout.get("procession")==1)==crimson_encounters
+	if _preview_floor==3 and not ember_combat_preview:return false
+	return state.has("ember_clear") and state.ember_clear.get("preview",false)==(_preview_floor==3) \
+			and Run.valid_crimson_layout(state.layout)
+
 func start(seed_value:int,resume=false):
-	var started=Time.get_ticks_usec()
+	var started:=Time.get_ticks_usec()
 	if resume:
 		if not run.restore():
 			resumable=false
 			notify("没有可继续的存档")
 			return
-		UpgradeForest.upgrade(run.d)
+		var biome=run.d.layout.get("biome")
+		var origin:int=3 if run.d.floor==4 and run.d.get("ember_clear",{}).get("preview",false) else run.d.floor
+		var wrong_preview:bool=_preview_floor!=0 and (origin!=_preview_floor or run.d.seed!=_preview_seed)
+		if wrong_preview or (run.d.floor==2 and biome!="azure") \
+				or (run.d.floor==3 and (biome!="ember" or (save_folder==FORMAL_SAVE and not run.d.layout.get("ember_encounters",false)))) \
+				or (run.d.floor==4 and not _can_restore_crimson()):
+			notify("无法恢复此楼层，请检查存档版本")
+			return
+		if (run.d.layout.get("ember_encounters",false) or run.d.layout.get("procession")==1) and not World.combat_ready(run.d.floor):
+			notify("无法加载本层战斗，原存档已保留")
+			return
+		if run.d.floor==4 and not World.upgrade_crimson(run.d):
+			notify("血泣神庭恢复失败，原存档已保留")
+			return
+		if run.d.floor==1: UpgradeForest.upgrade(run.d)
+		if run.d.floor==3 and not World.upgrade_ember(run.d):
+			notify("赤焰熔都恢复失败，原存档已保留")
+			return
+		if run.d.floor==2 and not World.upgrade_azure(run.d):
+			notify("矿渊遭遇生成失败，原存档已保留")
+			return
 	else:
 		if resumable and run.restore() and not run.end_run("restart"): return
+		if _preview_seed>=0:
+			resumable=false
+			_start_preview(_preview_seed,_preview_floor)
+			return
 		var locked_seed=World.Plan.Settings.preset(int(ProjectSettings.get_setting("terrain/preset",4))).world_seed
 		run.new_game(locked_seed if locked_seed>0 else seed_value)
+	_mount_floor(resume,started)
+
+func _mount_floor(resume:bool,started:int):
+	lesson.close(self)
 	resumable=false
+	live=false
 	sound.reset_cues()
 	scene_lights.clear()
 	reset_stage()
 	world.setup(run,camera,player)
-	if resume: UpgradeForest.bind_guardians(run.d)
+	if resume and run.d.floor==1: UpgradeForest.bind_guardians(run.d)
 	if world._landscape: player.bind_water(world._landscape.water)
 	if world.water_renderer:
 		player.shadow.layers=2
@@ -172,6 +284,8 @@ func start(seed_value:int,resume=false):
 	if world.water_renderer:
 		combat.child_entered_tree.connect(world.water_renderer.track_enemy)
 	combat.setup(run,world,player)
+	if run.d.floor==1 and world.water_renderer and DisplayServer.get_name()!="headless":
+		_warm_forest_passes()
 	player.bind_combat(combat.state)
 	player.pose(0,false,combat.swing,false)
 	if combat.arts:combat.arts.restore()
@@ -183,6 +297,16 @@ func start(seed_value:int,resume=false):
 	_clear_strike()
 	danger=0
 	last_cds=[0.,0.,0.,0.]
+	skill_drop=""
+	manual_uid=""
+	source="bag"
+	selected=-1
+	current=""
+	outcome=""
+	nearby_page=0
+	_chest_hint=""
+	ui.skill_id=""
+	ui.master_id="spin"
 	toast=""
 	find_nearby()
 	if run.d.pending>0: push("level")
@@ -191,8 +315,11 @@ func start(seed_value:int,resume=false):
 		# The menu suspended 3D rendering. Show the restored world behind the pause panel.
 		draw_once()
 	else:
-		save()
-		notify("噩梦  ·  入口附近的武功大师可传授战技")
+		if save():
+			if run.d.floor==2: notify("地下二层  ·  紫晶矿渊" if run.d.layout.get("abyss",false) else "地下二层  ·  幽蓝晶窟")
+			elif run.d.floor==3: notify("地下三层  ·  赤焰熔都")
+			elif run.d.floor==4: notify("地下四层  ·  血泣神庭")
+			else: notify("噩梦  ·  入口附近的武功大师可传授战技")
 	sound.theme("explore")
 	if DisplayServer.get_name()!="headless":
 		measure_entry(started,metrics)
@@ -208,10 +335,13 @@ func clear_actions():
 	_end_orbit()
 	_held_chest=""
 	ui.pack.cancel_drag()
+	ui.growth_focus=""
+	ui.growth_finger=-1
 	pad.clear()
 	waiting=""
 	conflict=""
 	ui.actions.clear()
+	lesson.sync(self)
 	ui.queue_redraw()
 
 func page():
@@ -247,6 +377,22 @@ func save():
 		run.d.jumps=player.jumps
 		return run.save()
 	return true
+
+func _use_portal():
+	if not live or current!="portal" or not run.can_exit_floor():return
+	if not _in_reach(run.d.objects.portal):return
+	if run.d.floor==4:
+		finish("portal")
+		return
+	# Keep the old scene and prompt alive until both checkpoints are durable.
+	var started:=Time.get_ticks_usec()
+	if not save():return
+	var entered:=false
+	match run.d.floor:
+		1:entered=run.descend_to_azure(World.prepare_azure)
+		2:entered=run.descend_to_ember(World.prepare_ember_combat)
+		3:entered=run.descend_to_crimson(World.prepare_crimson.bind(true),_preview_floor==3)
+	if entered:_mount_floor(false,started)
 
 func finish(reason):
 	if not live: return
@@ -313,8 +459,51 @@ func _camera_button(event:InputEventMouseButton):
 			var steps:=event.factor if event.button_index==MOUSE_BUTTON_WHEEL_UP else -event.factor
 			set_zoom(_zoom*pow(.88,steps))
 
+# A touch can preview one upgrade. Dragging away cancels that contact.
+func _growth_touch(event):
+	var cmd:String=ui.pick(event.position)
+	if event is InputEventScreenTouch and event.pressed and not event.canceled:
+		if ui.growth_finger<0 and cmd.begins_with("level/"):
+			ui.growth_finger=event.index
+			ui.growth_focus=cmd.get_slice("/",1)
+			ui.queue_redraw()
+		return
+	if event.index!=ui.growth_finger: return
+	var same_tile:bool=cmd=="level/"+ui.growth_focus
+	if event is InputEventScreenDrag and same_tile: return
+	ui.growth_finger=-1
+	ui.growth_focus=""
+	ui.queue_redraw()
+	if event is InputEventScreenTouch and same_tile and not event.canceled:
+		action(cmd)
+
+func _growth_key(key:Key):
+	if key in [KEY_ENTER,KEY_KP_ENTER]:
+		if ui.growth_focus!="" and not ui.actions.is_empty():
+			action("level/"+ui.growth_focus)
+		return
+	if key not in [KEY_LEFT,KEY_UP,KEY_RIGHT,KEY_DOWN,KEY_TAB]: return
+	var choices:Array=ui.GrowthTree.PATHS.keys()
+	var step:= -1 if key in [KEY_LEFT,KEY_UP] else 1
+	var old:int=choices.find(ui.growth_focus)
+	ui.growth_focus=choices[0 if old<0 else posmod(old+step,choices.size())]
+	ui.queue_redraw()
+
 func _input(event):
 	if not ready_for_input: return
+	if page()=="master":
+		lesson.input(self,event)
+		get_viewport().set_input_as_handled()
+		return
+	if page()=="level":
+		if event is InputEventScreenTouch or event is InputEventScreenDrag:
+			_growth_touch(event)
+			return
+		if ui.growth_finger>=0: return
+		if event is InputEventKey:
+			if event.pressed and not event.echo: _growth_key(event.keycode)
+			return
+		if event is InputEventMouse: ui.growth_focus=""
 	if page()=="bag" and ui.pack.handle(ui,event): return
 	if event is InputEventMouseMotion and not pad.mobile:
 		if pad.fingers.get(-1)=="use" and not _over_chest(_held_chest,event.position):
@@ -342,9 +531,13 @@ func _input(event):
 			return
 		var key=pad.keyboard(event)
 		if key=="": return
-		if key=="pause" or (page()!="" and (page()==key or event.keycode==KEY_ESCAPE)):
+		if key=="pause" or (page()=="statue" and key=="use") or (page()!="" and (page()==key or event.keycode==KEY_ESCAPE)):
 			back()
-		elif page()=="" and key in ["bag","map","stats","use","hp","mp"]:
+		elif page()=="" and key in ["bag","map","stats","skills","use","hp","mp"]:
+			action(key)
+		elif key=="skills" and page() in ["bag","stats","master"] and not ui.pack.holding():
+			action("skills")
+		elif page()=="skills" and key in ["bag","map","stats"]:
 			action(key)
 		elif page()=="bag" and key in ["hp","mp"] and not ui.pack.holding():
 			action(key)
@@ -363,6 +556,7 @@ func _input(event):
 			else:pad.release(finger)
 			return
 		var a=ui.pick(event.position)
+		if page()=="skills" and lesson.blocks_upgrade(a): return
 		if a=="":
 			if live and pages.is_empty() and not combat.can_recover_weapon() and _over_chest(current,event.position):
 				pad.touch(finger,"use",event.position)
@@ -393,7 +587,14 @@ func rebind(code):
 	clear_actions()
 
 func _in_reach(o:Dictionary) -> bool:
-	return world.active(o) and player.position.distance_squared_to(o.pos)<5.75 and absf(player.position.y-o.pos.y)<1.7 and world.visible_at(o.pos)
+	var limit:=5.75
+	if o.get("art") in ["veil","diving"]:
+		var delta:Vector3=player.position-o.pos
+		return world.active(o) and world.visible_at(o.pos) and absf(delta.y)<2.65 and Vector2(delta.x,delta.z).length_squared()<limit
+	if o.kind=="statue":
+		# Measure from the base, not the centre of a broad statue.
+		limit=pow(1.85+World.Plan.Statues.RADIUS[o.statue],2)
+	return world.active(o) and player.position.distance_squared_to(o.pos)<limit and absf(player.position.y-o.pos.y)<1.7 and world.visible_at(o.pos)
 
 func _over_chest(id:String,point:Vector2) -> bool:
 	var o:Dictionary=run.d.objects.get(id,{})
@@ -434,7 +635,7 @@ func find_nearby():
 	var d=run.d
 	for id in d.objects:
 		var o=d.objects[id]
-		if (o.kind=="chest" or o.kind in OBJECTS) and _in_reach(o):
+		if (o.kind in ["chest","court"] or o.kind in OBJECTS) and _in_reach(o):
 			nearby.append(id)
 	nearby.sort_custom(func(a,b): return d.objects[a].pos.distance_squared_to(player.position)<d.objects[b].pos.distance_squared_to(player.position))
 	# Preserve the target of an open shop, altar or replacement prompt.
@@ -463,6 +664,20 @@ func interact(id):
 	if id not in nearby: return
 	current=id
 	var o=run.d.objects[id]
+	if o.kind=="court" and world.is_crimson():
+		if not _in_reach(o):return
+		var feedback:String=World.CrimsonPaint.Secrets.use(self,id)
+		if not feedback.is_empty():
+			var cold:bool=o.art in ["lit","wick","diving","return","pale","veil","open_root","gate"]
+			var hit:Vector3=o.pos if player.position.distance_to(o.pos)<4. else player.position
+			world._landscape.echo(hit,run.d.elapsed,cold)
+			if o.used or o.has("struck"):
+				combat.fx.burst(hit+Vector3.UP*.73,Color("72eada" if cold else "ffb04a"),12)
+			notify(feedback)
+			lasting=4.
+			find_nearby()
+			save()
+		return
 	if o.kind=="chest":
 		var guards:int=run.Nightmare.guards_left(run.d,o)
 		if guards>0:
@@ -477,6 +692,9 @@ func interact(id):
 		_chest_pointer=pad.fingers.values().has("use")
 		_held_chest=id if pad.active("use") else ""
 		return
+	if o.kind=="statue":
+		if not _in_reach(o): return
+		ui.show_statue(o.statue)
 	if o.kind=="altar":
 		run.offer(id)
 		save()
@@ -495,16 +713,98 @@ func item():
 	var arr=list_items()
 	return arr[selected] if selected>=0 and selected<arr.size() else {}
 
+func _select_skill(id: String) -> void:
+	var learned: Dictionary = run._skill(id)
+	if learned.is_empty() and run.d.skills:
+		learned = run.d.skills[0]
+	ui.skill_id = learned.get("id", "spin")
+	ui.skill_branch = learned.get("branch", -1)
+	if ui.skill_branch < 0: ui.skill_branch = 1 if ui.skill_id == "spin" else 0
+
+func _open_skills(id := "", drop_id := "", uid := "") -> void:
+	if not live: return
+	skill_drop = drop_id
+	manual_uid = uid
+	var focus: String = id if id != "" else ui.skill_id
+	if id == "" and page() == "master": focus = ui.master_id
+	if id == "" and page() == "bag" and source == "skill" and selected >= 0 and selected < run.d.skills.size():
+		focus = run.d.skills[selected].id
+	if focus != ui.skill_id or run._skill(focus).is_empty(): _select_skill(focus)
+	# A shortcut from a child page returns to its original board, never another copy.
+	if pages.has("skills"):
+		pages.resize(pages.find("skills")+1)
+		clear_actions()
+	else:
+		push("skills")
+
+func _ground_manual(id: String) -> bool:
+	if skill_drop == "": return false
+	var obj: Dictionary = run.d.objects.get(skill_drop, {})
+	return obj.get("kind") == "loot" and not obj.used and run.matches_manual(obj.item, id) and _in_reach(obj)
+
+func manual_count(id: String) -> int:
+	return run.manual_count(id) + int(_ground_manual(id))
+
+func _book_preview(it: Dictionary, drop_id := "") -> void:
+	var id: String = it.get("id", "")
+	if not run.matches_manual(it, id) or run._skill(id).is_empty():
+		notify("请先向武功大师学会此招")
+		return
+	if drop_id != "":
+		if not _in_reach(run.d.objects[drop_id]): return
+		pages.pop_back()
+	_open_skills(id, drop_id, it.uid)
+
+func _show_master() -> void:
+	if not run.d.objects.has("master") or not _in_reach(run.d.objects.master):
+		notify("请前往地图「师」处，靠近武功大师后购买秘籍")
+		push("map")
+		return
+	find_nearby()
+	if "master" not in nearby: nearby.append("master")
+	current = "master"
+	ui.master_select(ui.skill_id)
+	if pages.has("master"):
+		pages.resize(pages.find("master")+1)
+		clear_actions()
+	else:
+		push("master")
+
+func _upgrade(cmd: String) -> bool:
+	var parts := cmd.split("/")
+	if parts.size() != 5 or parts[2] != ui.skill_id or parts[3] != str(ui.skill_branch) or not parts[4].is_valid_int():
+		return false
+	var drop_id := ""
+	var index := -1
+	if parts[1] == "book":
+		if _ground_manual(ui.skill_id): drop_id = skill_drop
+		elif manual_uid != "":
+			index = run.d.bag.find_custom(func(it): return it.uid == manual_uid and run.matches_manual(it, ui.skill_id))
+	if not run.upgrade_skill(ui.skill_id, ui.skill_branch, parts[1], int(parts[4]), drop_id, index):
+		return false
+	if parts[1] == "book":
+		skill_drop = ""
+		manual_uid = ""
+		if source == "bag": selected = -1
+	return true
+
 func action(cmd):
 	var a=cmd.get_slice("/",0)
 	var arg=cmd.get_slice("/",1)
 	var d=run.d
 	var was=page()
-	if a in ["master_select","master_learn"]:
+	if a=="level" and (not live or was!="level" or arg not in run.GROWTH or d.pending<=0): return
+	if a=="growth_view" and (not live or was!="stats"): return
+	if a in ["skill_select","branch","skill_master","upgrade","passives"] and (not live or was!="skills"): return
+	if a=="skills" and (not live or was not in ["","master","stats","bag"]): return
+	if a in ["master_select","master_learn","master_book"]:
 		if was!="master" or current not in nearby or not d.objects.has(current):return
 		if d.objects[current].kind!="master" or not _in_reach(d.objects[current]):return
 		if arg not in Run.Def.SKILLS:return
-		if a=="master_learn" and ui.master_id!=arg:return
+		if a!="master_select" and ui.master_id!=arg:return
+	if a=="court_reforge":
+		if not live or was!="forge" or current not in nearby or not d.objects.has(current): return
+		if d.objects[current].kind!="forge" or not _in_reach(d.objects[current]): return
 	if a in ["buy","sell","refresh","forge"]:
 		if page()!=("forge" if a=="forge" else "shop"): return
 		if a=="buy" and source!="stock": return
@@ -516,15 +816,31 @@ func action(cmd):
 		if a not in ["pickup","wear","study"] and was!=a: return
 	if a in ["equip","learn","discard"] and (was!="bag" or source!="bag" or item().is_empty()): return
 	if a=="drop" and (was!="discard" or source!="bag"): return
+	if was=="skills" and a in ["bag","stats","map"] and pages.has(a):
+		pages.resize(pages.find(a)+1)
+		clear_actions()
+		return
 	var ok=false
 	match a:
+		"skills": _open_skills()
+		"skill_master": _show_master()
+		"passives": push("passives")
+		"skill_select":
+			if not run._skill(arg).is_empty(): _select_skill(arg)
+		"branch":
+			if arg in ["0","1","2"] and run._skill(ui.skill_id).get("branch",-1)<0:
+				ui.skill_branch=int(arg)
+		"upgrade": ok=_upgrade(cmd)
 		"back","pause": back()
 		"metrics":
 			readings=metrics.report()
 			push("metrics")
 		"choose","settings","history","map","stats","help","bestiary": push(a)
 		"field_note":
-			if was=="bestiary": ui.field_note=clampi(int(arg),1,ui.Forest.Book.MODELS.size()-1)
+			if was=="bestiary":
+				if run.d.layout.get("procession",0)==1:
+					if ui.Forest.Enemies.Crimson.has("crimson_%02d"%int(arg)):ui.field_note=int(arg)
+				else:ui.field_note=clampi(int(arg),1,24 if run.d.layout.get("ember_encounters",false) else ui.Forest.Book.MODELS.size()-1)
 		"new":
 			launch_seed=randi_range(1000,2147483646)
 			if resumable: push("overwrite")
@@ -560,9 +876,17 @@ func action(cmd):
 			else: run.settings[a]=not run.settings[a]
 			settings()
 			if not run.save_settings(): notify("设置写入失败，请检查存储空间")
+		"growth_view": push("growth_view")
 		"level":
 			ok=run.choose(arg)
-			if d.pending==0: back_level()
+			# The next bright tile moves after a choice. Never reuse stale hit boxes.
+			ui.actions.clear()
+			if ok and d.pending==0:
+				back_level()
+				if d.skill_points>0:
+					var next := "点击「技能」加点" if pad.mobile else "按 %s 打开技能加点"%pad.key_title("skills")
+					if d.skills.is_empty(): next = "向武功大师学招后可用"
+					run.message += "    ·    %d 技能点，%s"%[d.skill_points,next]
 		"hp","mp": ok=run.drink(a)
 		"bag":
 			selected=-1
@@ -584,6 +908,9 @@ func action(cmd):
 				nearby_page=0
 				push("nearby")
 			elif current!="": interact(current)
+			elif combat.abyss and combat.abyss.use_mimic():
+				_held_chest=""
+				ui.actions.clear()
 			elif run.disarmed(): notify("起身后靠近箭头，拾回武器")
 			else: notify("请靠近可互动物品")
 		"object":
@@ -607,7 +934,7 @@ func action(cmd):
 			ok=run.move_slot(selected,int(arg))
 		"unequip":
 			if was!="bag" or source!="gear" or item().is_empty(): return
-			ok=run.unequip(item().slot, -1 if arg=="" else int(arg))
+			ok=run.unequip(item().slot, int(arg) if cmd.contains("/") and arg.is_valid_int() else -1)
 		"sort":
 			if was!="bag": return
 			ok=run.sort_bag()
@@ -615,7 +942,7 @@ func action(cmd):
 			if was!="bag" or source!="bag" or item().get("kind")!="potion": return
 			ok=run.drink(item().id,selected)
 		"source": source=arg; selected=0
-		"portal": finish("portal")
+		"portal": _use_portal()
 		"pickup": ok=run.pickup(current)
 		"wear":
 			var it=d.objects[current].item
@@ -624,32 +951,46 @@ func action(cmd):
 		"replace":
 			ok=run.wear_drop(current,true)
 			if ok: back()
-		"master_select": ui.master_select(arg)
+		"master_select":
+			ui.master_select(arg)
+			lesson.present(arg)
 		"master_learn": ok=run.study(arg)
-		"study": ok=run.learn_drop(current)
+		"master_book":
+			if cmd.get_slice("/",2)!=str(run.manual_count(arg)): return
+			ok=run.buy_manual(arg)
+			if ok: _open_skills(arg)
+		"study": _book_preview(d.objects[current].item,current)
 		"altar": ok=run.accept(current)
 		"angel": ok=run.bless(current)
 		"letter": ok=run.read_letter(current)
 		"equip": ok=run.equip(selected)
-		"learn": ok=run.learn(selected)
+		"learn": _book_preview(item())
 		"discard": push("discard")
 		"drop": ok=run.discard(selected)
+		"court_reforge":
+			ok=run.court_reforge(current)
+			if ok:
+				source="bag"
+				selected=d.bag.size()-1
+			ui.actions.clear()
 		"forge": ok=run.forge(item())
 		"refresh": ok=run.refresh(); selected=0
 		"buy": ok=run.buy(selected)
 		"sell": ok=run.sell(selected)
 	if ok:
-		if a in ["pickup","wear","replace","study","altar","angel","letter","drop"]: back()
+		if a in ["master_book","master_learn"]: lesson.paid(arg)
+		if a in ["buy","sell"]: world.trade_completed(current)
+		if a in ["pickup","wear","replace","altar","angel","letter","drop"]: back()
 		if (was=="bag" and a!="move_slot") or a=="drop":
 			selected=-1
 			source="bag"
-		else:
+		elif a not in ["upgrade","master_book"]:
 			selected=clampi(selected,0,maxi(0,list_items().size()-1))
 		player.outfit(d.gear)
 		find_nearby()
 		save()
 		sound.fx("pickup")
-	if was=="bag" or was!=page() or a in ["master_select","master_learn","refresh","buy","sell","forge","source","select","equip","learn","key","swap","paginate","hp","mp","field_note"]: ui.actions.clear()
+	if was in ["bag","skills"] or was!=page() or a in ["master_select","master_learn","master_book","refresh","buy","sell","forge","source","select","equip","learn","key","swap","paginate","hp","mp","field_note"]: ui.actions.clear()
 	ui.queue_redraw()
 
 func back_level():
@@ -735,6 +1076,7 @@ func feedback(kind):
 		if run.settings.shake: shake=.09 if kind=="hit" else .14
 
 func _process(dt):
+	lesson.advance(self,dt)
 	_pulse(dt)
 	sound.pause_cues(not pages.is_empty() or not live)
 	var group=-1
@@ -753,7 +1095,10 @@ func _process(dt):
 	scene_time+=dt
 	lasting-=dt
 	if run.message!="":
-		notify(run.message)
+		if page()=="master":
+			lesson.notice=run.message
+			lesson.notice_time=1.68
+		else: notify(run.message)
 		run.message=""
 	if not live and page()!="result":
 		# Title showcases the supplied axe. Selection and gameplay show actual loadout.
@@ -796,30 +1141,46 @@ func _physics_process(dt):
 	var pending=d.pending
 	var object_count=d.objects.size()
 	var weapon_before=d.combat.get("dropped_weapon")
+	var bridge_before=d.get("ember_drawbridge",false)
 	var energy=d.energy
 	danger=maxf(0,danger-dt)
 	var v=pad.move()
 	var sheet=run.tick(dt)
 	var move_speed:float=sheet.speed*(.75 if combat.state.get("web",0.)>0. else 1.)
+	if combat.abyss:move_speed*=combat.abyss.speed_scale()
+	var halted:bool=combat.procession and combat.rules.controlled("stun")
+	var rooted:bool=combat.procession and (halted or combat.rules.controlled("bind"))
+	if combat.procession:
+		if rooted or combat.rules.controlled("roll"):pad.presses.erase("roll")
+		if rooted:
+			pad.presses.erase("jump")
+			move_speed=0.
+			v=Vector3.ZERO
+		elif combat.rules.in_channel():move_speed*=.8
 	var slot=-1
+	var held_slot=-1
 	for i in 4:
-		if pad.presses.has("s"+str(i+1)):slot=i
-	var casting:=bool(combat.prepare_skill(dt,slot,pad.presses.has("ult"),v,pad.presses.has("attack"),pad.presses.has("roll")))
+		var key="s"+str(i+1)
+		if pad.presses.has(key):slot=i
+		if pad.active(key): held_slot=i
+	if halted:slot=-1
+	if combat.arts: combat.arts.held_slot=-1 if halted else held_slot
+	var casting:=not halted and bool(combat.prepare_skill(dt,slot,pad.presses.has("ult"),v,pad.presses.has("attack"),pad.presses.has("roll")))
 	var driver=combat.warrior if combat.warrior!=null else player
-	if not casting and driver.drive(dt,pad,move_speed,run.double_jump(),combat.state.dash<=0.):
+	if not casting and driver.drive(dt,pad,move_speed,run.double_jump(),combat.state.dash<=0. and not rooted):
 		sound.fx("roll")
 	d.roll_cd=player.roll_cooldown
 	var prev_hp=d.hp
 	world.tick(dt,player)
 	if d.hp<prev_hp:
 		if combat.arts:combat.arts.clear()
-		combat.state.cause="fall"
+		combat.state.cause="lava" if world.is_ember() else "fall"
 		feedback("hurt")
 	d.pos=player.position
 	d.face=player.face
 	if d.hp>0:
 		var down=pad.active("attack") or (not combat.warrior and pad.presses.has("attack"))
-		combat.tick(dt,down,slot,pad.presses.has("ult"))
+		combat.tick(dt,down and not halted,slot,pad.presses.has("ult") and not halted)
 	pad.presses.clear()
 	d.pos=player.position
 	if d.hp<=0:
@@ -841,7 +1202,7 @@ func _physics_process(dt):
 	if controller_time>.1 or d.objects.size()!=object_count:
 		controller_time=0
 		find_nearby()
-	if timeout>=12 or kills!=d.kills or gold!=d.gold or pending!=d.pending or object_count!=d.objects.size() or weapon_before!=d.combat.get("dropped_weapon"): save()
+	if bridge_before!=d.get("ember_drawbridge",false) or timeout>=12 or kills!=d.kills or gold!=d.gold or pending!=d.pending or object_count!=d.objects.size() or weapon_before!=d.combat.get("dropped_weapon"): save()
 
 ## Warm up shared prop and damage effects behind the opaque title panel.
 func warm_materials():
@@ -863,3 +1224,38 @@ func warm_materials():
 	sample.end(1./60.)
 	await RenderingServer.frame_post_draw
 	if is_instance_valid(warm): warm.queue_free()
+
+# First forest draw only. The title lacks the gameplay fog and water mirror.
+# Prime the health quad, the skill stroke and the instanced needle tips with
+# their real vertex formats. No actors, simulation ticks or readbacks.
+func _warm_forest_passes():
+	const Pine=preload("res://scripts/environment/tree_instance.gd")
+	var warm:=Node3D.new()
+	warm.name="ForestPrewarm"
+	arena.add_child(warm)
+	var sprigs:=Pine.sprigs(Pine.COUNTS[0])
+	var quad:=QuadMesh.new()
+	quad.size=Vector2.ONE*.00001
+	var health:=ShaderMaterial.new()
+	health.shader=preload("res://forest_skills/health.gdshader")
+	# Sample the lamp and each side beyond its 6.4 m reach at subpixel size.
+	for distance in [0.,7.,-7.]:
+		var strip:=MeshInstance3D.new()
+		strip.mesh=quad
+		strip.material_override=health
+		strip.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		warm.add_child(strip)
+		strip.global_position=player.global_position+Vector3.UP+Vector3.RIGHT*distance
+		var ink:=preload("res://forest_skills/ink.gd").new()
+		strip.add_child(ink)
+		ink.begin_frame()
+		ink.tri(Vector3.ZERO,Vector3.RIGHT*.001,Vector3.UP*.001,Color.TRANSPARENT)
+		ink.finish_frame()
+		var tips:=MultiMeshInstance3D.new()
+		tips.multimesh=sprigs
+		tips.material_override=world._landscape.trees.sprig_material
+		tips.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		tips.scale=Vector3.ONE*.0001
+		strip.add_child(tips)
+	await RenderingServer.frame_post_draw
+	if is_instance_valid(warm):warm.queue_free()

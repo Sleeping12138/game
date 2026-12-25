@@ -109,10 +109,10 @@ func run_test():
 	for i in 12:await physics_frame
 	var p:Vector3=await place(-3.5,11.5)
 	await leave_river(p)
-	# Seed 354, 340 m preset: jump a 0.9 m ledge, then test both sides of a 5.1 m cliff.
-	p=await place(22.5,-49.5)
+	# Seed 354, 480 m preset: jump a 0.9 m ledge, then test both sides of a 5.7 m cliff.
+	p=await place(14.5,117.5)
 	await jump(p,Vector3.LEFT,"09-jump")
-	p=await place(18.5,15.5)
+	p=await place(-130.5,-97.5)
 	move(Vector3.LEFT)
 	app.pad.touch(1,"jump",Vector2.ZERO)
 	var max_y:=p.y
@@ -133,7 +133,7 @@ func run_test():
 	check(app.combat.state.v3.get("clip","") in ["","Guard"],"attack recovers before descent")
 	check(hash(layout)==source,"attack keeps terrain unchanged")
 	check(not InputMap.has_action("dig") and not InputMap.has_action("place_block"),"no terrain editing actions")
-	p=await place(17.5,15.5)
+	p=await place(-131.5,-97.5)
 	move(Vector3.RIGHT)
 	var speed:=0.
 	for i in 90:

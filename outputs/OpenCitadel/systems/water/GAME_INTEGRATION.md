@@ -16,7 +16,7 @@
 
 ## 当前森林光照
 
-正式地图与独立预览共用「月色林地」光照，主光和环境光能量分别为 0.33 和 0.182。幽暗森林预设的水面反射强度为 0.50。高档开启太阳实时阴影和宽 480 像素的水面反射。保持原水体着色器。青蓝近雾根据相机到目标的距离偏移，具体数值见[环境设置](../../ENVIRONMENT.md)。[原光照](../../../../Docs/Screenshots/WaterGame/river.png) · [月色林地](../../../../Docs/Screenshots/WaterGame/moonlit-bridge.png)
+正式地图与独立预览共用「月色林地」光照，主光和环境光能量分别为 0.387 和 0.218。幽暗森林预设的水面反射强度为 0.45。高档开启太阳实时阴影和宽 480 像素的水面反射。保持原水体着色器。青蓝近雾根据相机到目标的距离偏移，具体数值见[环境设置](../../ENVIRONMENT.md)。[原光照](../../../../Docs/Screenshots/WaterGame/river.png) · [月色林地](../../../../Docs/Screenshots/WaterGame/moonlit-bridge.png)
 
 ## 接入位置
 

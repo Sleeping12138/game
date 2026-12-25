@@ -1,15 +1,18 @@
 extends Node3D
 ## Only the visual follows the visitor. The shop position and its services stay in the world.
+const Visitors = preload("res://scripts/world/floor_visitors.gd")
 const ACTOR = preload("res://assets/npc/traveling_merchant/traveling_merchant.glb")
 const IDLE_YAW := deg_to_rad(121.)
 var player: AnimationPlayer
+var model: Node3D
+var _traded := false
 var _visiting := false
 var _last_tick := 0.
 
-func _init():
+func _init(biome: String = ""):
 	name = "TravelingMerchant"
 	rotation.y = IDLE_YAW
-	var model := ACTOR.instantiate()
+	model = Visitors.scene(Visitors.SHOP, biome, ACTOR).instantiate()
 	add_child(model)
 	var pigment := ShaderMaterial.new()
 	pigment.shader = preload("res://scripts/world/warrior_master.gdshader")
@@ -38,19 +41,27 @@ func _init():
 func _ready():
 	player.animation_set_next(&"idle", &"idle")
 	player.animation_set_next(&"greet", &"idle")
+	if player.has_animation(&"trade"): player.animation_set_next(&"trade", &"idle")
 	player.play(&"idle")
 	player.advance(0.)
+
+# Queue one receipt gesture while the transaction menu has frozen the field.
+func traded():
+	_traded = player.has_animation(&"trade")
 
 func pose(clock: float, offset: Vector3):
 	var dt := clampf(clock - _last_tick, 0., .1)
 	_last_tick = clock
-	# Offer the flask as the visitor crosses the sanctuary. Re-arm outside the ring.
+	# Re-arm the greeting after the visitor has left the sanctuary.
 	var distance := offset.length_squared()
 	if not _visiting and distance < 3.6 * 3.6 and absf(offset.y) < 1.7:
 		_visiting = true
 		player.play(&"greet", .14)
 	elif distance > 4.2 * 4.2:
 		_visiting = false
+	if _traded:
+		_traded = false
+		if _visiting: player.play(&"trade", .12)
 	var target := IDLE_YAW
 	if _visiting:
 		# Ignore jitter directly under the NPC. The visual has no collision body.

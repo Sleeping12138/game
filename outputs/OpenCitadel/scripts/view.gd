@@ -80,22 +80,78 @@ func _forest_quality(tier: int):
 		camera.projection=Camera3D.PROJECTION_PERSPECTIVE
 		reset_camera()
 	_forest_light(ALPINE_DISTANCE if alpine else FOLLOW_DISTANCE, tier == World.Quality.HIGH)
+	if world.is_ember():
+		var env: Environment = camera.environment
+		env.background_color=Color("181323")
+		env.ambient_light_color=Color("b9b4e2")
+		env.ambient_light_energy=.43
+		env.fog_light_color=Color("281d35")
+		env.fog_depth_begin=ALPINE_DISTANCE+6.
+		env.fog_depth_end=ALPINE_DISTANCE+28.
+		env.fog_density=.88
+		_sun.light_color=Color("ffcc8a")
+		_sun.light_energy=.62
+		_sun.shadow_enabled=false
+		player.lamp.light_color=Color("ffbe72")
+		player.lamp.omni_range=3.7
+		player.lamp.light_energy=1.6
+	elif world.is_crimson():
+		var env: Environment = camera.environment
+		env.background_color=Color("0e0816")
+		env.ambient_light_color=Color("c0aada")
+		env.ambient_light_energy=.45
+		env.fog_light_color=Color("531938")
+		env.fog_depth_begin=ALPINE_DISTANCE+3.5
+		env.fog_depth_end=ALPINE_DISTANCE+23.
+		env.fog_density=.90
+		_sun.light_color=Color("ff7874")
+		_sun.light_energy=.65
+		_sun.shadow_enabled=false
+		player.lamp.light_color=Color("ffba8c")
+		player.lamp.omni_range=4.1
+		player.lamp.light_energy=1.94
+	elif world.is_azure():
+		var env: Environment = camera.environment
+		env.background_color=Color("020916")
+		env.ambient_light_color=Color("92c8ff")
+		env.ambient_light_energy=.32
+		env.fog_light_color=Color("071e39")
+		env.fog_depth_begin=ALPINE_DISTANCE+4.
+		env.fog_depth_end=ALPINE_DISTANCE+30.
+		env.fog_density=.97
+		_sun.light_color=Color("9fdaff")
+		_sun.light_energy=.38
+		_sun.shadow_enabled=false
+		player.lamp.light_color=Color("ffe6a9")
+		player.lamp.omni_range=3.8
+		player.lamp.light_energy=1.85
+	elif alpine:
+		var forest:Environment=camera.environment
+		forest.ambient_light_color=Color("75a9cd")
+		forest.ambient_light_energy=.245
+		forest.fog_light_color=Color("1e516f")
+		forest.fog_depth_begin=ALPINE_DISTANCE+1.4
+		forest.fog_depth_end=ALPINE_DISTANCE+28.
+		forest.fog_density=.83
+		_sun.light_color=Color("bcdffb")
+		_sun.light_energy=.471
+		_sun.shadow_opacity=.66
 	resize()
 
 # 月色林地 · Fog and shadow limits are camera-relative. Match the basin's distances
 # from the subject even when looking across the mountain terrain.
 func _forest_light(distance: float, shadows: bool):
 	var shift := distance - BASIN_DISTANCE
-	_sun.light_color = Color("95bbff")
-	_sun.light_energy = .33
+	_sun.light_color = Color("a8d4fa")
+	_sun.light_energy = .387
 	_sun.directional_shadow_max_distance = 48. + shift
 	_sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
 	_sun.shadow_opacity = .72
 	_sun.shadow_enabled = shadows
 	var env: Environment = camera.environment
 	env.background_color = Color("3c576d")
-	env.ambient_light_color = Color("7996de")
-	env.ambient_light_energy = .182
+	env.ambient_light_color = Color("819adb")
+	env.ambient_light_energy = .218
 	env.fog_enabled = true
 	env.fog_mode = Environment.FOG_MODE_DEPTH
 	env.fog_light_color = Color("365670")
@@ -103,8 +159,8 @@ func _forest_light(distance: float, shadows: bool):
 	env.fog_depth_begin = 29. + shift
 	env.fog_density = .42
 	if _forest_view:
-		env.fog_light_color=Color("628a9c")
-		env.fog_depth_begin=distance+1.8
+		env.fog_light_color=Color("4a748a")
+		env.fog_depth_begin=distance+2.6
 		env.fog_depth_end=distance+32.
 		env.fog_density=.78
 
@@ -146,7 +202,7 @@ func reset_stage():
 	follow(1,true)
 
 func reset_camera():
-	_yaw=FOREST_YAW if _forest_view else 0.
+	_yaw=FOREST_YAW if _forest_view and not world.is_crimson() and not world.is_ember() else 0.
 	_tilt=0.
 	pad.view_axes=Basis(Vector3.UP,_yaw)*Controls.DEFAULT_VIEW
 	set_zoom(1.)
@@ -171,16 +227,23 @@ func _sync_lens():
 
 # Use the same horizontal axes for movement, foreground probes and the camera.
 func follow(dt:float,snap=false):
+	if world and world.is_ember() and player.lamp.light_energy<3.:
+		# Preserve the hero's normal hurt/ultimate flashes.
+		var glow:float=world.ember_warmth(player.position)
+		player.lamp.light_color=Color("f6dfd0").lerp(Color("ff9a43"),glow)
+		player.lamp.light_energy=1.63+glow*(.84+.09*sin(world.d.elapsed*4.))
 	if world and world.d.get("nightmare",false):
 		var final_phase:bool=world.d.locked and world.d.enemies.get("morgas",{}).get("phase",0)==4
 		if final_phase or _fury_dim>0.:
 			var goal:=1. if final_phase else 0.
 			_fury_dim=goal if snap else move_toward(_fury_dim,goal,dt*.65)
-			_sun.light_energy=lerpf(.33,.225,_fury_dim)
-			camera.environment.ambient_light_energy=lerpf(.182,.14,_fury_dim)
+			_sun.light_energy=lerpf(.387,.225,_fury_dim)
+			camera.environment.ambient_light_energy=lerpf(.218,.14,_fury_dim)
 	var p:Vector3=player.position
 	var target:=p+Vector3.UP*.66
 	var alpine:bool=world and not world.relief.is_empty()
+	var cavern:bool=alpine and world.is_terraced()
+	if cavern and player.in_water(): p.y=maxf(p.y,-.60)
 	if snap: _footing=p.y
 	var back:Vector3=pad.view_axes.z
 	var pitch:=38.
@@ -190,7 +253,8 @@ func follow(dt:float,snap=false):
 		if player.is_on_floor(): _footing=p.y
 		target.y=clampf(lerpf(_footing,p.y,.32),p.y-.86,p.y+.48)+.77
 		var lift:=smoothstep(1.,34.,target.y)
-		pitch=lerpf(FOREST_PITCH,42.,lift)
+		var base_pitch:=34. if world.is_ember() else (32. if world.is_crimson() else FOREST_PITCH)
+		pitch=lerpf(base_pitch,42.,lift)
 		clearance=22.
 		target.y+=.62
 		for metres in [2.,3.5,6.,9.,13.,18.,21.,24.,27.,30.,34.,38.]:
@@ -200,10 +264,57 @@ func follow(dt:float,snap=false):
 			if metres>=9.:
 				var side:Vector3=pad.view_axes.x*3.
 				y=maxf(y,maxf(world.ground(probe-side),world.ground(probe+side)))
+			# The cutaway rock above the cave walkways must not push the
+			# camera into a top-down view when the player faces a wall.
+			if cavern and y>=6.:
+				y=minf(y,1.65+target.y)
 			if y>target.y:
 				var margin:=clampf(metres*.14,.36,2.1)
 				clearance=maxf(clearance,minf(69.,rad_to_deg(atan2(y-target.y+margin,metres))))
-		if terrain_zoom:camera.size=lerpf(camera.size,(FOREST_SPAN+lift*2.5)*_zoom,blend)
+		if not cavern:
+			# The forest lens sits 60 m from its target. On a low pitch a
+			# distant ridge can intersect the last 18 m of the view ray.
+			# Stop lifting once the camera is in front of that ridge.
+			for metres in range(40,57,2):
+				var edge:=rad_to_deg(acos((metres-1.5)/ALPINE_DISTANCE))
+				if clearance>=edge:break
+				var summit:float=world.ground(p+back*metres)
+				if summit>target.y:
+					clearance=maxf(clearance,minf(edge,rad_to_deg(atan2(summit-target.y+2.1,metres))))
+		var span:float=((17.2 if world.is_crimson() or world.is_ember() else FOREST_SPAN)+lift*2.5)*_zoom
+		if world.is_ember():
+			var heart:Vector3=world.d.layout.boss
+			var gap:float=Vector2(p.x-heart.x,p.z-heart.z).length()
+			var weight:=1.-smoothstep(9.,24.,gap)
+			if world.d.locked:
+				# Centre the seal between the health bar and the player's skill bar.
+				target=target.lerp(heart+Vector3.UP*1.31,.86)
+				pitch=maxf(39.,pitch)
+				span=maxf(span,22.15*_zoom)
+			elif weight>0.:
+				target=target.lerp(heart+Controls.FORWARD*3.4+Vector3.UP*4.91,.78*weight)
+				span+=9.25*weight*_zoom
+			else:
+				var overlook:=0.
+				var at:=Vector2(p.x,p.z)
+				for place in ["forge","master","cache_a","shop","altar","cache_c","quay","depot","shaft"]:
+					var site=world.d.layout.districts[place]
+					overlook=maxf(overlook,1.-smoothstep(5.,13.,at.distance_to(site)))
+				target+=Vector3.UP*overlook*1.69
+				span+=3.28*overlook*_zoom
+		if world.d.get("locked",false) and world.d.layout.get("abyss",false):
+			# Keep both the heart and the player's escape route below the boss bar.
+			# Respect camera orbit. Only the field of view and focal point ease out.
+			var heart:Vector3=world.d.layout.boss
+			var gap:=Vector2(target.x-heart.x,target.z-heart.z).length()
+			target=target.lerp(heart+Vector3.UP*2.62,.46)
+			span=maxf(span,13.75+gap*.47)
+		if world.is_crimson() and world.d.choices.has("court_room"):
+			span=8.6*_zoom
+			pitch=37.
+			clearance=26.
+			target=target.lerp(world.CrimsonPaint.Secrets.ROOMS[world.d.choices.court_room][1]+Vector3.UP*1.03,.52)
+		if terrain_zoom:camera.size=lerpf(camera.size,span,blend)
 		_sync_lens()
 	# Apply the drag immediately, but ease automatic changes in terrain height.
 	_pitch=lerpf(_pitch,pitch,blend)

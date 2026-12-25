@@ -1,0 +1,13 @@
+[gd_resource type="ShaderMaterial" format=3]
+[ext_resource type="Shader" path="res://moon/wood.gdshader" id="1"]
+[ext_resource type="Texture2D" path="res://moon/MoonColour.png" id="2"]
+[ext_resource type="Texture2D" path="res://moon/MoonTangent.png" id="3"]
+[ext_resource type="Texture2D" path="res://moon/MoonORM.png" id="4"]
+[ext_resource type="Texture2D" path="res://moon/Needles.png" id="5"]
+[resource]
+shader = ExtResource("1")
+shader_parameter/pigment = ExtResource("2")
+shader_parameter/relief = ExtResource("3")
+shader_parameter/surface = ExtResource("4")
+shader_parameter/evergreen = true
+shader_parameter/cut = ExtResource("5")

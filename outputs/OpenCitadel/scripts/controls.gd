@@ -2,7 +2,7 @@ extends RefCounted
 
 const DEFAULT = {"up":KEY_W,"left":KEY_A,"down":KEY_S,"right":KEY_D,"attack":KEY_J,"jump":KEY_K,"roll":KEY_L,
 	"s1":KEY_U,"s2":KEY_I,"s3":KEY_O,"s4":KEY_P,"ult":KEY_SPACE,"use":KEY_E,"hp":KEY_1,"mp":KEY_2,
-	"bag":KEY_TAB,"map":KEY_M,"stats":KEY_C,"pause":KEY_ESCAPE}
+	"bag":KEY_TAB,"map":KEY_M,"stats":KEY_C,"skills":KEY_G,"pause":KEY_ESCAPE}
 const LABEL=preload("res://i18n/zh_cn.gd").ACTIONS
 const RIGHT = Vector3(-0.70710678,0,-0.70710678)
 const FORWARD = Vector3(-0.70710678,0,0.70710678)

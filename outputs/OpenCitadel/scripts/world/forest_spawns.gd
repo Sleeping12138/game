@@ -5,7 +5,9 @@ const Grid = preload("res://scripts/world/highlands.gd")
 const Basin = preload("res://scripts/world/watershed.gd")
 const N := Grid.N
 const ARENA_HALF := 8.8
-const FIELD_COUNT := 180 # Excludes Morgas and temporary summons.
+const LEGACY_COUNT := 180
+const FIELD_COUNT := LEGACY_COUNT*2 # Excludes Morgas and temporary summons.
+const Settings=preload("res://scripts/world/terrain_settings.gd")
 const FIELD_CHESTS := ["oath_0","oath_1","oath_2"]
 const CHEST_GAP := 40
 const ORIGINAL_COUNT := 48
@@ -23,7 +25,8 @@ const ESCORTS := {
 	"broodmother":["venom_spider","toxic_mushroom","venom_spider"],
 	"stone_giant":["old_treant","giant_hornet","old_treant"]
 }
-const MIST_COUNT := 6
+const CAMP_ORDER := GUARDIANS + ELITES
+const MIST_COUNT := 6 # Per original 340 m forest.
 const GROUPS := [
 	["goblin_matron", "goblin_guard"],
 	["briar_rider"], ["broodmother"], ["stone_giant"], ["cursed_bear"], ["bell_keeper"],
@@ -56,7 +59,16 @@ var spawns := []
 var group := 0
 var mixed_patrols := false
 var spacing := 15
+var _dense:bool
 var taken := {}
+var field_target:=FIELD_COUNT
+
+static func population(layout:Dictionary)->int:
+	return roundi(LEGACY_COUNT*Settings.area_factor(layout.get("terrain",{})))
+
+func _init(dense:=false):
+	_dense=dense
+	if dense:spacing=PATROL_GAP
 
 func _pos(i:int) -> Vector3:
 	return Vector3(Grid.x_of(i)+.5,height[i],Grid.z_of(i)+.5)
@@ -150,10 +162,13 @@ func _habitat(i:int, biome:String) -> String:
 	return "grove"
 
 func _candidates(layout:Dictionary):
+	# The normal nine samples per parcel can miss entire terraces on
+	# compact ridges. On a second pass check every metre of the same map.
+	var offsets:=range(-4,4) if _dense else [-3,0,2]
 	for t in layout.tiles:
 		if t.kind!="field": continue
-		for z in [-3,0,2]:
-			for x in [-3,0,2]:
+		for z in offsets:
+			for x in offsets:
 				var i:int=Grid.at(t.pos)+x+z*N
 				if _pos(i).length_squared()<22.*22. or not _clear(i): continue
 				sites.all.append(i)
@@ -263,7 +278,7 @@ func _choose(kinds:Array) -> bool:
 		if first in HABITATS[key]: return _camp(kinds,key)
 	return false
 
-func _groves(layout:Dictionary):
+func finish_groves(layout:Dictionary):
 	# Exclude only optional trees from the occupied cells. Neither the terrain
 	# nor encounter positions depend on the configured vegetation density.
 	for t in layout.tiles:
@@ -299,25 +314,26 @@ func _nightmare(layout:Dictionary, objects:Dictionary) -> bool:
 	for o in objects.values():
 		if o.kind in ["chest","altar","shop","forge","wall"]:
 			_disk(occupied,Grid.at(o.pos),15)
-	# The original four blessing holders retain their IDs. Only the second
-	# wave has the two independent elite camps, without new blessings.
-	for wave in 2:
-		for kind:String in (GUARDIANS if wave==0 else ELITES):
-			var cells:=_formation(sites[ELITE_SITES[kind]],3,3)
-			if cells.is_empty(): return false
-			var chest_cell:int=cells.pop_back()
-			_disk(reserved,chest_cell,2)
-			var ids:Array[String]=[]
-			group+=1
-			for j in cells.size():
-				_add(kind if j==0 else ESCORTS[kind][j-1],cells[j])
-				ids.append(spawns.back().id)
-			if wave==0: layout.guardians[kind]=ids[0]
-			var chest:="camp_%02d"%layout.camps.size()
-			objects[chest]={"kind":"chest","pos":_pos(chest_cell),"used":false,"group":chest,"guards":ids.duplicate()}
-			layout.camps.append({"pos":_pos(cells[0]),"ids":ids,"chest":chest})
+	# Every full cycle repeats the original species mix. Only the first
+	# four camps own the shrine blessings, regardless of map area.
+	var factor:=Settings.area_factor(layout.terrain)
+	for index in roundi(CAMP_ORDER.size()*factor):
+		var kind:String=CAMP_ORDER[index%CAMP_ORDER.size()]
+		var cells:=_formation(sites[ELITE_SITES[kind]],3,3)
+		if cells.is_empty(): return false
+		var chest_cell:int=cells.pop_back()
+		_disk(reserved,chest_cell,2)
+		var ids:Array[String]=[]
+		group+=1
+		for j in cells.size():
+			_add(kind if j==0 else ESCORTS[kind][j-1],cells[j])
+			ids.append(spawns.back().id)
+		if index<GUARDIANS.size(): layout.guardians[kind]=ids[0]
+		var chest:="camp_%02d"%layout.camps.size()
+		objects[chest]={"kind":"chest","pos":_pos(chest_cell),"used":false,"group":chest,"guards":ids.duplicate()}
+		layout.camps.append({"pos":_pos(cells[0]),"ids":ids,"chest":chest})
 	var trails:Array=sites.all.filter(func(i): return roadside[i]!=0)
-	for n in MIST_COUNT:
+	for n in roundi(MIST_COUNT*factor):
 		# Four clear spokes leave space to evade the two opposing attackers.
 		var cells:=_formation(trails,2,4)
 		if cells.is_empty(): return false
@@ -339,6 +355,10 @@ func _encounters(layout:Dictionary, objects:Dictionary, nightmare:bool) -> bool:
 	for kinds in GROUPS:
 		if nightmare and kinds[0] in ELITES: continue
 		if not _choose(kinds): return false
+	if not nightmare:
+		var extra:=roundi((Settings.area_factor(layout.get("terrain",{}))-1.)*ELITES.size())
+		for i in extra:
+			if not _choose([ELITES[i]]):return false
 	# Keep the original v7 seats and IDs stable for a given terrain seed.
 	while spawns.size()<ORIGINAL_COUNT:
 		var key:String=HABITATS.keys()[rng.randi_range(0,HABITATS.size()-1)]
@@ -366,10 +386,10 @@ func _patrols(layout:Dictionary, arrival:Vector3, enemies:Dictionary) -> bool:
 	_reserve_camps(layout,arrival,enemies,PATROL_GAP)
 	# The two existing fork encounters remain isolated. Add life to the
 	# far side of the starting clearing, then spread out across biomes.
-	if spawns.size()<FIELD_COUNT: _tutorial("venom_spider",Vector3(.5,0,-12.5))
-	if spawns.size()<FIELD_COUNT: _tutorial("giant_hornet",Vector3(13.5,0,-12.5))
+	if spawns.size()<field_target: _tutorial("venom_spider",Vector3(.5,0,-12.5))
+	if spawns.size()<field_target: _tutorial("giant_hornet",Vector3(13.5,0,-12.5))
 	var biomes:=HABITATS.keys()
-	while spawns.size()<mini(FIELD_COUNT,FIRST_PATROLS):
+	while spawns.size()<mini(field_target,FIRST_PATROLS):
 		var key:String=biomes[spawns.size()%biomes.size()]
 		var kinds:Array=HABITATS[key]
 		if not _camp([kinds[rng.randi_range(0,kinds.size()-1)]],key): break
@@ -382,11 +402,11 @@ func _outposts(layout:Dictionary, arrival:Vector3, enemies:Dictionary) -> bool:
 	# Only tighten the gaps on cramped maps. Keep the player, facilities
 	# and elites clear on every pass, even on the old 240 m landscape.
 	for gap:int in CAMP_GAPS:
-		if spawns.size()>=FIELD_COUNT: break
+		if spawns.size()>=field_target: break
 		_reserve_camps(layout,arrival,enemies,gap)
 		if gap==CAMP_GAPS[0]:
 			_tutorial("moss_slime",Vector3(-13.5,0,-11.5))
-			if spawns.size()<FIELD_COUNT: _tutorial("goblin_guard",Vector3(13.5,0,-11.5))
+			if spawns.size()<field_target: _tutorial("goblin_guard",Vector3(13.5,0,-11.5))
 			if mixed_patrols:
 				var outskirts:Array=sites.all.filter(func(i):
 					var dist:=_pos(i).distance_to(layout.boss)
@@ -397,7 +417,7 @@ func _outposts(layout:Dictionary, arrival:Vector3, enemies:Dictionary) -> bool:
 					var pack:=["cursed_raven","forest_wolf","forest_wolf","old_treant"]
 					for j in mini(pack.size(),patrol.size()): _add(pack[j],patrol[j])
 		_scatter()
-	return spawns.size()==FIELD_COUNT
+	return spawns.size()==field_target
 
 func _scatter():
 	var routes:=[]
@@ -410,7 +430,7 @@ func _scatter():
 			if roadside[i]: routes.append(i)
 			else: forest.append(i)
 	for pool in [routes,forest]:
-		while not pool.is_empty() and spawns.size()<FIELD_COUNT:
+		while not pool.is_empty() and spawns.size()<field_target:
 			# Deterministic sampling without replacement or a global shuffle.
 			var slot:=rng.randi_range(0,pool.size()-1)
 			var i:int=pool[slot]
@@ -422,7 +442,7 @@ func _scatter():
 			if mixed_patrols:
 				# Spokes share a clear retreat to the centre even on steep hillsides.
 				var deep:=_pos(i).length()>64.
-				var cap:=mini(FIELD_COUNT-spawns.size(),rng.randi_range(3,5) if deep else rng.randi_range(2,3))
+				var cap:=mini(field_target-spawns.size(),rng.randi_range(3,5) if deep else rng.randi_range(2,3))
 				var cells:=[i]
 				var start:=rng.randi_range(0,3)
 				for n in 4:
@@ -434,7 +454,7 @@ func _scatter():
 				for j in cells.size(): _add(kinds[(pick+j)%kinds.size()],cells[j])
 				continue
 			var partner:=-1
-			if spawns.size()+1<FIELD_COUNT and rng.randf()<.65:
+			if spawns.size()+1<field_target and rng.randf()<.65:
 				var first:=rng.randi_range(0,3)
 				for n in 4:
 					var delta:int=Grid.DIR[(first+n)%4]
@@ -496,13 +516,14 @@ func _field_chests(layout:Dictionary, objects:Dictionary) -> bool:
 	return true
 
 func reinforce(layout:Dictionary, objects:Dictionary, arrival:Vector3, enemies:Dictionary) -> void:
+	field_target=population(layout)
 	var boss:Dictionary={}
 	for s in layout.spawns:
 		taken[s.id]=true
 		group=maxi(group,s.get("group",0))
 		if s.kind=="morgas": boss=s
 		else: spawns.append(s)
-	if spawns.size()>=FIELD_COUNT: return
+	if spawns.size()>=field_target: return
 	_survey(layout,objects,false)
 	_flood(Grid.at(layout.spawn))
 	_candidates(layout)
@@ -512,6 +533,7 @@ func reinforce(layout:Dictionary, objects:Dictionary, arrival:Vector3, enemies:D
 	layout.spawns=spawns
 
 func populate(layout:Dictionary, objects:Dictionary, fresh:=true, arrival:=Vector3.INF, nightmare:=true) -> bool:
+	field_target=population(layout)
 	mixed_patrols=fresh and nightmare
 	rng.seed=int(layout.tiles[0].seed)^0x13fada
 	_survey(layout,objects,fresh)
@@ -522,7 +544,7 @@ func populate(layout:Dictionary, objects:Dictionary, fresh:=true, arrival:=Vecto
 		# Never reroll a saved landscape or strand the player without a boss.
 		push_warning("Old field has room for only %d forest enemies before the shrine"%spawns.size())
 	elif not _patrols(layout,arrival,{}):
-		if fresh and not layout.get("fallback",false): return false
+		if fresh and (not layout.get("fallback",false) or not _dense): return false
 		push_warning("Preserved terrain, found room for %d field enemies"%spawns.size())
 	var center:Vector3=layout.boss
 	if Vector2(arrival.x-center.x,arrival.z-center.z).length()<2.5:
@@ -530,6 +552,5 @@ func populate(layout:Dictionary, objects:Dictionary, fresh:=true, arrival:=Vecto
 	spawns.append({"id":"morgas","kind":"morgas","pos":center,"group":group+1})
 	if fresh:
 		if not _field_chests(layout,objects): return false
-		_groves(layout)
 	layout.spawns=spawns
 	return true

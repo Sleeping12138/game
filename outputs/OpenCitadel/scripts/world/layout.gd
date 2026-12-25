@@ -5,6 +5,7 @@ const Watershed = preload("res://scripts/world/watershed.gd")
 const Settings=preload("res://scripts/world/terrain_settings.gd")
 const Highlands=preload("res://scripts/world/highlands.gd")
 const Forest = preload("res://scripts/world/forest_spawns.gd")
+const Statues = preload("res://scripts/world/statue_sites.gd")
 const VERSION = 7
 var config:Dictionary
 const OpenLand = preload("res://scripts/world/open_land.gd")
@@ -51,7 +52,7 @@ func _dress():
 				_object("letter",p,"letter")
 				_object("chest",p+t.normal*2.4,"vault",{"group":"vault"})
 
-func generate(seed_value: int, options=null, nightmare:=true) -> Dictionary:
+func generate(seed_value: int, options=null, nightmare:=true, first_floor:=true) -> Dictionary:
 	var resource=options if options!=null else Settings.preset(int(ProjectSettings.get_setting("terrain/preset",4)))
 	config=resource.values()
 	if config.world_seed>0:seed_value=config.world_seed
@@ -76,12 +77,60 @@ func generate(seed_value: int, options=null, nightmare:=true) -> Dictionary:
 			var basin=Watershed.new()
 			basin.river_width=config.river_width
 			basin.lake_density=config.lake_density
+			basin.area_factor=Settings.area_factor(config)
 			basin.apply(layout,objects)
-			if Highlands.new().build(layout,objects,config) and Forest.new().populate(layout,objects,true,Vector3.INF,nightmare):
+			var forest:Forest
+			var terrain:=Highlands.new()
+			if terrain.build(layout,objects,config):
+				forest=_place_encounters(layout,nightmare)
+			if forest:
+				# Only actual trees survive as obstacles in the playable layout.
+				for tile in tiles:
+					if tile.has("block") and not tile.has("prop"):
+						tile.erase("block")
+				if first_floor:
+					# Search the actual forest, not the invisible placeholders that
+					# maintain the old spawn stream. Carry over reserved paths.
+					var clearings:=Forest.new()
+					clearings._survey(layout,objects,true)
+					clearings._flood(Highlands.at(layout.spawn))
+					clearings.reserved=forest.reserved
+					forest=clearings
+					Statues.scatter(forest,layout,objects,terrain)
+				forest.finish_groves(layout)
 				return layout
 		failed.append(rng.seed)
 	push_error("Invalid fallback "+str(seed_value))
 	return {}
+
+# Preserve the sparse pass and its random stream on every existing success.
+# Only a complete plan may commit camps, guarded chests or fog to the map.
+func _place_encounters(layout:Dictionary,nightmare:bool) -> Forest:
+	for dense in [false,true]:
+		var forest:=Forest.new(dense)
+		var draft:=layout.duplicate()
+		var props:=objects.duplicate()
+		if forest.populate(draft,props,true,Vector3.INF,nightmare):
+			layout.merge(draft,true)
+			objects=props
+			return forest
+	return null
+
+# Loaded v7 layouts may already be cached for saving. Copy only the changed
+# parcels and their containers, leaving biome, terrain and gameplay data intact.
+static func without_field_columns(layout:Dictionary) -> Dictionary:
+	var result:=layout
+	for i in layout.tiles.size():
+		var tile:Dictionary=layout.tiles[i]
+		if tile.get("prop","")!="ruin":continue
+		if is_same(result,layout):
+			result=layout.duplicate()
+			result.tiles=layout.tiles.duplicate()
+		var cleared:=tile.duplicate()
+		cleared.erase("prop")
+		cleared.erase("block")
+		result.tiles[i]=cleared
+	return result
 
 static func valid(layout: Dictionary, speed = 5.0, jump = 8.0, gravity = 20.0) -> bool:
 	if layout.has("terrain"):return layout.validation.ok

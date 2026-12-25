@@ -32,7 +32,7 @@ func release(e:Dictionary,reset_pose:bool=false):
 	e.glide=0.
 	if reset_pose:
 		e.stun=0.
-		e.lift=Stats.TYPES[e.kind].get("lift",0.)
+		e.lift=Stats.stats(e.kind).get("lift",0.)
 		e.poise=100.
 		e.guard_break=0.
 		c.rules.sync_air_shape(e)
@@ -160,10 +160,10 @@ func advance(e:Dictionary,dt:float)->bool:
 
 func pose(e:Dictionary,model):
 	if e.guard_break>0.:
-		var height:float=Stats.TYPES[e.kind].h*Stats.visual_scale(e.kind)
+		var height:float=Stats.visual_top(e.kind,Stats.stats(e.kind).h)
 		c.fx.arc(e.pos+UP*(e.lift+height+.29),.48,.08,c.fx.STEEL,e.face.rotated(UP,e.clock*9.),3.9)
 	if e.down<=0.: return
 	var k:=smoothstep(0.,.16,e.down)
 	model.figure.rotation.x+=k*1.41
-	model.figure.position.y+=k*Stats.TYPES[e.kind].r*Stats.visual_scale(e.kind)*.8
+	model.figure.position.y+=k*Stats.stats(e.kind).r*Stats.visual_scale(e.kind)*.8
 	model.bar.position.y*=1.-k*.4

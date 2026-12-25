@@ -1,0 +1,383 @@
+{
+  "format": "maneki-vfx/0",
+  "name": "abyss_wick",
+  "space": "2d",
+  "duration": 0.5,
+  "style": "矿渊.style.json",
+  "palette": {
+    "core": "#fffde7",
+    "accent": "#dffdd4",
+    "primary": "#58fabe",
+    "secondary": "#19a88e",
+    "dark": "#174460"
+  },
+  "preview": {
+    "extent": 229,
+    "center": [
+      0,
+      0
+    ],
+    "background": "#102039"
+  },
+  "events": [
+    {
+      "type": "cue",
+      "name": "contact",
+      "at": 0.0
+    }
+  ],
+  "layers": [
+    {
+      "id": "chips",
+      "type": "burst",
+      "role": "debris",
+      "start": 0.026,
+      "count": 10,
+      "seed": 68,
+      "direction": [
+        0,
+        -1,
+        0
+      ],
+      "spread": 0.44,
+      "speed": [
+        184,
+        496
+      ],
+      "drag": 1.5,
+      "gravity": -180,
+      "lifetime": [
+        0.22,
+        0.411
+      ],
+      "size": [
+        15,
+        23
+      ],
+      "shape": "diamond",
+      "size_over_life": [
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          0.7
+        ]
+      ],
+      "alpha_over_life": [
+        [
+          0,
+          1
+        ],
+        [
+          0.9,
+          1
+        ],
+        [
+          1,
+          0
+        ]
+      ],
+      "color": [
+        [
+          0,
+          "$primary"
+        ],
+        [
+          0.5,
+          "$primary"
+        ],
+        [
+          0.5,
+          "$secondary"
+        ],
+        [
+          1,
+          "$secondary"
+        ]
+      ],
+      "emission": 1.0,
+      "blend": "mix",
+      "aspect": [
+        1.31,
+        2.031
+      ],
+      "orient": "velocity"
+    },
+    {
+      "id": "puffs",
+      "type": "burst",
+      "role": "smoke",
+      "start": 0.162,
+      "count": 6,
+      "seed": 22,
+      "life": 0.0,
+      "emit_shape": "ring",
+      "emit_size": [
+        61,
+        0,
+        0
+      ],
+      "radial": 1,
+      "speed": [
+        90,
+        140
+      ],
+      "drag": 3,
+      "gravity": -278,
+      "lifetime": [
+        0.198,
+        0.319
+      ],
+      "size": [
+        39,
+        77
+      ],
+      "shape": "smoke",
+      "size_over_life": [
+        [
+          0,
+          0.8
+        ],
+        [
+          0.5,
+          1
+        ],
+        [
+          1,
+          1.1
+        ]
+      ],
+      "alpha_over_life": [
+        [
+          0,
+          1
+        ],
+        [
+          0.4,
+          1
+        ],
+        [
+          1,
+          0
+        ]
+      ],
+      "color": "$primary",
+      "emission": 1.0,
+      "blend": "mix"
+    },
+    {
+      "id": "sparks",
+      "type": "burst",
+      "role": "sparks",
+      "start": 0.0834,
+      "count": 12,
+      "seed": 80,
+      "emit_shape": "ring",
+      "emit_size": [
+        51,
+        0,
+        0
+      ],
+      "radial": 1,
+      "speed": [
+        743,
+        992
+      ],
+      "drag": 6,
+      "gravity": -79.2,
+      "lifetime": [
+        0.161,
+        0.316
+      ],
+      "size": [
+        21,
+        28
+      ],
+      "stretch": 0.0,
+      "shape": "spark",
+      "size_over_life": [
+        [
+          0,
+          1
+        ],
+        [
+          0.5,
+          1
+        ],
+        [
+          0.5,
+          0.65
+        ],
+        [
+          1,
+          0.65
+        ]
+      ],
+      "alpha_over_life": [
+        [
+          0,
+          1
+        ],
+        [
+          0.85,
+          1
+        ],
+        [
+          1,
+          0
+        ]
+      ],
+      "color": [
+        [
+          0,
+          "$core"
+        ],
+        [
+          0.35,
+          "$core"
+        ],
+        [
+          0.35,
+          "$accent"
+        ],
+        [
+          1,
+          "$accent"
+        ]
+      ],
+      "emission": 1.0,
+      "blend": "mix"
+    },
+    {
+      "id": "star",
+      "type": "sprite",
+      "role": "core",
+      "start": 0.0,
+      "life": 0.25,
+      "rotation": 0,
+      "size": {
+        "curve": [
+          [
+            0,
+            212
+          ],
+          [
+            0.45,
+            143.73600000000002
+          ],
+          [
+            0.8,
+            74.41199999999999
+          ]
+        ],
+        "ease": "hold"
+      },
+      "material": {
+        "nodes": [
+          {
+            "id": "long",
+            "op": "shape",
+            "shape": "star",
+            "points": 4,
+            "radius": 0.9,
+            "thickness": 0.46,
+            "softness": 0.0
+          },
+          {
+            "id": "turn",
+            "op": "uv_transform",
+            "rotate": 45.0
+          },
+          {
+            "id": "short",
+            "op": "shape",
+            "uv": "turn",
+            "shape": "star",
+            "points": 4,
+            "radius": 0.516,
+            "thickness": 0.45,
+            "softness": 0.0
+          },
+          {
+            "id": "body",
+            "op": "math",
+            "fn": "max",
+            "a": "long",
+            "b": "short"
+          },
+          {
+            "id": "p",
+            "op": "polar"
+          },
+          {
+            "id": "r01",
+            "op": "remap",
+            "in": "p.y",
+            "from": [
+              0.0,
+              0.9
+            ],
+            "to": [
+              0,
+              1
+            ]
+          },
+          {
+            "id": "steps",
+            "op": "posterize",
+            "in": "r01",
+            "steps": 3
+          },
+          {
+            "id": "ramp",
+            "op": "gradient_map",
+            "in": "steps",
+            "gradient": [
+              [
+                0,
+                "$core"
+              ],
+              [
+                0.5,
+                "$accent"
+              ],
+              [
+                1,
+                "$primary"
+              ]
+            ]
+          }
+        ],
+        "color": "ramp",
+        "alpha": "body",
+        "emission": 1.0,
+        "blend": "mix"
+      },
+      "scale": [
+        0.72,
+        1.52
+      ],
+      "position": {
+        "curve": [
+          [
+            0,
+            [
+              0,
+              0
+            ]
+          ],
+          [
+            1,
+            [
+              0,
+              -72
+            ]
+          ]
+        ],
+        "ease": "out"
+      }
+    }
+  ]
+}

@@ -82,7 +82,7 @@ func rapid(t,beats):
 		break
 	clip(CUT_A,at)
 	level_cut(.84+.20*cos(10.*t),.67 if t>.61 and t<.98 else .13)
-func sample(s,keep):
+func sample(s,keep,growth=null):
 	var t=s.t
 	var air=not s.on_land()
 	var spin=0.
@@ -92,14 +92,22 @@ func sample(s,keep):
 			# Squat, reach out from the shoulder and keep the edge level on the way up.
 			clip(CUT_A,phase([[0.,.17],[.098,.245],[.171,.489],[.239,.594],[.74,.612],[.88,.79],[1.04,1.]],t))
 			level_cut(.97+.093*sin(t*TAU*3.),smoothstep(.105,.21,t)*(1.-smoothstep(.81,.97,t)))
-			spin=TAU*3.*smoothstep(.109,B.SPIN_LINK,t)
+			spin=TAU*(4. if s.route(1,1) else 3.)*smoothstep(.109,B.SPIN_LINK,t)
 		2:
 			clip(RISE,phase([[0.,.12],[.19,.2],[.35,.363],[.53,.503],[.64,.514],[.70,.52]],t))
 		3:
-			rapid(t,B.TIME[3])
+			rapid(t,s.beats())
+			if s.route(3,2,3) and t>1.46 and air and s.queue!=8:
+				# Carry the last backhand up into the descending cut. The hold
+				# can be extended by a late hit, so key the drop to the impact.
+				var left=s.duration-t
+				clip(CUT_B,phase([[-.28,.12],[-.132,.22],[-.04,.49],[.0,.62]],-left),smoothstep(1.46,1.58,t))
 			plant=.82
 		4:
 			clip(RISE,phase([[0.,.04],[.20,.185],[.274,.233],[.32,.36],[.417,.504],[.534,.673],[.609,.688],[.74,1.]],t))
+			if s.route(4,0,3):
+				level_cut(1.04,smoothstep(.34,.43,t))
+				spin=TAU*2.*smoothstep(.34,.72,t)
 		5:
 			clip(CUT_A,phase([[0.,.06],[.185,.21],[.29,.29],[.34,.46],[.443,.671],[.544,.717],[.79,1.]],t))
 			level_cut(1.1,smoothstep(.29,.43,t)*(1.-smoothstep(.55,.77,t))*.82)
@@ -111,6 +119,8 @@ func sample(s,keep):
 			else:
 				clip(CUT_A,phase([[1.04,.219],[1.144,.28],[1.23,.485],[1.334,.691],[1.49,1.]],v))
 				level_cut(.81,smoothstep(1.05,1.17,v)*(1.-smoothstep(1.345,1.49,v)))
+			if s.ctx.get("again",false) and s.route(7,1,3) and v>1.295:
+				clip(CUT_B,phase([[1.295,.12],[1.364,.26],[1.42,.48],[1.54,.69],[1.68,.88]],v),smoothstep(1.295,1.364,v))
 			spin=TAU*smoothstep(.89,1.226,v)
 		9:
 			clip(&"Spear" if LIB.has_animation(&"Spear") else STAB,t/B.DURATION[9])
@@ -122,7 +132,7 @@ func sample(s,keep):
 				level_cut(.91,.91)
 			if Vector2(hero.velocity.x,hero.velocity.z).length()>.1:plant=.92
 		11:
-			rapid(t,B.TIME[11])
+			rapid(t,s.beats())
 			plant=.69
 		12:
 			# Keep the point trailing for the entire dash, even on early contact.
@@ -143,6 +153,7 @@ func sample(s,keep):
 				clip(CUT_A,phase([[0.,.709],[.116,.662],[.273,.485],[.42,.205],[.68,.21]],t))
 				# Recover to a raised single-hand guard where the left palm can join.
 				if t>.437:clip(RISE,.486,smoothstep(.437,.68,t))
+	if growth:growth.one_hand(self,s,air)
 	if air:plant=maxf(plant,.92)
 	if plant>0.:feet(keep,plant)
 	if not air:

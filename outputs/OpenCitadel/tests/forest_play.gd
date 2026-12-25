@@ -218,9 +218,11 @@ func test():
 		app.action("use")
 		if app.page()=="nearby": app.action("object/portal")
 		if app.page()=="portal": app.action("portal")
-		check(app.page()=="result" and app.outcome=="portal" and not r.can_continue(),"确认传送结算")
+		check(app.page()=="" and app.live and r.d.floor==2 and r.can_continue(),"通过传送门抵达可续玩的二层")
+		check(r.d.run_id==d.run_id and r.d.level==d.level and r.d.kills==2 and r.d.skills==d.skills,"通关保留本局成长")
+		check(r.d.layout.get("biome")=="azure" and r.d.enemies.has("abyss_boss") and not r.d.enemies.has("morgas") and app.combat.aggro_count==0,"紫晶矿渊已部署，入口安全")
 		var history:Array=r.profile.history
-		check(history.size()==2 and history[0].nightmare and history[0].reason=="portal" and history[0].boss_dead and history[1].nightmare and history[1].reason=="death","噩梦胜负两局独立记录")
+		check(history.size()==1 and history[0].nightmare and history[0].reason=="death" and not r.profile.ended.has(d.run_id),"上一局阵亡独立记录，换层不结算当前局")
 	app.sound.stop_all()
 	if DisplayServer.get_name()!="headless":
 		var deadline:=Time.get_ticks_msec()+330

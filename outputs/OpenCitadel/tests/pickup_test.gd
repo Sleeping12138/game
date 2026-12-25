@@ -224,7 +224,12 @@ func test():
 	check(run.study("spin"), "master can teach when bag is full")
 	tap(KEY_E)
 	await touch("study")
-	check(app.page()=="" and d.objects[next_item].used and d.skills.size()==1 and d.skills[0].id=="spin" and d.skills[0].level==2 and d.bag.size()==Run.Def.BAG_SIZE,"full bag direct upgrade")
+	check(app.page()=="skills" and not d.objects[next_item].used and app.manual_count("spin")==1,"full bag previews a ground manual without consuming it")
+	await touch("branch/1")
+	await touch("upgrade/book/spin/1/1")
+	check(d.objects[next_item].used and d.skills.size()==1 and d.skills[0].id=="spin" and d.skills[0].level==2 and d.bag.size()==Run.Def.BAG_SIZE,"confirmed ground upgrade with a full bag")
+	await touch("back")
+	check(app.page()=="","return to field after using the ground manual")
 	await chest_holds()
 	app.sound.stop_all()
 	await create_timer(.32,true,false,true).timeout

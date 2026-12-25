@@ -36,6 +36,9 @@ var sprint:=0.
 var lift:=0.
 var impact:=0.
 var hip_height:Vector3
+var spine:ShaderMaterial
+var current_quills:=-1
+var current_white:=false
 var last_blade:=""
 var blade_reach:=1.2
 
@@ -109,9 +112,15 @@ func outfit(hero,gear:Dictionary,id:String):
 			var blade:MeshInstance3D=socket.get_node("Paint")
 			blade.basis=BLADE_BASIS.scaled_local(Vector3(.84,.84,.86))
 		blade_mesh=socket.get_node("Paint")
+		spine=null
+		if id=="phoenix_sword":
+			spine=GearModels.spine(gear.weapon.get("white",false))
+			blade_mesh.material_override=spine
+			current_quills=-1
 		melee.set_weapon(blade_mesh)
 		blade_reach=(blade_mesh.transform*blade_mesh.get_aabb()).end.y
 		last_blade=id
+	if spine:feathers(gear.weapon)
 	for key in sockets:
 		var slot: String = GearModels.SLOTS[key]
 		var mount: Node3D = sockets[key]
@@ -124,6 +133,16 @@ func outfit(hero,gear:Dictionary,id:String):
 			if slot == "legs":
 				part.position.x = .045 if key.ends_with(".L") else -.045
 			mount.set_meta("equipped", model_id)
+
+func feathers(item:Dictionary):
+	if not spine:return
+	var n:int=item.get("plumes",0)
+	var white:bool=item.get("white",false)
+	if current_quills==n and current_white==white:return
+	current_quills=n
+	current_white=white
+	spine.set_shader_parameter("plumes",n)
+	spine.set_shader_parameter("white_flame",white)
 
 # Apply offsets around the imported model axes, independent of bone roll.
 func _turn(label:String,angles:Vector3,animated:=true):

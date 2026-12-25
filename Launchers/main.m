@@ -9,6 +9,13 @@ static void showError(NSString *detail) {
     [alert runModal];
 }
 
+static NSString *previewFlag(void) {
+    if ([NSBundle.mainBundle objectForInfoDictionaryKey:@"EmberSeed"]) return @"--ember-preview";
+    if ([NSBundle.mainBundle objectForInfoDictionaryKey:@"CrimsonSeed"]) return @"--crimson-preview";
+    if ([NSBundle.mainBundle objectForInfoDictionaryKey:@"AzureSeed"]) return @"--azure-preview";
+    return nil;
+}
+
 // Only reuse a Godot instance launched for this project, never an editor.
 static BOOL isThisGame(NSRunningApplication *app, NSString *project) {
     NSTask *ps = [NSTask new];
@@ -20,6 +27,10 @@ static BOOL isThisGame(NSRunningApplication *app, NSString *project) {
     NSString *cmd = [[NSString alloc] initWithData:output.fileHandleForReading.readDataToEndOfFile encoding:NSUTF8StringEncoding];
     if (!cmd || [cmd containsString:@" --editor"] || [cmd containsString:@" --headless"] ||
         [cmd containsString:@" --quit-after"]) return NO;
+    if (previewFlag()) {
+        return [cmd containsString:[NSString stringWithFormat:@" --path %@ -- %@ ", project, previewFlag()]];
+    }
+    if ([cmd containsString:@" --ember-preview"] || [cmd containsString:@" --azure-preview"] || [cmd containsString:@" --crimson-preview"]) return NO;
     NSRange flag = [cmd rangeOfString:@" --path "];
     if (flag.location == NSNotFound) return NO;
     NSString *args = [cmd substringFromIndex:NSMaxRange(flag)];
@@ -51,7 +62,15 @@ int main(void) {
             return 1;
         }
         NSWorkspaceOpenConfiguration *options = [NSWorkspaceOpenConfiguration configuration];
-        options.arguments = @[@"--path", project, @"--resolution", @"1280x720"];
+        NSString *seed = [NSBundle.mainBundle objectForInfoDictionaryKey:@"EmberSeed"]
+            ?: [NSBundle.mainBundle objectForInfoDictionaryKey:@"CrimsonSeed"]
+            ?: [NSBundle.mainBundle objectForInfoDictionaryKey:@"AzureSeed"];
+        // Keep the argument order distinct for the installed forest launcher.
+        if (seed) {
+            options.arguments = @[@"--resolution", @"1280x720", @"--path", project, @"--", previewFlag(), [@"--seed=" stringByAppendingString:seed]];
+        } else {
+            options.arguments = @[@"--path", project, @"--resolution", @"1280x720"];
+        }
         options.createsNewApplicationInstance = YES;
         options.activates = YES;
         [NSWorkspace.sharedWorkspace openApplicationAtURL:engine configuration:options completionHandler:^(NSRunningApplication *app, NSError *error) {

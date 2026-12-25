@@ -2,6 +2,80 @@ extends RefCounted
 ## Original, hand-pixelled sprites. Source colours are mapped once, on demand.
 ## Every sprite has a one-pixel ink contour and transparent negative space.
 const Forest = preload("res://data/forest_icons.gd")
+const REGALIA = {
+	"soul_paper": preload("res://assets/regalia/soul_paper.png"),
+	"broken_guard": preload("res://assets/regalia/broken_guard.png"),
+	"scarlet_silk": preload("res://assets/regalia/scarlet_silk.png"),
+	"lily_petal": preload("res://assets/regalia/lily_petal.png"),
+	"ferry_coin": preload("res://assets/regalia/ferry_coin.png"),
+	"dream_incense": preload("res://assets/regalia/dream_incense.png"),
+	"blood_bead": preload("res://assets/regalia/blood_bead.png"),
+	"wedding_bell": preload("res://assets/regalia/wedding_bell.png"),
+	"soul_needle": preload("res://assets/regalia/soul_needle.png"),
+	"death_token": preload("res://assets/regalia/death_token.png"),
+	"yaksha_fang": preload("res://assets/regalia/yaksha_fang.png"),
+	"lotus_stamen": preload("res://assets/regalia/lotus_stamen.png"),
+	"torn_ledger": preload("res://assets/regalia/torn_ledger.png"),
+	"palanquin_seal": preload("res://assets/regalia/palanquin_seal.png"),
+	"millennial_silk": preload("res://assets/regalia/millennial_silk.png"),
+	"yin_jade": preload("res://assets/regalia/yin_jade.png"),
+	"river_orb": preload("res://assets/regalia/river_orb.png"),
+	"hundred_eye": preload("res://assets/regalia/hundred_eye.png"),
+	"fate_ink": preload("res://assets/regalia/fate_ink.png"),
+	"bride_tear": preload("res://assets/regalia/bride_tear.png"),
+	"shade_boots": preload("res://assets/regalia/shade_boots.png"),
+	"bridal_robe": preload("res://assets/regalia/bridal_robe.png"),
+	"envoy_ring": preload("res://assets/regalia/envoy_ring.png"),
+	"river_trident": preload("res://assets/regalia/river_trident.png"),
+	"lotus_heart": preload("res://assets/regalia/lotus_heart.png"),
+	"fate_brush": preload("res://assets/regalia/fate_brush.png"),
+	"phoenix_crown": preload("res://assets/regalia/phoenix_crown.png"),
+	"vow_knot": preload("res://assets/regalia/vow_knot.png"),
+	"moon_blade": preload("res://assets/regalia/moon_blade.png"),
+}
+const EMBER = {
+	"anvil_horn":preload("res://assets/ember_gear/anvil_horn.png"),
+	"blade_spring":preload("res://assets/ember_gear/blade_spring.png"),
+	"blaze_shoe":preload("res://assets/ember_gear/blaze_shoe.png"),
+	"cast_scale":preload("res://assets/ember_gear/cast_scale.png"),
+	"chain_blade":preload("res://assets/ember_gear/chain_blade.png"),
+	"cinder_shard":preload("res://assets/ember_gear/cinder_shard.png"),
+	"forge_gloves":preload("res://assets/ember_gear/forge_gloves.png"),
+	"hound_collar":preload("res://assets/ember_gear/hound_collar.png"),
+	"kiln_cog":preload("res://assets/ember_gear/kiln_cog.png"),
+	"kiln_ingot":preload("res://assets/ember_gear/kiln_ingot.png"),
+	"marked_chain":preload("res://assets/ember_gear/marked_chain.png"),
+	"maw_helm":preload("res://assets/ember_gear/maw_helm.png"),
+	"maw_ring":preload("res://assets/ember_gear/maw_ring.png"),
+	"mirage_neck":preload("res://assets/ember_gear/mirage_neck.png"),
+	"phoenix_sword":preload("res://assets/ember_gear/phoenix_sword.png"),
+	"return_sword":preload("res://assets/ember_gear/return_sword.png"),
+	"rite_coin":preload("res://assets/ember_gear/rite_coin.png"),
+	"scarlet_wing":preload("res://assets/ember_gear/scarlet_wing.png"),
+	"sun_seal":preload("res://assets/ember_gear/sun_seal.png"),
+	"twins_ring":preload("res://assets/ember_gear/twins_ring.png"),
+	"whale_bone":preload("res://assets/ember_gear/whale_bone.png"),
+	"whale_plate":preload("res://assets/ember_gear/whale_plate.png"),
+}
+const CAVE = {
+	"old_copper":preload("res://assets/cave/old_copper.png"),
+	"violet_shard":preload("res://assets/cave/violet_shard.png"),
+	"shell_chip":preload("res://assets/cave/shell_chip.png"),
+	"float_sac":preload("res://assets/cave/float_sac.png"),
+	"radiant_ore":preload("res://assets/cave/radiant_ore.png"),
+	"spine_plate":preload("res://assets/cave/spine_plate.png"),
+	"violet_sting":preload("res://assets/cave/violet_sting.png"),
+	"mane_bone":preload("res://assets/cave/mane_bone.png"),
+	"ember_core":preload("res://assets/cave/ember_core.png"),
+	"mirror_core":preload("res://assets/cave/mirror_core.png"),
+	"deep_claw":preload("res://assets/cave/deep_claw.png"),
+	"roll_plate":preload("res://assets/cave/roll_plate.png"),
+	"sting_lance":preload("res://assets/cave/sting_lance.png"),
+	"quake_gloves":preload("res://assets/cave/quake_gloves.png"),
+	"ember_maul":preload("res://assets/cave/ember_maul.png"),
+	"prism_neck":preload("res://assets/cave/prism_neck.png"),
+	"tide_axe":preload("res://assets/cave/tide_axe.png"),
+}
 const SIZE := 20
 const PALETTE := {
 	"#":"171526", "0":"292238", "1":"343450", "2":"49517a", "3":"667bad",
@@ -515,6 +589,9 @@ static var _cache:Dictionary={}
 static var _colors:Dictionary={}
 
 static func icon(id:String) -> Texture2D:
+	if REGALIA.has(id): return REGALIA[id]
+	if EMBER.has(id): return EMBER[id]
+	if CAVE.has(id): return CAVE[id]
 	if _cache.has(id): return _cache[id]
 	var skill:=id.begins_with("skill_")
 	var key:=id.trim_prefix("skill_")

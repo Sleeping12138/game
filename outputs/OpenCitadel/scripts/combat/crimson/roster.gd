@@ -1,0 +1,25 @@
+extends RefCounted
+## Stable art IDs. Heights are hit capsules, independent of raised props.
+const ROWS = {
+	"crimson_01": {"id": 1, "name": "剪影纸童", "model": "paper_snip", "hp": 28, "armor": 0, "speed": 2.6, "r": 0.31, "h": 1.152, "rank": 0, "sense": 7.0, "moves": ["借影", "剪影", "合剪短刺"]},
+	"crimson_02": {"id": 2, "name": "无头刀客", "model": "hollow_blade", "hp": 52, "armor": 7, "speed": 2.25, "r": 0.49, "h": 1.944, "rank": 0, "sense": 7.0, "moves": ["提首问路", "无首拔刀", "鞘尾点穴"]},
+	"crimson_03": {"id": 3, "name": "赤伞妖", "model": "scarlet_parasol", "hp": 34, "armor": 2, "speed": 3.1, "r": 0.43, "h": 1.807, "rank": 0, "sense": 7.0, "moves": ["抛伞", "伞下换身", "收骨夹"]},
+	"crimson_04": {"id": 4, "name": "彼岸花姬", "model": "lily_maiden", "hp": 43, "armor": 3, "speed": 0.0, "r": 0.49, "h": 2.016, "rank": 0, "sense": 7.0, "moves": ["彼岸初绽", "抱蕊", "断萼"]},
+	"crimson_05": {"id": 5, "name": "渡魂船夫", "model": "ferryman", "hp": 49, "armor": 4, "speed": 2.1, "r": 0.65, "h": 2.1, "rank": 0, "sense": 7.0, "moves": ["横篙拦渡", "点水撑舟", "空舟回摆"]},
+	"crimson_07": {"id": 7, "name": "食梦貘", "model": "dream_tapir", "hp": 46, "armor": 4, "speed": 2.35, "r": 0.48, "h": 1.346, "rank": 0, "sense": 7.0, "moves": ["寻影", "吞梦", "鼾声顶撞"]},
+	"crimson_08": {"id": 8, "name": "红盖头怨童", "model": "veiled_child", "hp": 35, "armor": 1, "speed": 3.2, "r": 0.34, "h": 1.2, "rank": 0, "sense": 7.0, "moves": ["碎步追魂", "鸳鸯连踢", "掀盖惊魂"]},
+	"crimson_09": {"id": 9, "name": "泣血瓷偶", "model": "china_doll", "hp": 30, "armor": 2, "speed": 2.1, "r": 0.36, "h": 1.314, "rank": 0, "sense": 7.0, "moves": ["拾泪", "补瓷", "磕头礼"]},
+	"crimson_10": {"id": 10, "name": "赤衣舞伎", "model": "dancer", "hp": 44, "armor": 3, "speed": 2.7, "r": 0.37, "h": 2.124, "rank": 0, "sense": 7.0, "moves": ["舒袖", "交袖回身", "折腰"]},
+	"crimson_11": {"id": 11, "name": "拜月香炉兽", "model": "censer", "hp": 58, "armor": 10, "speed": 1.25, "r": 0.53, "h": 1.476, "rank": 0, "sense": 7.0, "moves": ["拜月纳火", "飞灰扑面", "炉足拱撞"]},
+	"crimson_12": {"id": 12, "name": "人面锦鲤", "model": "koi", "hp": 40, "armor": 2, "speed": 2.8, "r": 0.49, "h": 0.824, "rank": 0, "sense": 7.0, "moves": ["回水涡", "翻鳞拍水", "逆流朝拜"]},
+	"crimson_13": {"id": 13, "name": "送葬纸马", "model": "paper_steed", "hp": 41, "armor": 2, "speed": 3.45, "r": 0.55, "h": 2.202, "rank": 0, "sense": 7.0, "moves": ["抖纸散形", "合骨踏", "尥蹄"]},
+	"crimson_14": {"id": 14, "name": "哭丧婆", "model": "mourner", "hp": 38, "armor": 1, "speed": 1.7, "r": 0.39, "h": 1.548, "rank": 0, "sense": 7.0, "moves": ["长恸", "拧泪", "跌坐捶地"]},
+	"crimson_15": {"id": 15, "name": "镇魂傩面", "model": "nuo", "hp": 42, "armor": 5, "speed": 2.2, "r": 0.5, "h": 2.168, "rank": 0, "sense": 7.0, "moves": ["喜面迎客", "怒面叩首", "哀面垂泪"]},
+	"crimson_16": {"id": 16, "name": "鬼抬轿", "model": "sedan", "hp": 176, "armor": 12, "speed": 1.95, "r": 0.93, "h": 2.75, "rank": 1, "sense": 8.5, "moves": ["阴兵过道", "轿帘鬼手", "四方落轿", "百鬼迎亲"]},
+	"crimson_17": {"id": 17, "name": "剥皮绣娘", "model": "tailor", "hp": 148, "armor": 6, "speed": 2.45, "r": 0.52, "h": 2.74, "rank": 1, "sense": 8.5, "moves": ["血绸缠身", "裁衣断魂", "换皮替身", "千层嫁衣"]},
+	"crimson_18": {"id": 18, "name": "无常双使", "model": "envoys", "hp": 210, "armor": 9, "speed": 2.0, "r": 0.87, "h": 2.952, "rank": 1, "sense": 8.5, "moves": ["黑白换位", "阴阳夹击", "索命牌", "同生共死"]},
+	"crimson_19": {"id": 19, "name": "镇河夜叉", "model": "yaksha", "hp": 196, "armor": 13, "speed": 2.0, "r": 0.69, "h": 3.02, "rank": 1, "sense": 8.5, "moves": ["血河倒灌", "踏浪追魂", "三叉封路", "怒涛翻涌"]},
+	"crimson_20": {"id": 20, "name": "百目肉莲", "model": "lotus", "hp": 188, "armor": 11, "speed": 0.0, "r": 1.02, "h": 3.143, "rank": 1, "sense": 8.5, "moves": ["百目注视", "肉莲闭合", "血肉生长", "万瓣凋零"]},
+	"crimson_21": {"id": 21, "name": "司命判官", "model": "magistrate", "hp": 164, "armor": 8, "speed": 1.85, "r": 0.6, "h": 2.81, "rank": 1, "sense": 8.5, "moves": ["朱笔点名", "画地为牢", "血印封路", "生死勾销"]},
+	"crimson_22": {"id": 22, "name": "血河新娘·绛离", "model": "jiangli", "hp": 1200, "armor": 12, "speed": 2.4, "r": 0.91, "h": 3.87, "rank": 2, "sense": 8.5, "moves": ["红绫夺命", "凤冠落珠", "掀帘见喜", "花轿迎亲", "双面神相", "血河倒影", "彼岸盛开", "冥婚契约", "万魂送嫁", "血月蚀心", "神树泣血", "永世同眠"]},
+}

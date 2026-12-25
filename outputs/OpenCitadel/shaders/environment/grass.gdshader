@@ -8,10 +8,10 @@ render_mode cull_disabled, diffuse_lambert, specular_disabled;
 
 uniform float height : hint_range(0.08, 0.70) = 0.41;
 uniform vec4 tint : source_color = vec4(1.0);
-uniform vec4 moss : source_color = vec4(0.36,0.63,0.36,1.0);
-uniform vec4 heath : source_color = vec4(0.64,0.63,0.30,1.0);
-uniform vec4 ash : source_color = vec4(0.61,0.43,0.29,1.0);
-uniform vec4 ruin : source_color = vec4(0.30,0.55,0.41,1.0);
+uniform vec4 moss : source_color = vec4(0.39,0.75,0.43,1.0);
+uniform vec4 heath : source_color = vec4(0.75,0.72,0.32,1.0);
+uniform vec4 ash : source_color = vec4(0.68,0.41,0.24,1.0);
+uniform vec4 ruin : source_color = vec4(0.32,0.67,0.46,1.0);
 
 uniform float wind_speed : hint_range(0.0, 3.0) = 1.0;
 uniform float wind_strength : hint_range(0.0, 1.0) = 0.55;
@@ -62,7 +62,7 @@ void vertex() {
 	away *= inversesqrt(max(dot(away,away), 0.002));
 
 	float wet = INSTANCE_CUSTOM.g;
-	float h = height * mix(0.68, 1.19, INSTANCE_CUSTOM.a) * (1.0 + 0.21 * wet);
+	float h = height * mix(0.64, 1.38, INSTANCE_CUSTOM.a) * (1.0 + 0.21 * wet);
 	float fraction = VERTEX.y;
 	VERTEX.xz *= mix(0.74, 1.09, seed);
 	VERTEX.xz += h * fraction * (wind_strength * wind * fraction + away * crush * 0.84);
@@ -79,7 +79,9 @@ void vertex() {
 	leaf = mix(leaf, moss.rgb, wet * 0.61);
 	float light_level = cloud_light(origin.xz, elapsed, phase);
 	pigment = leaf * tint.rgb * mix(0.83, 1.1, seed) * light_level;
-	pigment *= 0.9 + 0.1 * UV.x;
+	pigment *= mix(vec3(.67,.78,.96),vec3(1.11,1.05,.85),smoothstep(.12,.92,UV.y+seed*.17));
+	pigment *= .85 + .22 * UV.x;
+	pigment *= mix(.77,1.16,smoothstep(.4,.74,cloud_field(floor(origin.xz*5.)*.074)));
 	inspection = vec3(gust, crush, light_level);
 	NORMAL = vec3(0.0,1.0,0.0);
 }
@@ -89,6 +91,7 @@ void fragment() {
 	// Quantise root, blade and fresh tip without a lighting pass per torch.
 	float step_light = 0.58 + 0.41 * step(0.26, UV.y) + 0.18 * step(0.79, UV.y);
 	ALBEDO = pigment * step_light + vec3(0.075,0.036,0.0) * step(0.79, UV.y);
+	EMISSION=ALBEDO*vec3(.115,.12,.075)*smoothstep(.0,.75,UV.y);
 	ROUGHNESS = 1.0;
 	if (debug_mode > 0) {
 		ALBEDO = vec3(0.0);

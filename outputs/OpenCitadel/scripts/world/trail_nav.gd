@@ -28,6 +28,9 @@ func _init(world, d:Dictionary):
 		for offset in t.get("remnants",[]): _obstacle(t.pos+offset,.52,.52)
 	for o in d.objects.values():
 		match o.kind:
+			"statue":
+				var radius:float=preload("res://scripts/world/statue_sites.gd").RADIUS[o.statue]
+				_obstacle(o.pos,radius,radius)
 			"crate","pot","barrel":
 				_obstacle(o.pos,.50,.50,o)
 			"wall":

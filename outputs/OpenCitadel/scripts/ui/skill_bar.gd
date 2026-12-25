@@ -105,7 +105,7 @@ func _orb(h):
 	var sheet:Dictionary = h.run.stats()
 	var life := ceili(h.d.hp)
 	var mana := floori(h.d.mp)
-	var hover := _button(h,Rect2(12,12,126,128),"stats","生命 %d / %d     魔法 %d / %d"%[life,sheet.hp,mana,sheet.mp])
+	var hover := _button(h,Rect2(12,12,126,128),"stats","生命 %d / %d     魔法 %d / %d     属性%s"%[life,sheet.hp,mana,sheet.mp,h.hint("stats")])
 	h.draw_circle(CENTER,60,SHADOW)
 	for i in 2:
 		var stat := "hp" if i==0 else "mp"
@@ -176,6 +176,7 @@ func _slot(h, i:int):
 	var cooldown := 1.
 	var ready := false
 	var charges := -1
+	var follow := ""
 	var blood := 0.
 	if ult:
 		icon = "storm"
@@ -191,15 +192,20 @@ func _slot(h, i:int):
 		title = "%s Lv.%d    耗魔 %d    冷却 %.1f 秒"%[data.title,rank,data.mp,cooldown]
 		cost = data.mp
 		cd = skill.cd
-		if data.cap>1:
-			charges = skill.get("charges",data.cap)
-			title += "    充能 %d / %d"%[charges,data.cap]
+		var cap: int = h.run.skill_cap(skill)
+		if cap>1:
+			charges = skill.get("charges",cap)
+			title += "    充能 %d / %d"%[charges,cap]
 		if icon=="blood": blood=h.d.get("blood",0.)
 		ready = h.d.mp>=cost and blood<=0. and (charges>0 or cd<=0.)
 		if icon=="triple" and h.app.combat.arts and h.app.combat.arts.id==15:
-			ready = h.app.combat.arts.chain<3 and h.app.combat.arts.pending==0
+			ready = h.app.combat.arts.chain<h.app.combat.arts.chain_limit() and h.app.combat.arts.pending==0
+		if h.app.combat.arts and h.app.combat.arts.follow_up(h.run.Arts.IDS.find(icon)):
+			follow = {"dash":"连袭","step":"返回","plunge":"再刺"}[icon]
+			ready = true
 		if h.run.needs_weapon(icon):
 			ready = false
+			follow = ""
 			title = data.title+"  ·  请先拾回武器"
 	var hover := _button(h,box,key,title)
 	var pressed:bool = h.pad.active(key)
@@ -223,13 +229,16 @@ func _slot(h, i:int):
 		Icons.draw(h,icon,area,tint)
 		if charges>=0:
 			_label(h,p+Vector2(29,-25),"×%d"%charges,16,MINT if charges>0 else CREAM)
-		if blood>0.:
+		if follow != "":
+			h.draw_rect(inner,MINT,false,2.)
+			_label(h,p,follow,20,MINT)
+		elif blood>0.:
 			h.draw_rect(inner,Color("92162866"))
 			_label(h,p,"%.1f"%blood,23)
 		elif charges>0 and cd>0.:
-			h.draw_rect(Rect2(inner.position.x+6,inner.end.y-6,(inner.size.x-12)*(1.-cd/cooldown),3),MINT)
+			h.draw_rect(Rect2(inner.position.x+6,inner.end.y-6,(inner.size.x-12)*clampf(1.-cd/cooldown,0.,1.),3),MINT)
 		elif cd>0.:
-			h.draw_rect(Rect2(inner.position,Vector2(inner.size.x,inner.size.y*cd/cooldown)),Color("07091bc7"))
+			h.draw_rect(Rect2(inner.position,Vector2(inner.size.x,inner.size.y*minf(1.,cd/cooldown))),Color("07091bc7"))
 			_label(h,p,"%.1f"%(ceilf(cd*10.)*.1),25)
 		if ult:
 			_label(h,p+Vector2(26,24),"风暴",15,BRASS if ready else Color("bbc4ce"))
@@ -262,13 +271,13 @@ func _rhythm(h,arts):
 	var left:float=arts.duration-arts.t
 	var label:="三叠斩    第 %d 剑"%arts.chain
 	if arts.pending>0: label+="     "+("完美衔接" if arts.pending==2 else "已接剑")
-	elif left<=.10: label+="     完美！"
+	elif left<=arts.perfect_window(): label+="     完美！"
 	elif left<=.25: label+="     再按一次"
 	else: label+="     金色续按，青色完美"
 	h.frame(Rect2(x-13,y-36,376,61),h.GHOST,h.EDGE)
-	h.tx(x,y-20,label,16,MINT if arts.pending==2 or left<=.1 else CREAM,350,true)
+	h.tx(x,y-20,label,16,MINT if arts.pending==2 or left<=arts.perfect_window() else CREAM,350,true)
 	h.draw_rect(Rect2(x,y,350,10),h.EDGE)
-	for span in [.25,.10]:
+	for span in [.25,arts.perfect_window()]:
 		var w:float=350.*span/arts.duration
 		h.draw_rect(Rect2(x+350.-w,y,w,10),BRASS if span==.25 else MINT)
 	h.draw_rect(Rect2(x+350.*progress-2,y-4,4,18),Color.WHITE)
@@ -294,8 +303,15 @@ func draw(h):
 		_label(h,Vector2(941,112),"满",18,Color("ff8e75"))
 	h.draw_set_transform(Vector2.ZERO,0.,Vector2.ONE)
 	var arts=h.app.combat.arts
-	if arts and arts.id==15 and arts.chain<3:
+	if arts and arts.id==15 and arts.chain<arts.chain_limit():
 		_rhythm(h,arts)
+	elif arts and arts.id==10 and arts.ctx.has("charge"):
+		var ratio: float = clampf(arts.ctx.charge / arts.MOON_HOLD,0.,1.)
+		var y:float=origin.y-28.
+		h.draw_rect(Rect2(h.cx-110,y-35,220,46),h.Style.PANEL)
+		h.tx(h.cx-110,y-17,"斩月剑气   ·   蓄满" if ratio>=.999 else "斩月剑气   ·   松开释放",16,MINT,220,true)
+		h.draw_rect(Rect2(h.cx-100,y,200,4),h.Style.DIVIDER)
+		h.draw_rect(Rect2(h.cx-100,y,200*ratio,4),MINT)
 	elif tip!="" and h.app.current=="":
 		var width:float = h.font.get_string_size(tip,0,-1,16).x+32.
 		var left := clampf(tip_x-width*.5,h.margin,h.size.x-h.margin-width)

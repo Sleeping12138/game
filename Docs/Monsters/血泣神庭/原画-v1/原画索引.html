@@ -1,0 +1,378 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>血泣神庭 · 怪物原画集｜暮堡换岗</title>
+<style>
+:root{--paper:#f8f4ec;--red:#982a28;--ink:#2b2324;--gray:#756665;--line:#d6c8b7;--serif:"Songti SC","STSong","Noto Serif CJK SC","SimSun",serif;--gutter:clamp(16px,4.4vw,80px)}
+*{box-sizing:border-box}
+html{scroll-padding-top:12px}
+body{margin:0;color:var(--ink);background:var(--paper);font:16px/1.6 "PingFang SC","Microsoft YaHei",sans-serif}
+h1,h2,h3,blockquote,figure,p{margin:0}
+h1,h2,h3,blockquote,.name{font-family:var(--serif)}
+a{color:inherit;text-decoration:none}
+button{font:inherit;cursor:pointer;border:none;background:none;color:inherit;padding:0}
+a:focus-visible,button:focus-visible{outline:3px solid #ca5837;outline-offset:4px}
+.wrap{width:min(1580px,100%);padding-inline:var(--gutter);margin:auto}
+header{background:#271f23;color:#fff8eb;position:relative;overflow:hidden;border-bottom:4px solid var(--red)}
+header .wrap{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;padding-block:clamp(22px,2.6vw,44px);position:relative}
+.mark{display:flex;gap:22px;align-items:center}
+.seal{width:54px;height:54px;color:#fff1d9;text-align:center;display:grid;place-items:center;font:700 31px/1 var(--serif);background:#a53730;border:2px solid #a53730;box-shadow:inset 0 0 0 1px #eeb898;transform:rotate(-4deg);border-radius:4px 3px 5px 1px}
+.eyebrow{font-size:12px;letter-spacing:.18em;color:#dec9b1}
+h1{font-size:clamp(30px,3.1vw,50px);line-height:1.23;letter-spacing:.09em;margin-top:5px}
+h1 span{font-size:.49em;color:#edd7c3;font-weight:400;letter-spacing:.12em;margin-inline-start:.85em;white-space:nowrap}
+nav{display:flex;align-self:flex-end;gap:clamp(18px,3vw,42px)}
+nav a{display:flex;gap:9px;align-items:center;border-bottom:1px solid #6b5755;min-height:46px;color:#f8ebd7;font-size:15px}
+nav a:hover{color:#fff;border-color:#f6ccac}
+nav i,.count,.idx{font:normal 15px Georgia,serif;font-variant-numeric:tabular-nums;letter-spacing:.04em}
+nav i{color:#db9f87}
+section{padding-top:clamp(26px,3vw,46px)}
+.section-head{display:flex;align-items:center;gap:16px;margin:0 0 20px}
+h2{font-size:clamp(23px,1.9vw,30px);letter-spacing:.1em;line-height:1.45}
+.rule{height:1px;flex:1;background:var(--line)}
+.count{color:var(--gray)}
+.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(18px,2.1vw,38px)}
+.plate{display:block;min-width:0}
+.sheet{display:block;position:relative;isolation:isolate;aspect-ratio:3/2;background:#f2e4d1}
+.sheet img{display:block;width:100%;height:100%;object-fit:contain}
+.sheet:after{content:"";position:absolute;inset:0;pointer-events:none;border:1px solid #35242c18}
+.plate:hover .sheet:after{border-color:#9a493c9c}
+.plate:hover .name{color:var(--red)}
+.byline{display:flex;gap:12px;align-items:center;padding-block:11px 4px}
+.idx{color:var(--red);font-size:17px}
+.name{font-weight:700;letter-spacing:.04em;font-size:clamp(18px,1.4vw,22px)}
+.kind{font-size:13px;color:var(--gray);margin-left:auto}
+#boss .grid{grid-template-columns:minmax(0,1.9fr) minmax(230px,1fr);align-items:center}
+blockquote{color:#503937;line-height:2;text-align:center;font-size:clamp(19px,1.8vw,30px)}
+blockquote small{display:block;color:var(--red);font-size:.65em;margin-top:14px;letter-spacing:.15em}
+footer{flex-wrap:wrap;gap:5px 18px;font-size:13px;color:var(--gray);padding:25px 0 42px;display:flex;justify-content:space-between;align-items:center;border-top:1px solid var(--line);margin-top:52px}
+footer a{color:var(--red);min-height:44px;display:inline-flex;align-items:center}
+dialog{color:var(--ink);background:var(--paper);width:min(96vw,1850px);max-width:none;padding:0;border:0;max-height:94vh;max-height:94dvh;overscroll-behavior:contain;box-shadow:0 10px 55px #0005}
+dialog::backdrop{background:#180f15ed}
+.tools{height:62px;position:sticky;top:0;background:var(--paper);z-index:2;display:flex;align-items:center;justify-content:space-between;padding:0 13px;border-bottom:1px solid var(--line);gap:10px}
+.turn{display:flex;align-items:center;gap:4px}
+.tools button,.tools a{min-width:48px;min-height:48px;display:inline-flex;align-items:center;justify-content:center}
+.tools button{font-size:24px}
+.tools button:hover,.tools a:hover{background:#ede4d7}
+.tools a{font-size:14px;gap:6px;color:var(--red);padding-inline:12px}
+.tools output{font:18px Georgia,serif;letter-spacing:.06em}
+.tools output i{font:normal 15px Georgia,serif;color:var(--gray)}
+.toolLabel{flex:1;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font:700 20px var(--serif)}
+#enlarged{width:100%;max-height:calc(94vh - 62px);max-height:calc(94dvh - 62px);display:block;object-fit:contain;background:#201b1c;touch-action:pan-y pinch-zoom}
+#layout{display:grid;grid-template-columns:minmax(0,1fr) clamp(315px,25vw,420px);align-items:center}
+#details{max-height:calc(94vh - 62px);max-height:calc(94dvh - 62px);overflow:auto;padding:clamp(20px,2vw,36px);font-size:15px}
+h3{font-size:28px;letter-spacing:.04em;line-height:1.45;margin-bottom:5px}
+.loc{font-size:14px;color:var(--red);border-bottom:1px solid var(--line);padding-bottom:18px}
+.look{margin-block:18px;line-height:1.88;overflow-wrap:anywhere}
+.skill{margin-top:15px}
+.skill b{font-size:13px;letter-spacing:.09em;color:var(--gray);display:block;margin-bottom:4px}
+.skill span{white-space:nowrap;display:inline-block;margin-right:1em}
+.unit{font-size:12px;color:var(--gray);margin-top:20px}
+@media(max-width:950px){
+ .grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+ header .wrap{gap:9px}
+ nav{width:100%;gap:20px;justify-content:space-between}
+ nav a{flex:1;justify-content:center}
+ #layout{display:block}
+ #enlarged{max-height:65vh;max-height:65dvh}
+ #details{max-height:none;overflow:visible}
+ #boss .grid{grid-template-columns:1fr}
+ blockquote{margin:12px 0}
+}
+@media(max-width:600px){
+ .grid{grid-template-columns:1fr}
+ .mark{gap:14px}
+ .seal{width:44px;height:44px;font-size:24px}
+ .eyebrow{font-size:11px}
+ h1{letter-spacing:.06em}
+ nav{gap:12px}
+ nav a{font-size:14px;gap:6px}
+ .tools{padding-inline:3px;gap:0;height:54px}
+ .tools a{padding-inline:5px;font-size:13px}
+ .toolLabel{display:none}
+ .tools output{font-size:16px}
+ .turn{gap:0}
+ .tools a{margin-left:auto}
+ #details h3{font-size:24px}
+ .section-head{margin-bottom:14px}
+}
+@media(max-height:520px) and (orientation:landscape){
+ #layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(220px,32%)}
+ #enlarged,#details{max-height:calc(94vh - 62px);max-height:calc(94dvh - 62px)}
+ #details{overflow:auto;padding:12px 16px;font-size:14px}
+ h3{font-size:20px}
+}
+</style>
+</head>
+<body id="top">
+<header>
+<div class="wrap">
+ <div class="mark"><div class="seal" aria-hidden="true">肆</div>
+ <div><p class="eyebrow">暮堡换岗 · 地牢第四层</p><h1>血泣神庭<span>怪物原画集</span></h1></div></div>
+ <nav aria-label="分组">
+ <a href="#ordinary">普通怪物<i>15</i></a><a href="#elite">精英怪物<i>06</i></a><a href="#boss">首领<i>01</i></a>
+ </nav>
+</div>
+</header>
+<main class="wrap">
+<section id="ordinary"><div class="section-head"><h2>普通怪物</h2><span class="rule"></span><span class="count">01 — 15</span></div><div class="grid">
+
+<a class="plate" data-num="01" href="01-剪影纸童-原画.png" aria-label="放大第 01 幅，剪影纸童">
+ <span class="sheet"><img alt="剪影纸童 · 怪物原画" width="1536" height="1024" loading="eager" decoding="async" src="01-剪影纸童-原画.png"></span>
+ <span class="byline"><span class="idx">01</span><span class="name">剪影纸童</span><span class="kind">留影伏击</span></span>
+</a>
+<template id="info01"><h3>剪影纸童</h3><p class="loc">石庭外沿 · 留影伏击</p><p class="look">一张方头纸人，身高 0.64H。圆腮用朱砂点两笔，竹条从纸袖里露出，背着一把几乎与身体等高的乌铁剪。走两步就侧头比量英雄的影子。败退时剪刀合拢，身体折成一张小纸片。</p><p class="skill"><b>招式与机制</b><span>借影</span><span>剪影</span><span>合剪短刺</span></p>
+<p class="unit">1H 为战士从脚底到头顶的高度。</p></template>
+
+
+<a class="plate" data-num="02" href="02-无头刀客-原画.png" aria-label="放大第 02 幅，无头刀客">
+ <span class="sheet"><img alt="无头刀客 · 怪物原画" width="1536" height="1024" loading="eager" decoding="async" src="02-无头刀客-原画.png"></span>
+ <span class="byline"><span class="idx">02</span><span class="name">无头刀客</span><span class="kind">定向拔刀</span></span>
+</a>
+<template id="info02"><h3>无头刀客</h3><p class="loc">桥头、钟楼外 · 定向拔刀</p><p class="look">身高 1.08H。蓑衣像倒扣的草篓，空领口打一个红结。左手提着自己已木化、戴着半盔的头颅，右手按住缺口长刀。肩膀朝前，手里的头却能转向身后。面盔上两点暖白眼光标出真正的刀向。</p><p class="skill"><b>招式与机制</b><span>提首问路</span><span>无首拔刀</span><span>鞘尾点穴</span></p>
+<p class="unit">1H 为战士从脚底到头顶的高度。</p></template>
+
+
+<a class="plate" data-num="03" href="03-赤伞妖-原画.png" aria-label="放大第 03 幅，赤伞妖">
+ <span class="sheet"><img alt="赤伞妖 · 怪物原画" width="1536" height="1024" loading="eager" decoding="async" src="03-赤伞妖-原画.png"></span>
+ <span class="byline"><span class="idx">03</span><span class="name">赤伞妖</span><span class="kind">换位奇袭</span></span>
+</a>
+<template id="info03"><h3>赤伞妖</h3><p class="loc">枫林岔道 · 换位奇袭</p><p class="look">伞面直径 1.05H，两条细长黑腿从倒撑的油纸伞下伸出，伞柄末端有一枚白瓷眼。伞骨像竹扇一样逐根打开，破口处能透过暗红月光。换位前，瓷眼滚向落点。</p><p class="skill"><b>招式与机制</b><span>抛伞</span><span>伞下换身</span><span>收骨夹</span></p>
+<p class="unit">1H 为战士从脚底到头顶的高度。</p></template>
+
+
+<a class="plate" data-num="04" href="04-彼岸花姬-原画.png" aria-label="放大第 04 幅，彼岸花姬">
+ <span class="sheet"><img alt="彼岸花姬 · 怪物原画" width="1536" height="1024" loading="lazy" decoding="async" src="04-彼岸花姬-原画.png"></span>
+ <span class="byline"><span class="idx">04</span><span class="name">彼岸花姬</span><span class="kind">内外圈换位</span></span>
+</a>
+<template id="info04"><h3>彼岸花姬</h3><p class="loc">神树花圃 · 内外圈换位</p><p class="look">花冠高 1.12H，赤黑花瓣如倒卷的长裙，中央探出一张安静的骨白小脸。六根金色长蕊先俯向开花方向。受到重击，花茎向后弓起，露出浅色花托。</p><p class="skill"><b>招式与机制</b><span>彼岸初绽</span><span>抱蕊</span><span>断萼</span></p>
+<p class="unit">1H 为战士从脚底到头顶的高度。</p></template>
+
+
+<a class="plate" data-num="05" href="05-渡魂船夫-原画.png" aria-label="放大第 05 幅，渡魂船夫">
+ <span class="sheet"><img alt="渡魂船夫 · 怪物原画" width="1536" height="1024" loading="lazy" decoding="async" src="05-渡魂船夫-原画.png"></span>
+ <span class="byline"><span class="idx">05</span><span class="name">渡魂船夫</span><span class="kind">长篙封路</span></span>
+</a>
+<template id="info05"><h3>渡魂船夫</h3><p class="loc">浅河、桥侧 · 长篙封路</p><p class="look">一艘长 1.75H 的黑木小舟，船头挂着三枚旧铜钱。斗笠压得很低，蓑衣下半截化作水纹。船夫直立时从水面算高 1.15H，长篙顶端缠着白布。船身侧倾就能看见船舷的磨损。</p><p class="skill"><b>招式与机制</b><span>横篙拦渡</span><span>点水撑舟</span><span>空舟回摆</span></p>
+<p class="unit">1H 为战士从脚底到头顶的高度。</p></template>
+
+
+<a class="plate" data-num="06" href="06-血囊蛭母-原画.png" aria-label="放大第 06 幅，血囊蛭母">
+ <span class="sheet"><img alt="血囊蛭母 · 怪物原画" width="1536" height="1024" loading="lazy" decoding="async" src="06-血囊蛭母-原画.png"></span>
+ <span class="byline"><span class="idx">06</span><span class="name">血囊蛭母</span><span class="kind">吸血与破囊</span></span>
+</a>
+<template id="info06"><h3>血囊蛭母</h3><p class="loc">血河浅滩、深潭浅岸、神树根部 · 吸血与破囊</p><p class="look">身体长 1.18H、高 0.52H，像一只压低的暗紫黑皮囊。环形口器有两圈米白短牙，两侧肉足依次收缩。背上三个半透明血囊从前到后排列，平时瘪成暗紫色。吸血后能看见一股亮红液体沿背部向后传递，最后一囊鼓起时外皮绷出三条白纹。</p><p class="skill"><b>招式与机制</b><span>嗜血撕咬</span><span>血液回流</span><span>血囊破裂</span></p>
+<p class="unit">1H 为战士从脚底到头顶的高度。</p></template>
+
+
+<a class="plate" data-num="07" href="07-食梦貘-原画.png" aria-label="放大第 07 幅，食梦貘">
+ <span class="sheet"><img alt="食梦貘 · 怪物原画" width="1536" height="1024" loading="lazy" decoding="async" src="07-食梦貘-原画.png"></span>
+ <span class="byline"><span class="idx">07</span><span class="name">食梦貘</span><span class="kind">限制翻滚</span></span>
+</a>
+<template id="info07"><h3>食梦貘</h3><p class="loc">红枫林 · 限制翻滚</p><p class="look">体长 1.1H，圆背短腿，墨黑毛皮上有一圈陈金眼纹。鼻尖像一支软笔，嗅地时尾巴卷成问号。吸入影子后，背上的眼纹会睁开，鼻尖拖着一缕灰白的影气。</p><p class="skill"><b>招式与机制</b><span>寻影</span><span>吞梦</span><span>鼾声顶撞</span></p>
+<p class="unit">1H 为战士从脚底到头顶的高度。</p></template>
+
+
+<a class="plate" data-num="08" href="08-红盖头怨童-原画.png" aria-label="放大第 08 幅，红盖头怨童">
+ <span class="sheet"><img alt="红盖头怨童 · 怪物原画" width="1536" height="1024" loading="lazy" decoding="async" src="08-红盖头怨童-原画.png"></span>
+ <span class="byline"><span class="idx">08</span><span class="name">红盖头怨童</span><span class="kind">贴身连踢</span></span>
+</a>
+<template id="info08"><h3>红盖头怨童</h3><p class="loc">枫林小径、神庭古道、送亲队尾 · 贴身连踢</p><p class="look">身高约为英雄的 2/3。过大的方形红盖头遮住双肩，暗金「囍」纹压在前襟，两只绣花鞋从破旧童装下探出。平时背着手小步走，脚尖略向内扣。掀盖时露出一张没有五官的冷白瓷面，额心只有一道细裂。</p><p class="skill"><b>招式与机制</b><span>碎步追魂</span><span>鸳鸯连踢</span><span>掀盖惊魂</span></p>
+<p class="unit">1H 为战士从脚底到头顶的高度。</p></template>
+
+
+<a class="plate" data-num="09" href="09-泣血瓷偶-原画.png" aria-label="放大第 09 幅，泣血瓷偶">
+ <span class="sheet"><img alt="泣血瓷偶 · 怪物原画" width="1536" height="1024" loading="lazy" decoding="async" src="09-泣血瓷偶-原画.png"></span>
+ <span class="byline"><span class="idx">09</span><span class="name">泣血瓷偶</span><span class="kind">搬运血珠</span></span>
+</a>
+<template id="info09"><h3>泣血瓷偶</h3><p class="loc">石庭外沿、送亲队尾 · 搬运血珠</p><p class="look">身高 0.73H。两只过大的瓷手捧在胸前，肩、肘之间用红绳打结，釉面有细密冰裂纹。眼角两道红泪沿裂纹流进掌心。奔跑时碎瓷片轻轻张开，像一只快要散架的茶壶。</p><p class="skill"><b>招式与机制</b><span>拾泪</span><span>补瓷</span><span>磕头礼</span></p>
+<p class="unit">1H 为战士从脚底到头顶的高度。</p></template>
+
+
+<a class="plate" data-num="10" href="10-赤衣舞伎-原画.png" aria-label="放大第 10 幅，赤衣舞伎">
+ <span class="sheet"><img alt="赤衣舞伎 · 怪物原画" width="1536" height="1024" loading="lazy" decoding="async" src="10-赤衣舞伎-原画.png"></span>
+ <span class="byline"><span class="idx">10</span><span class="name">赤衣舞伎</span><span class="kind">控制中距离</span></span>
+</a>
+<template id="info10"><h3>赤衣舞伎</h3><p class="loc">神庭古道 · 控制中距离</p><p class="look">身高 1.18H，高髻插一支横簪，脸是没有五官的暗木椭圆面。袖根发黑，两条朱红水袖末端各缝一片半月形旧铜刃。她绕着玩家走小圆步，转身时袖尾比身体慢半拍。</p><p class="skill"><b>招式与机制</b><span>舒袖</span><span>交袖回身</span><span>折腰</span></p>
+<p class="unit">1H 为战士从脚底到头顶的高度。</p></template>
+
+
+<a class="plate" data-num="11" href="11-拜月香炉兽-原画.png" aria-label="放大第 11 幅，拜月香炉兽">
+ <span class="sheet"><img alt="拜月香炉兽 · 怪物原画" width="1536" height="1024" loading="lazy" decoding="async" src="11-拜月香炉兽-原画.png"></span>
+ <span class="byline"><span class="idx">11</span><span class="name">拜月香炉兽</span><span class="kind">借光蓄势</span></span>
+</a>
+<template id="info11"><h3>拜月香炉兽</h3><p class="loc">钟楼前庭 · 借光蓄势</p><p class="look">高 0.82H。三条短兽腿托一只宽腹青铜炉，炉盖是一张仰头的小兽脸。腹上三道镂空云纹依次透出红光。它走路一高一低，遇见月光便把前足收进肚子下，向天伏拜。</p><p class="skill"><b>招式与机制</b><span>拜月纳火</span><span>飞灰扑面</span><span>炉足拱撞</span></p>
+<p class="unit">1H 为战士从脚底到头顶的高度。</p></template>
+
+
+<a class="plate" data-num="12" href="12-人面锦鲤-原画.png" aria-label="放大第 12 幅，人面锦鲤">
+ <span class="sheet"><img alt="人面锦鲤 · 怪物原画" width="1536" height="1024" loading="lazy" decoding="async" src="12-人面锦鲤-原画.png"></span>
+ <span class="byline"><span class="idx">12</span><span class="name">人面锦鲤</span><span class="kind">改变水流</span></span>
+</a>
+<template id="info12"><h3>人面锦鲤</h3><p class="loc">血瀑深潭 · 改变水流</p><p class="look">体长 1.4H。背鳞红黑相间，腹部像淡青色的瓷，鱼额覆着一张始终微笑的白面。两根金须浮在水上，尾鳍如展开的纱扇。潜游时须尖和一圈黑鳞仍能辨认位置。</p><p class="skill"><b>招式与机制</b><span>回水涡</span><span>翻鳞拍水</span><span>逆流朝拜</span></p>
+<p class="unit">1H 为战士从脚底到头顶的高度。</p></template>
+
+
+<a class="plate" data-num="13" href="13-送葬纸马-原画.png" aria-label="放大第 13 幅，送葬纸马">
+ <span class="sheet"><img alt="送葬纸马 · 怪物原画" width="1536" height="1024" loading="lazy" decoding="async" src="13-送葬纸马-原画.png"></span>
+ <span class="byline"><span class="idx">13</span><span class="name">送葬纸马</span><span class="kind">散形重组</span></span>
+</a>
+<template id="info13"><h3>送葬纸马</h3><p class="loc">石桥外、送亲队前列 · 散形重组</p><p class="look">肩高 0.95H，身长 1.4H。竹篾搭出方折的胸廓，纸皮上画着两枚浓黑马眼，鬃毛剪成锯齿，红缰绳一直垂到前蹄。跑动时四蹄像折扇一样收放，散开后只有马头和缰绳保持完整。</p><p class="skill"><b>招式与机制</b><span>抖纸散形</span><span>合骨踏</span><span>尥蹄</span></p>
+<p class="unit">1H 为战士从脚底到头顶的高度。</p></template>
+
+
+<a class="plate" data-num="14" href="14-哭丧婆-原画.png" aria-label="放大第 14 幅，哭丧婆">
+ <span class="sheet"><img alt="哭丧婆 · 怪物原画" width="1536" height="1024" loading="lazy" decoding="async" src="14-哭丧婆-原画.png"></span>
+ <span class="byline"><span class="idx">14</span><span class="name">哭丧婆</span><span class="kind">削弱进攻</span></span>
+</a>
+<template id="info14"><h3>哭丧婆</h3><p class="loc">钟门外、古道转角 · 削弱进攻</p><p class="look">弓背后仅高 0.86H，白发几乎扫到地上。青灰布衣只在袖口缝一道细红边，手里攥着一块方形素帕。远看是弯曲的月牙。哭得越响，肩膀抖得越高，面前的素帕越鼓。</p><p class="skill"><b>招式与机制</b><span>长恸</span><span>拧泪</span><span>跌坐捶地</span></p>
+<p class="unit">1H 为战士从脚底到头顶的高度。</p></template>
+
+
+<a class="plate" data-num="15" href="15-镇魂傩面-原画.png" aria-label="放大第 15 幅，镇魂傩面">
+ <span class="sheet"><img alt="镇魂傩面 · 怪物原画" width="1536" height="1024" loading="lazy" decoding="async" src="15-镇魂傩面-原画.png"></span>
+ <span class="byline"><span class="idx">15</span><span class="name">镇魂傩面</span><span class="kind">看面换招</span></span>
+</a>
+<template id="info15"><h3>镇魂傩面</h3><p class="loc">神树背坡、钟楼前庭 · 看面换招</p><p class="look">三张宽 0.55H 的面具绕一束黑穗转动，主面下缘离地 0.45H，普通剑能打到。喜面扬眉露齿，怒面竖角咬牙，哀面垂着两行铜泪。始终只有朝前的一面发动攻击，收招后按喜、怒、哀轮换，换面用时 0.75 秒。</p><p class="skill"><b>招式与机制</b><span>喜面迎客</span><span>怒面叩首</span><span>哀面垂泪</span></p>
+<p class="unit">1H 为战士从脚底到头顶的高度。</p></template>
+
+</div></section>
+<section id="elite"><div class="section-head"><h2>精英怪物</h2><span class="rule"></span><span class="count">16 — 21</span></div><div class="grid">
+
+<a class="plate" data-num="16" href="16-鬼抬轿-原画.png" aria-label="放大第 16 幅，鬼抬轿">
+ <span class="sheet"><img alt="鬼抬轿 · 怪物原画" width="1536" height="1024" loading="lazy" decoding="async" src="16-鬼抬轿-原画.png"></span>
+ <span class="byline"><span class="idx">16</span><span class="name">鬼抬轿</span><span class="kind">扰乱四人步伐</span></span>
+</a>
+<template id="info16"><h3>鬼抬轿</h3><p class="loc">石桥对岸 · 扰乱四人步伐</p><p class="look">四名骨白纸轿夫只画眉毛，不画眼睛。红漆花轿长 2.1H、高 1.65H，两根乌木轿杆向前伸，轿帘绣半轮残月。待机时每隔几步就有一只空鞋从帘下探出。倒下时四人同时跪地，帘子掀开，轿内只有一面朝下的铜镜。</p><p class="skill"><b>招式与机制</b><span>阴兵过道</span><span>轿帘鬼手</span><span>四方落轿</span><span>百鬼迎亲</span></p>
+<p class="unit">1H 为战士从脚底到头顶的高度。</p></template>
+
+
+<a class="plate" data-num="17" href="17-剥皮绣娘-原画.png" aria-label="放大第 17 幅，剥皮绣娘">
+ <span class="sheet"><img alt="剥皮绣娘 · 怪物原画" width="1536" height="1024" loading="lazy" decoding="async" src="17-剥皮绣娘-原画.png"></span>
+ <span class="byline"><span class="idx">17</span><span class="name">剥皮绣娘</span><span class="kind">辨认替身</span></span>
+</a>
+<template id="info17"><h3>剥皮绣娘</h3><p class="loc">红枫林绣棚 · 辨认替身</p><p class="look">身高 1.52H，六臂从宽袖中交错伸出。上手举椭圆绣架，中手拿巨剪，下手提着层层空嫁衣。绣架的木色和明亮的白指节勾出轮廓。脸上叠着几层纸面，换装时外层像旧戏服一样滑落。真身走动时三只线轴各自转动。</p><p class="skill"><b>招式与机制</b><span>血绸缠身</span><span>裁衣断魂</span><span>换皮替身</span><span>千层嫁衣</span></p>
+<p class="unit">1H 为战士从脚底到头顶的高度。</p></template>
+
+
+<a class="plate" data-num="18" href="18-无常双使-原画.png" aria-label="放大第 18 幅，无常双使">
+ <span class="sheet"><img alt="无常双使 · 怪物原画" width="1536" height="1024" loading="lazy" decoding="async" src="18-无常双使-原画.png"></span>
+ <span class="byline"><span class="idx">18</span><span class="name">无常双使</span><span class="kind">双体协作</span></span>
+</a>
+<template id="info18"><h3>无常双使</h3><p class="loc">神庭古道宽岔口 · 双体协作</p><p class="look">黑使宽肩短腿，高 1.2H，手捧一叠方形黑牌。白使高 1.64H，长帽后垂三道白幡，执一把细长骨尺。黑使落地很重，白使脚尖点地。轮到谁出手，谁就把面具翻到正面，另一位垂下武器。两人相距超过 7 米时优先靠拢。</p><p class="skill"><b>招式与机制</b><span>黑白换位</span><span>阴阳夹击</span><span>索命牌</span><span>同生共死</span></p>
+<p class="unit">1H 为战士从脚底到头顶的高度。</p></template>
+
+
+<a class="plate" data-num="19" href="19-镇河夜叉-原画.png" aria-label="放大第 19 幅，镇河夜叉">
+ <span class="sheet"><img alt="镇河夜叉 · 怪物原画" width="1536" height="1024" loading="lazy" decoding="async" src="19-镇河夜叉-原画.png"></span>
+ <span class="byline"><span class="idx">19</span><span class="name">镇河夜叉</span><span class="kind">岸水交替</span></span>
+</a>
+<template id="info19"><h3>镇河夜叉</h3><p class="loc">深潭浅岸 · 岸水交替</p><p class="look">身高 1.68H，青黑皮肤，宽胸、短獠牙、背上三排鱼鳍。腰间小骷髅随动作摇摆，三叉戟的中齿最长，戟柄上刻着白色水位线。站在潭中时肩鳍必须露出水面。败退时戟先沉入河中，鱼鳍才缓缓没入水下。</p><p class="skill"><b>招式与机制</b><span>血河倒灌</span><span>踏浪追魂</span><span>三叉封路</span><span>怒涛翻涌</span></p>
+<p class="unit">1H 为战士从脚底到头顶的高度。</p></template>
+
+
+<a class="plate" data-num="20" href="20-百目肉莲-原画.png" aria-label="放大第 20 幅，百目肉莲">
+ <span class="sheet"><img alt="百目肉莲 · 怪物原画" width="1536" height="1024" loading="lazy" decoding="async" src="20-百目肉莲-原画.png"></span>
+ <span class="byline"><span class="idx">20</span><span class="name">百目肉莲</span><span class="kind">开合与凝视</span></span>
+</a>
+<template id="info20"><h3>百目肉莲</h3><p class="loc">神树背坡 · 开合与凝视</p><p class="look">花盘直径 2.25H。外层是深紫红厚瓣，内层长着六枚醒目的乳白眼球，每只眼睛周围还有一圈细小闭眼。花心是一滴倒悬的血泪。眼睛像观众一样逐排转向英雄。近战命中外瓣也能扣血。</p><p class="skill"><b>招式与机制</b><span>百目注视</span><span>肉莲闭合</span><span>血肉生长</span><span>万瓣凋零</span></p>
+<p class="unit">1H 为战士从脚底到头顶的高度。</p></template>
+
+
+<a class="plate" data-num="21" href="21-司命判官-原画.png" aria-label="放大第 21 幅，司命判官">
+ <span class="sheet"><img alt="司命判官 · 怪物原画" width="1536" height="1024" loading="lazy" decoding="async" src="21-司命判官-原画.png"></span>
+ <span class="byline"><span class="idx">21</span><span class="name">司命判官</span><span class="kind">按笔顺划分场地</span></span>
+</a>
+<template id="info21"><h3>司命判官</h3><p class="loc">钟楼外庭 · 按笔顺划分场地</p><p class="look">身高 1.56H，黑色高冠两侧伸出短翅，宽袖口压着旧金云纹。左臂托一本厚重的生死簿，右手举一支比身体还长的朱笔。笔尖悬着一滴浓墨，笔杆倾斜方向就是下一笔的起点。受重击时册页向后翻飞。</p><p class="skill"><b>招式与机制</b><span>朱笔点名</span><span>画地为牢</span><span>血印封路</span><span>生死勾销</span></p>
+<p class="unit">1H 为战士从脚底到头顶的高度。</p></template>
+
+</div></section>
+<section id="boss"><div class="section-head"><h2>首领</h2><span class="rule"></span><span class="count">22</span></div><div class="grid">
+
+<a class="plate" data-num="22" href="22-血河新娘·绛离-原画.png" aria-label="放大第 22 幅，血河新娘·绛离">
+ <span class="sheet"><img alt="血河新娘·绛离 · 怪物原画" width="1536" height="1024" loading="lazy" decoding="async" src="22-血河新娘·绛离-原画.png"></span>
+ <span class="byline"><span class="idx">22</span><span class="name">血河新娘·绛离</span><span class="kind">三阶段首领</span></span>
+</a>
+<template id="info22"><h3>血河新娘·绛离</h3><p class="loc">月下钟楼 · 三阶段首领</p><p class="look">人形高 1.85H，凤冠再高 0.3H。肩窄、下摆宽，两条水袖平时收在腰后。行走时赤脚先落，裙尾晚半拍拖过石板。黑金凤冠垂六串米白珠，盖头是厚重暗朱绸，缺了一角，边缘与怨童绣着相同的「囍」纹。正面是冷白少女面庞，眉间一粒朱砂。长发分开后，后脑露出与神树相同的石面，石眼下有竖直裂痕。外裙为暗红漆光，内层为黑紫哑布。倒影缺凤冠、没有脚，所有衣褶向上漂。背后悬半轮朱月，边缘有一处明显缺口。最后一阶段裙摆裂成六瓣，长发化为树根，两张石面从身后抬起。</p><p class="skill"><b>迎亲</b><span>红绫夺命</span><span>凤冠落珠</span><span>掀帘见喜</span><span>花轿迎亲</span></p><p class="skill"><b>怨嫁</b><span>双面神相</span><span>血河倒影</span><span>彼岸盛开</span><span>冥婚契约</span></p><p class="skill"><b>血月降临</b><span>万魂送嫁</span><span>血月蚀心</span><span>神树泣血</span><span>永世同眠</span></p>
+<p class="unit">1H 为战士从脚底到头顶的高度。</p></template>
+
+<blockquote>「他们抬走了我的影子。」<small>血河新娘 · 绛离</small><a href="#phases" style="display:inline-block;font:15px/2 sans-serif;margin-top:22px;border-bottom:1px solid var(--line)">查看三阶段形态 ↓</a></blockquote>
+</div></section>
+<section id="phases">
+<div class="section-head"><h2>绛离 · 三阶段形态</h2><span class="rule"></span><span class="count">附页</span></div>
+<a href="附页/血河新娘·绛离-三阶段形态.png" target="_blank" rel="noopener" style="display:block" aria-label="查看绛离三阶段原图">
+<img style="display:block;width:100%;height:auto" src="附页/血河新娘·绛离-三阶段形态.png" width="1672" height="941" loading="lazy" alt="绛离形态依次为迎亲、怨嫁、血月降临">
+</a>
+<div style="display:grid;grid-template-columns:23fr 31fr 46fr;text-align:center;color:var(--red);font-family:var(--serif);font-weight:bold;padding:14px 0;font-size:clamp(15px,1.55vw,24px)"><span>迎亲</span><span>怨嫁</span><span>血月降临</span></div>
+</section>
+<footer><span>月下血河　／　22 幅原画与 1 幅附页</span><a href="第四层-血泣神庭-怪物外观与技能设计.md">设计文档</a><a href="原画提示词.md">原画提示词</a><a href="#top">回到顶部　↑</a></footer>
+</main>
+<dialog id="viewer" aria-labelledby="title">
+ <div class="tools">
+  <div class="turn">
+   <button type="button" id="back" title="上一张（←）" aria-label="上一张">←</button>
+   <output><span id="number"></span> <i>/ 22</i></output>
+   <button type="button" id="next" title="下一张（→）" aria-label="下一张">→</button>
+  </div>
+  <span class="toolLabel" id="title" aria-live="polite"></span>
+  <a id="full" target="_blank" rel="noopener">查看原图 ↗</a>
+  <button type="button" id="exit" title="关闭（Esc）" aria-label="关闭" autofocus>×</button>
+ </div>
+ <div id="layout"><img id="enlarged" alt=""><div id="details" tabindex="0"></div></div>
+</dialog>
+<script>
+(() => {
+ const el = id => document.getElementById(id);
+ const viewer=el('viewer'), plates=Array.from(document.querySelectorAll('.plate'));
+ let current=0, start=null;
+ function show(i){
+  current=(i+plates.length)%plates.length;
+  const a=plates[current], img=a.querySelector('img'), id=a.dataset.num;
+  el('number').textContent=id;
+  el('title').textContent=a.querySelector('.name').textContent;
+  el('enlarged').src=img.getAttribute('src');
+  el('enlarged').alt=img.alt;
+  el('full').href=a.getAttribute('href');
+  el('details').replaceChildren(el('info'+id).content.cloneNode(true));
+  if(!viewer.open){viewer.showModal(); document.documentElement.style.overflow='hidden';}
+  el('details').scrollTop=0; viewer.scrollTop=0;
+ }
+ if(typeof viewer.showModal!=='function')return;
+ plates.forEach((a,i)=>a.addEventListener('click',e=>{
+  if(e.button||e.metaKey||e.ctrlKey||e.shiftKey||e.altKey)return;
+  e.preventDefault();show(i);
+ }));
+ el('back').onclick=()=>show(current-1);
+ el('next').onclick=()=>show(current+1);
+ el('exit').onclick=()=>viewer.close();
+ viewer.addEventListener('close',()=>{
+  document.documentElement.style.overflow='';
+  start=null;
+ });
+ viewer.addEventListener('click',e=>{
+  if(e.target!==viewer)return;
+  const r=viewer.getBoundingClientRect();
+  if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)viewer.close();
+ });
+ viewer.addEventListener('keydown',e=>{
+  if(e.metaKey||e.ctrlKey||e.altKey||e.shiftKey)return;
+  if(e.key==='ArrowLeft'||e.key==='ArrowRight'){
+   e.preventDefault(); show(current+(e.key==='ArrowLeft'?-1:1));
+  }
+ });
+ const photo=el('enlarged');
+ photo.addEventListener('touchstart',e=>{
+  start=e.touches.length===1?[e.touches[0].clientX,e.touches[0].clientY]:null;
+ },{passive:true});
+ photo.addEventListener('touchcancel',()=>{start=null},{passive:true});
+ photo.addEventListener('touchend',e=>{
+  if(!start||!e.changedTouches.length)return;
+  const dx=e.changedTouches[0].clientX-start[0],dy=e.changedTouches[0].clientY-start[1];
+  start=null;
+  if(Math.abs(dx)>55&&Math.abs(dx)>Math.abs(dy)*1.6)show(current+(dx<0?1:-1));
+ },{passive:true});
+})();
+</script>
+</body>
+</html>

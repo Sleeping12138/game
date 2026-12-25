@@ -3,7 +3,10 @@ extends Resource
 const NAMES := ["平缓草原","森林丘陵","高山峡谷","综合自然地形"]
 const PATH := "res://data/terrain/"
 const BASE_SPAN := 240.0
-const MAX_SPAN := 352
+# Keep the historic noise scale. A 480 m envelope has twice the area
+# of the 340 m release, while the same 1 m cells still define collision.
+const PREVIOUS_MAX := 352
+const MAX_SPAN := 480
 # Keep the hidden shelf and border samples inside the working grids.
 const GRID_SIZE := MAX_SPAN + 32
 @export_group("地图与分块")
@@ -12,9 +15,9 @@ const GRID_SIZE := MAX_SPAN + 32
 ## 0 沿用新局随机种子，正数锁定新局种子。
 @export_range(0,2147483646,1) var world_seed:int=0
 ## 大陆东西向生成包络宽度，单位米。边缘另有可选跳台。
-@export_range(240,MAX_SPAN,4) var map_width:int=340
+@export_range(240,MAX_SPAN,4) var map_width:int=MAX_SPAN
 ## 大陆南北向生成包络深度，单位米。
-@export_range(240,MAX_SPAN,4) var map_depth:int=340
+@export_range(240,MAX_SPAN,4) var map_depth:int=MAX_SPAN
 ## 流式加载块边长，按 8 米物理地块的整数倍组合。
 @export_enum("8 米:8","16 米:16","24 米:24") var chunk_size:int=8
 ## 宽阔山地的水平采样格边长。碰撞、河岸与山路保留一米精度。
@@ -68,6 +71,12 @@ const GRID_SIZE := MAX_SPAN + 32
 @export_range(22.,48.,1.) var view_distance:float=31.
 ## 角色接地时可直接跨过的最大高差，单位米。
 @export_range(.26,.46,.01) var auto_step_height:float=.38
+
+# Do not double the population on a small saved landscape. Intermediate
+# inspector dimensions interpolate by area, not by the longer side.
+static func area_factor(terrain:Dictionary)->float:
+	var area:float=terrain.get("map_width",BASE_SPAN)*terrain.get("map_depth",BASE_SPAN)
+	return 1.+clampf(inverse_lerp(PREVIOUS_MAX*PREVIOUS_MAX,MAX_SPAN*MAX_SPAN,area),0.,1.)
 
 static func preset(number:int):
 	return load(PATH + "preset_%02d.tres"%clampi(number,1,4)).duplicate()

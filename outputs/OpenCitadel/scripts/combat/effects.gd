@@ -8,6 +8,8 @@ class Spark:
 	var tint:Color
 
 class FloatingNumber extends Label3D:
+	var group_id:=""
+	var total:=0.
 	var time:float
 	func _init() -> void:
 		font_size = 44
@@ -91,7 +93,13 @@ func burst(at:Vector3, tint:Color, count:int=9) -> void:
 		p.tint = tint
 		_particles.append(p)
 
-func damage(at:Vector3, amount:float, tint:Color, critical:bool=false, precise:=false) -> void:
+func damage(at:Vector3, amount:float, tint:Color, critical:bool=false, precise:=false, group_id:="") -> void:
+	if not group_id.is_empty():
+		for previous in _labels:
+			if previous.group_id==group_id and previous.time>.32:
+				previous.total+=amount
+				previous.text="+"+str(maxi(1,roundi(previous.total)))
+				return
 	var label:FloatingNumber
 	if _idle_labels.is_empty():
 		label = FloatingNumber.new()
@@ -100,7 +108,9 @@ func damage(at:Vector3, amount:float, tint:Color, critical:bool=false, precise:=
 		label = _idle_labels.pop_back()
 		label.show()
 	label.time = .42 if precise else .62
-	label.text = str(maxi(1,roundi(amount)))+("!" if critical else "")
+	label.group_id=group_id
+	label.total=amount
+	label.text = ("+" if group_id!="" else "")+str(maxi(1,roundi(amount)))+("!" if critical else "")
 	label.modulate = tint
 	label.pixel_size = (.015 if critical else .012)*(.75 if precise else 1.)
 	label.position = at if precise else at + Vector3(1,0,1)*_rng.randf_range(-.28,.28)

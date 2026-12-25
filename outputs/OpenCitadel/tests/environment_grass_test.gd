@@ -36,7 +36,7 @@ func test():
 	var patch := tile.get_node("Grass") as MultiMeshInstance3D
 	var batch := patch.multimesh
 	var count := batch.instance_count
-	check(count > 10 and count <= 192, "clump budget")
+	check(count > 10 and count <= Grass.CANDIDATES, "clump budget")
 	check(tile.find_children("*","CollisionObject3D",true,false).is_empty(), "purely visual")
 	var nearest := Vector3(100.,0.,0.)
 	# The headless renderer can return dummy transforms. Inspect the
@@ -49,6 +49,8 @@ func test():
 			check(p.is_equal_approx(batch.get_instance_transform(i).origin), "GPU transform")
 		check(p.z >= -2.78 and not t.deck.grow(.44).has_point(Vector2(p.x+40,p.z)), "shore and bridge clearance")
 		if p.length_squared() < nearest.length_squared(): nearest = p
+	var clearing := grass._scatter(t, range(100))
+	check(clearing.is_empty(), "no grass on reserved meadow cells")
 	var flooded := t.duplicate(true)
 	flooded.depth.fill(.21)
 	check(grass._scatter(flooded).is_empty(), "no grass underwater")

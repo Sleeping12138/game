@@ -1,0 +1,4 @@
+interface:
+  display_name: "暮堡 · 高模烘焙与 LOD"
+  short_description: "为暮堡的怪物和场景模型减面、烘焙贴图并在 Godot 中实拍对比"
+  default_prompt: "请用 $duskkeep-model-lod 按鹿神流程优化选定的怪物或场景资产，给我同机位对比图和各档实测数据，先独立预览。"

@@ -2,9 +2,14 @@ extends RefCounted
 ## 英雄的即时状态和物品实例。所有会跨存档的值均落在 d 字典中。
 const Motion=preload("res://data/movement.gd")
 const Nightmare=preload("res://data/nightmare.gd")
+const CourtLoot = preload("res://data/crimson_loot.gd")
 const ForestLoot = preload("res://data/forest_loot.gd")
+const Traits = preload("res://scripts/run/ember_traits.gd")
+const EmberLoot = preload("res://data/ember_loot.gd")
+const AbyssLoot = preload("res://data/abyss_loot.gd")
 const Def = preload("res://data/adventure.gd")
 const Arts = Def.Arts
+const Paths = preload("res://scripts/warrior_skills/growth.gd")
 var SKILLS: Dictionary = Def.SKILLS
 const STATS = Def.STATS
 const GROWTH = Def.GROWTH
@@ -31,10 +36,10 @@ func _pick(pool: Array):
 func _create_hero(hero: String) -> void:
 	var spec: Dictionary = Def.HEROES[hero]
 	d.merge({
-		"hero":hero, "base":spec.base.duplicate(), "level":1, "xp":0, "pending":0,
+		"hero":hero, "base":spec.base.duplicate(), "level":1, "xp":0, "pending":0, "growth_ranks":{},
 		"hp":spec.base.hp, "mp":spec.base.mp, "energy":0, "ult":0.0, "elapsed":0.0,
 		"kills":0, "gold":0, "earned":0, "spent":0,
-		"skills":[], "blood":0.0, "passives":[], "gear":{}, "bag":[], "serial":0
+		"skills":[], "skill_points":0, "blood":0.0, "passives":[], "gear":{}, "bag":[], "serial":0
 	}, true)
 	d.gear.weapon = make_gear(spec.weapon, 0)
 
@@ -45,12 +50,12 @@ func _tick_skill(skill: Dictionary, dt: float) -> void:
 	skill.cd -= dt
 	if skill.cd > 0.00001:
 		return
-	var info: Dictionary = SKILLS[skill.id]
-	if info.cap > 1:
-		while skill.cd <= 0.00001 and skill.charges < info.cap:
+	var cap := skill_cap(skill)
+	if cap > 1:
+		while skill.cd <= 0.00001 and skill.charges < cap:
 			skill.charges += 1
-			if skill.charges < info.cap:
-				skill.cd += info.cd
+			if skill.charges < cap:
+				skill.cd += cooldown(skill)
 				if skill.cd > 0.00001:
 					return
 	skill.cd = 0.0
@@ -75,6 +80,7 @@ func tick(dt: float) -> Dictionary:
 			if not learned.is_empty():
 				learned.cd = cooldown(learned)
 				_tick_skill(learned, dt - active)
+	_check_crown()
 	var sheet := stats()
 	var regen:float=Def.REGEN
 	if d.get("nightmare",false):
@@ -93,11 +99,40 @@ func give_xp(amount: int) -> void:
 		d.xp -= need_xp()
 		d.level += 1
 		d.pending += 1
+		if d.level % Def.SKILL_POINT_INTERVAL == 0:
+			d.skill_points += 1
+
+func next_skill_level() -> int:
+	return d.level - d.level % Def.SKILL_POINT_INTERVAL + Def.SKILL_POINT_INTERVAL
+
+func growth_rank(key: String) -> int:
+	return d.growth_ranks.get(key, 0) if key in GROWTH else 0
+
+func _restore_growth_ranks() -> void:
+	if d.has("growth_ranks"):
+		return
+	# 旧局的移速可由基础值反推。献祭会扣除生命上限，生命投入用总点数减去其余投入。
+	const OLD_SPEED_STEP := 0.2
+	var start: Dictionary = Def.HEROES[d.hero].base
+	var spent := maxi(0, d.level - 1 - d.pending)
+	var previous_speed := maxi(0, roundi((d.base.speed - start.speed) / OLD_SPEED_STEP))
+	var remaining := maxi(0, spent - previous_speed)
+	d.growth_ranks = {}
+	for key in GROWTH:
+		if key == "hp":
+			continue
+		var rank := clampi(roundi((d.base[key] - start[key]) / GROWTH[key]), 0, remaining)
+		d.growth_ranks[key] = rank
+		remaining -= rank
+	d.growth_ranks.hp = remaining
 
 func choose(key: String) -> bool:
-	if d.pending <= 0 or not GROWTH.has(key):
+	if d.pending <= 0:
 		return _fail("没有可用属性点")
+	if key not in GROWTH:
+		return _fail("无法提升此属性")
 	d.base[key] += GROWTH[key]
+	d.growth_ranks[key] = growth_rank(key) + 1
 	d.pending -= 1
 	return _ok(tr(STATS[key]) + " +" + fmt_add(key, GROWTH[key]))
 
@@ -115,6 +150,7 @@ func stats() -> Dictionary:
 	var s := bonus()
 	for key in STATS:
 		s[key] += d.base[key]
+	if blood_moon():s.haste*=1.25
 	s.crit = clampf(s.crit, 0.0, 1.0)
 	s.reach = EQUIPMENT[d.gear.weapon.id].reach if d.gear.has("weapon") else 1.4
 	s.atk *= 1.0 + Def.TALENT * (1.0 - clampf(d.hp / s.hp, 0.0, 1.0))
@@ -124,24 +160,101 @@ func stats() -> Dictionary:
 		for k in ["atk","speed","haste"]:
 			s[k] *= Arts.BUFF[k]
 		s.crit = minf(1.0, s.crit + Arts.BUFF.crit)
+		if d.hp < s.hp * .5 and branch_rank("blood", 1):
+			s.atk *= 1.2
+	var combat: Dictionary = d.get("combat", {})
+	if combat.get("roar_until", 0.) > d.elapsed:
+		s.atk *= 1.2
+	if combat.get("wind_until", 0.) > d.elapsed:
+		s.speed *= 1.35
 	return s
+
+func blood_moon() -> bool:
+	var head:Dictionary=d.gear.get("head",{})
+	return head.get("id")=="phoenix_crown" and head.get("moon_end",0.)>d.elapsed
+
+func _check_crown() -> void:
+	var head:Dictionary=d.gear.get("head",{})
+	if head.get("id")=="phoenix_crown" and d.hp>0. and head.get("moon_ready",0.)<=d.elapsed and d.hp<stats().hp*.30:
+		head.moon_end=d.elapsed+6.
+		head.moon_ready=d.elapsed+45.
+
+func roar_buff() -> void:
+	if branch_rank("roar", 0):
+		d.combat.roar_until = d.elapsed + 6.
+	elif branch_rank("roar", 1):
+		d.combat.roar_shield = stats().hp * .2
+
+func frenzy_guard() -> bool:
+	return d.blood > 0. and branch_rank("blood", 1) == 3 and d.hp < stats().hp * .25
+
+func armored() -> bool:
+	return d.ult > 0. or d.combat.get("charge_guard", false) or (
+		d.combat.get("roar_shield", 0.) > 0. and branch_rank("roar", 1) == 3) or frenzy_guard()
+
+# Use effective HP damage after defense and overkill. The cap follows simulation time.
+func blood_leech(damage: float, ordinary: bool, max_hp: float) -> void:
+	if d.blood <= 0. or d.hp <= 0. or damage <= 0.: return
+	var rank := branch_rank("blood", 0)
+	if rank == 0 or (not ordinary and rank < 3): return
+	var gain := minf(damage * .05, max_hp - d.hp)
+	if rank == 3:
+		if d.elapsed >= d.get("leech_reset", 0.):
+			d.leech_reset = d.elapsed + 1.
+			d.leeched = 0.
+		gain = minf(gain, maxf(0., max_hp * .06 - d.leeched))
+		d.leeched += gain
+	d.hp += gain
+
+func skill_kill() -> void:
+	if d.blood > 0. and branch_rank("blood", 2):
+		if d.get("blood_bonus", 0) < 5:
+			d.blood_bonus = d.get("blood_bonus", 0) + 1
+			d.blood += 1.
+		if branch_rank("blood", 2) == 3:
+			d.mp = minf(stats().mp, d.mp + 3.)
+	if branch_rank("blink", 0) == 3 and d.elapsed >= d.get("blink_refill", 0.):
+		var skill := _skill("blink")
+		if skill.charges < skill_cap(skill):
+			skill.charges += 1
+			d.blink_refill = d.elapsed + 2.
+			if skill.charges == skill_cap(skill): skill.cd = 0.
 
 func _limit_resources() -> void:
 	var s := stats()
 	d.hp = minf(d.hp, s.hp)
 	d.mp = minf(d.mp, s.mp)
 
-func hurt(raw: float, pure: bool = false) -> float:
+func hurt(raw: float, pure: bool = false, after_shield: float = 1.0, enemy: bool = true) -> float:
 	var amount := maxf(0.0, raw)
 	if not pure:
 		if d.get("combat", {}).get("art_invincible", false): return 0.0
 		if Motion.evading(d.get("roll_cd",0.),Motion.cooldown(d)): return 0.
-		amount *= Def.RESISTANCE / (Def.RESISTANCE + stats().def)
+		var sheet := stats()
+		amount *= Def.RESISTANCE / (Def.RESISTANCE + sheet.def)
+		var post_armor := amount
 		if d.ult > 0.0:
 			amount *= Def.TACTIC.incoming
+		if frenzy_guard(): amount *= .7
+		if d.combat.get("charge_guard", false): amount *= .5
+		if d.combat.get("roar_shield", 0.) > 0.:
+			var absorb := minf(amount, d.combat.roar_shield)
+			amount -= absorb
+			d.combat.roar_shield -= absorb
+			if d.combat.roar_shield <= 0. and branch_rank("roar", 1) == 3:
+				d.combat.shield_burst = true
+		amount = Traits.absorb(d,amount)
+		if enemy: amount = Traits.guard(d,amount,post_armor,sheet.hp)
+		amount *= after_shield
+	if blood_moon():amount*=.8
 	amount = minf(amount, d.hp)
 	if amount > 0.0:
 		d.hp -= amount
+		if d.hp<=0. and d.gear.get("chest",{}).get("id")=="bridal_robe" and not d.choices.has("court_robe"):
+			d.choices.court_robe=true
+			d.hp=stats().hp*.25
+			d.combat.court_substitute=true
+		_check_crown()
 		if d.locked:
 			d.flawless = false
 	return amount
@@ -149,7 +262,13 @@ func hurt(raw: float, pure: bool = false) -> float:
 func charge() -> void:
 	if d.ult <= 0.0:
 		var gain := Def.ENERGY_GAIN + (Def.ECHO_GAIN if "echo" in d.passives else 0)
-		d.energy = mini(Def.MAX_ENERGY, d.energy + gain)
+		add_energy(gain)
+
+func add_energy(gain:int) -> void:
+	var prior:int = d.energy
+	d.energy = mini(Def.MAX_ENERGY, prior + gain)
+	if prior < Def.MAX_ENERGY and d.energy == Def.MAX_ENERGY:
+		Traits.fury(d,stats().hp)
 
 func activate() -> bool:
 	if disarmed():
@@ -193,16 +312,17 @@ func cast(index: int) -> bool:
 	var data: Dictionary = SKILLS[skill.id]
 	if skill.id == "blood" and d.blood > 0.0:
 		return _fail("血嗜生效中")
-	if data.cap > 1:
-		if skill.get("charges", data.cap) <= 0:
+	var cap := skill_cap(skill)
+	if cap > 1:
+		if skill.get("charges", cap) <= 0:
 			return _fail("充能尚未恢复")
 	elif skill.cd > 0.0:
 		return _fail("技能冷却中")
 	if d.mp + 0.00001 < data.mp:
 		return _fail("魔法不足")
 	d.mp = maxf(0.0, d.mp - data.mp)
-	if data.cap > 1:
-		skill.charges = skill.get("charges", data.cap) - 1
+	if cap > 1:
+		skill.charges = skill.get("charges", cap) - 1
 	if skill.id not in ["blood", "triple"] and skill.cd <= 0.0:
 		skill.cd = cooldown(skill)
 	return true
@@ -210,6 +330,8 @@ func cast(index: int) -> bool:
 func finish_cast(id: String, natural: bool) -> void:
 	if id == "blood" and natural:
 		d.blood = Arts.BUFF.time
+		d.blood_bonus = 0
+		d.leech_reset = 0.
 	elif id == "triple":
 		var learned := _skill(id)
 		if not learned.is_empty():
@@ -220,6 +342,33 @@ func _skill(id: String) -> Dictionary:
 		if skill.id == id:
 			return skill
 	return {}
+
+func branch_rank(id: String, branch: int) -> int:
+	var skill := _skill(id)
+	return skill.level if skill.get("branch", -1) == branch and skill.level >= 2 else 0
+
+func skill_cap(skill: Dictionary) -> int:
+	var cap: int = SKILLS[skill.id].cap
+	if skill.level >= 2 and ((skill.id == "blink" and skill.get("branch", -1) == 0)
+			or (skill.id == "step" and skill.get("branch", -1) == 2)):
+		cap += 1
+	return cap
+
+func skill_cost(id: String) -> int:
+	var level: int = _skill(id).get("level", 0)
+	return Def.SKILL_UPGRADE_COST[level] if level > 0 and level < Def.MAX_SKILL_LEVEL else -1
+
+func manual_price(id: String) -> int:
+	return Def.MANUAL_PRICE if id in SKILLS else -1
+
+func matches_manual(item: Dictionary, id: String) -> bool:
+	return item.get("kind") == "book" and item.id == id and item.get("hero", d.hero) == d.hero
+
+func manual_count(id: String) -> int:
+	var count := 0
+	for item in d.bag:
+		if matches_manual(item, id): count += 1
+	return count
 
 func book_pool() -> Array:
 	var available := []
@@ -239,6 +388,8 @@ func _study(item: Dictionary) -> bool:
 		return _fail("请先向武功大师学会此招，技能书可用于升级")
 	if learned.level >= Def.MAX_SKILL_LEVEL:
 		return _fail("技能已满级，书籍保留")
+	# Non-UI callers may leave a path unassigned, like a pre-branch save.
+	# The board then offers the same free choice without charging a second time.
 	learned.level += 1
 	return _ok(tr(SKILLS[id].title) + " Lv.%d" % learned.level)
 
@@ -313,12 +464,15 @@ func make_gear(id: String, quality: int = -1) -> Dictionary:
 		return {}
 	var item := _item(id, "gear")
 	item.slot = EQUIPMENT[id].slot
+	if id == EmberLoot.SWORD:
+		quality = 3
+		item.white = d.get("white_flame",false)
 	item.quality = _roll_quality() if quality < 0 else clampi(quality, 0, QUALITY.size() - 1)
-	var pool := GROWTH.keys()
+	var pool := Def.AFFIX_BASE.keys()
 	for i in item.quality:
 		var key = _pick(pool)
 		pool.erase(key)
-		item.affixes[key] = GROWTH[key] * _pick(Def.AFFIX_SCALE)
+		item.affixes[key] = Def.AFFIX_BASE[key] * _pick(Def.AFFIX_SCALE)
 	return item
 
 func item_stats(item: Dictionary, preview_upgrade: bool = false) -> Dictionary:
@@ -347,12 +501,15 @@ func name_of(item: Dictionary) -> String:
 		"gear":
 			return tr(EQUIPMENT[item.id].title) + (" +%d" % item.level if item.level > 0 else "")
 		"book":
-			return tr("书 · ") + tr(SKILLS.get(item.id, {}).get("title", "异域典籍"))
+			return tr(SKILLS.get(item.id, {}).get("title", "异域典籍")) + tr("秘籍")
 		"potion":
 			return tr(Def.POTIONS[item.id].title)
 		"trophy":
 			var amount := int(item.count)
-			return ForestLoot.Art.INDEX[item.id][0] + (" ×%d" % amount if amount > 1 else "")
+			if item.id in CourtLoot.TROPHIES:
+				return CourtLoot.TROPHIES[item.id] + (" ×%d" % amount if amount > 1 else "")
+			var title: String = EmberLoot.TROPHIES[item.id] if item.id in EmberLoot.TROPHIES else AbyssLoot.TROPHIES[item.id] if item.id in AbyssLoot.TROPHIES else ForestLoot.Art.INDEX[item.id][0]
+			return title + (" ×%d" % amount if amount > 1 else "")
 	return tr("空")
 
 func _format_stats(values: Dictionary) -> String:
@@ -380,7 +537,10 @@ func describe(item: Dictionary) -> String:
 			var lines := [title, _format_stats(attrs)]
 			if not item.affixes.is_empty():
 				lines.append(tr("词条   ") + _format_stats(item.affixes))
-			lines.append(tr(data.desc))
+			# The manual breaks fit the 308 px bag panel. Wider comparison
+			# panels wrap these traits using their own text width.
+			var effect := tr(data.desc)
+			lines.append(effect.replace("\n", "") if data.has("summary") else effect)
 			return "\n".join(lines)
 		"book":
 			if id not in SKILLS:
@@ -458,6 +618,7 @@ func unequip(slot: String, cell: int = -1) -> bool:
 	if cell == -1: cell = grid.find(-1)
 	if cell == -1: return _fail("背包已满")
 	var item: Dictionary = d.gear[slot]
+	Traits.remove(d,slot)
 	d.gear.erase(slot)
 	item.cell = cell
 	d.bag.append(item)
@@ -477,6 +638,7 @@ func equip(index: int) -> bool:
 	else:
 		d.bag.remove_at(index)
 	item.erase("cell")
+	Traits.remove(d,item.slot)
 	d.gear[item.slot] = item
 	_limit_resources()
 	return _ok(tr("已穿戴 · ") + name_of(item))
@@ -565,6 +727,7 @@ func wear_drop(id: String, allow_drop_old: bool = false) -> bool:
 		else:
 			return _fail("背包已满，请确认放下原装备")
 	item.erase("cell")
+	Traits.remove(d,item.slot)
 	d.gear[item.slot] = item
 	_consume_ground(id)
 	_limit_resources()

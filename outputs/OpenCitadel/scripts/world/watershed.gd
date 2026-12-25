@@ -19,6 +19,7 @@ var _open := {}
 var _noise := FastNoiseLite.new()
 var river_width:=6.7
 var lake_density:=1.
+var area_factor:=1.
 var _phase: float
 var _rng := RandomNumberGenerator.new()
 var _used := PackedVector2Array()
@@ -129,12 +130,18 @@ func _waterways():
 	# Headwater pools, a broader reach and independent lakes away from the river.
 	for p in [knots[0],knots[-1],knots[floori(knots.size()*.72)]]:
 		_bowl(p,5.65)
-	var limit:=roundi(4.*lake_density)
+	var inner_count:=roundi(4.*lake_density)
+	var limit:=roundi(4.*lake_density*area_factor)
 	if limit<=0:return
 	var lakes:=PackedVector2Array()
 	for c:Vector2i in _open:
 		var p:=Vector2(c)*8.
-		if p.length()<30. or p.length()>71. or _h[_index(c.x*8,c.y*8)]<0.: continue
+		# Parcels arrive in breadth-first order. Reserve the extra basins
+		# for the outer forest rather than crowding the first crossing.
+		var radius_from_spawn:=p.length()
+		if radius_from_spawn<30. or radius_from_spawn>71.+(area_factor-1.)*100.:continue
+		if lakes.size()>=inner_count and radius_from_spawn<96.:continue
+		if _h[_index(c.x*8,c.y*8)]<0.: continue
 		var free:=true
 		for dx in range(-1,2):
 			for dz in range(-1,2):

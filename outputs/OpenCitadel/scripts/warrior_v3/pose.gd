@@ -106,6 +106,18 @@ func _begin(label:String):
 	for i in src.size():src[i]=rig.get_bone_pose_rotation(i)
 	hip=rig.get_bone_pose_position(1)
 
+# Sample just the weapon chain between physics ticks without moving the
+# live skeleton or advancing its blend, effects or animation clock.
+func weapon_frame_at(t:float)->Transform3D:
+	var anim:Animation=LIB.get_animation(clip)
+	var frame:=Transform3D.IDENTITY
+	var bone:=weapon_index
+	while bone>0:
+		var offset:=anim.position_track_interpolate(0,t) if bone==1 else rig.get_bone_pose_position(bone)
+		frame=Transform3D(Basis(anim.rotation_track_interpolate(bone,t)),offset)*frame
+		bone=rig.get_bone_parent(bone)
+	return rig.global_transform*rig.get_bone_global_pose(0)*frame
+
 func sample(dt:float,state:Dictionary,speed:float,weapon:MeshInstance3D):
 	var label:String=state.clip
 	if label!=clip:_begin(label)

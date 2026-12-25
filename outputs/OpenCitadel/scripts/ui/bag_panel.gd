@@ -136,7 +136,11 @@ func _icon(id,c:Vector2,w=40,col=Color.WHITE):
 func _control(r:Rect2,caption,cmd,main=false,on=true):
 	var color = AMBER if main else SILVER
 	if on:
-		h.actions.append([r,cmd])
+		var hit=r
+		if h.pad.mobile and cmd in ["details","equip","unequip"]:
+			var inset:=maxf(0.,(h.Style.TOUCH_MIN-r.size.y)*.5)
+			hit=r.grow_individual(0.,inset,0.,inset)
+		h.actions.append([hit,cmd])
 		if r.has_point(h.hovered): color=color.lightened(.25)
 	else:
 		color=Color("9198a3")
@@ -235,6 +239,19 @@ func _stats():
 		var key=keys[i]
 		_text(x+67,y,h.run.fmt(key,snappedf(stats[key],.01)),18,LIGHT,80)
 
+const STAT_LABELS={"hp":"生命","mp":"魔法","atk":"攻击","def":"防御","speed":"移速","haste":"攻速","crit":"暴击","mult":"暴伤","luck":"幸运","reach":"攻距"}
+
+# Keep the three rolled affixes separate from the base stats and the fixed trait.
+func _unique_details(it,run):
+	var attrs=run.describe(it).split("\n")
+	_text(423,123,attrs[0],14,FAINT,308)
+	_text(423,143,attrs[1],14,LIGHT,308)
+	var affs:PackedStringArray=[]
+	for k in it.affixes:affs.append(STAT_LABELS[k]+"+"+run.fmt(k,it.affixes[k]))
+	_text(423,163,"词条  "+"   ".join(affs),14,AMBER,308)
+	var lines=run.EQUIPMENT[it.id].desc.split("\n")
+	for i in lines.size():_text(423,186+i*19,lines[i],14,LIGHT,308)
+
 func _gear(it,worn):
 	var run=h.run
 	var old=h.d.gear.get(it.slot,{}) if not worn else {}
@@ -243,7 +260,6 @@ func _gear(it,worn):
 	if run.EQUIPMENT[it.id].has("reach"):
 		values.reach=run.EQUIPMENT[it.id].reach
 		if not old.is_empty(): current.reach=run.EQUIPMENT[old.id].reach
-	var labels={"hp":"生命","mp":"魔法","atk":"攻击","def":"防御","speed":"移速","haste":"攻速","crit":"暴击","mult":"暴伤","luck":"幸运","reach":"攻距"}
 	var list=values.keys()
 	for key in current:
 		if not key in list: list.append(key)
@@ -251,6 +267,7 @@ func _gear(it,worn):
 	var sub=run.QUALITY[it.quality]+" · "+run.SLOTS[it.slot]
 	if compare: sub+="    对比 "+run.name_of(old)
 	elif worn: sub+="    已穿戴"
+	if it.get("white",false) and not compare:sub+="    白焰"
 	_text(423,122,sub,16,FAINT,312)
 	var step=19 if list.size()>8 else 23
 	for i in list.size():
@@ -260,13 +277,15 @@ func _gear(it,worn):
 		var x=423+156*(i%2)
 		var y=150+floori(i/2.0)*step
 		var num=run.fmt(k,n)
-		_text(x,y,labels[k],15,FAINT)
+		_text(x,y,STAT_LABELS[k],15,FAINT)
 		_text(x+36,y,num,15,LIGHT)
 		if compare and abs(delta)>.00001:
 			var diff=("+" if delta>0 else "")+run.fmt(k,delta)
 			var left=x+41+h.font.get_string_size(num,0,-1,15).x
 			_text(left,y,diff,14,h.GREEN if delta>0 else h.RED)
-	if list.size()<=6: _text(423,222,run.EQUIPMENT[it.id].desc,15,FAINT,312)
+	if list.size()<=6:
+		var data:Dictionary=run.EQUIPMENT[it.id]
+		_text(423,222,data.get("summary",data.desc),15,FAINT,312)
 
 func _details():
 	var app=h.app
@@ -279,12 +298,13 @@ func _details():
 		var info=run.SKILLS[s.id]
 		_icon("skill_"+s.id,origin+Vector2(444,100))
 		_text(478,99,info.title+"   Lv. %d"%s.level,21,AMBER)
-		var cap:int=info.get("cap",1)
+		var cap:int=run.skill_cap(s)
 		var timer="剩余 %.1f 秒"%s.cd
 		if cap>1: timer="充能 %d / %d"%[s.get("charges",cap),cap]
 		_text(423,136,"耗魔 %d     冷却 %.1f 秒     "%[info.mp,run.cooldown(s)]+timer,16,FAINT)
 		h.para(origin.x+423,origin.y+166,h.Master.skill_text(h.font,info.desc,308,16),308,16,LIGHT)
-		_control(_rect(422,246,308,43),"返回角色属性","select/-1")
+		_control(_rect(422,246,144,43),"角色属性","select/-1")
+		h.panel_action(_rect(574,244,156,48),"技能加点","skills",true)
 		return
 	var it=app.item()
 	if it.is_empty():
@@ -296,7 +316,9 @@ func _details():
 	if it.kind=="gear":
 		var expanded=it.uid==expanded_uid
 		_control(_rect(651,74,79,36),"收起" if expanded else "详情","details")
-		if expanded: h.para(origin.x+423,origin.y+124,run.describe(it),308,15,LIGHT)
+		if expanded and run.EQUIPMENT[it.id].has("summary"):
+			_unique_details(it,run)
+		elif expanded: h.para(origin.x+423,origin.y+124,run.describe(it),308,15,LIGHT)
 		else: _gear(it,worn)
 	else: h.para(origin.x+423,origin.y+126,run.describe(it),308,16,LIGHT)
 	if worn:

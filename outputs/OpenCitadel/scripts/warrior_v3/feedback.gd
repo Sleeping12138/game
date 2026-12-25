@@ -25,6 +25,7 @@ var anchor := Vector3.ZERO
 var wheel := false
 var life := .22
 var stroke := .2
+var court_tip := ""
 var tone := GOLD
 var last_flash := -1.
 var flare_age := 1.
@@ -103,6 +104,7 @@ func _sample(dt:float, state:Dictionary, spec, points:PackedVector3Array, at:Vec
 		grounded_cut = state.action in [1,2]
 		life = maxf(.05,state.get("period",.175))*1.125 if wheel else spec.life
 		stroke = spec.width
+		court_tip = combat.d.gear.get("weapon",{}).get("id","")
 		tone = spec.tint
 		previous = tip
 		prev_angle = angle
@@ -214,6 +216,26 @@ func _trail(eye:Vector3) -> void:
 			prev_fade*=.15+.85*ramp
 		var x := left*stroke*(.52+.48*prev_fade)
 		var y := right*stroke*(.52+.48*fade)
+		# Reuse the authored sweep and fade for all three relics. Capture the
+		# current tip at swing start so a weapon swap never recolours an old arc.
+		match court_tip:
+			"river_trident":
+				_strip(a,b,x*.65,y*.65,Color("008b9f",fade*.23))
+				for offset in [-.52,0.,.52]:
+					_strip(a+x*offset,b+y*offset,x*.061,y*.061,Color("92fff5",fade*.84))
+				continue
+			"fate_brush":
+				var nib:=.34+.18*sin(times[i]*127.)
+				_strip(a,b,x*nib,y*nib,Color("fa1634",fade*.63))
+				_strip(a-x*.16,b-y*.16,x*.065,y*.065,Color("ffb06f",fade*.95))
+				if i%3==0:_strip(a+x*.56,b+y*.56,x*.13,Vector3.ZERO,Color("ff4244",fade))
+				continue
+			"moon_blade":
+				_strip(a,b,x*.9,y*.9,Color("d31749",fade*.27))
+				_strip(a,b,x*.32,y*.32,Color("ff2643",fade*.64))
+				_strip(a+x*.25,b+y*.25,x*.065,y*.065,Color("fff2ca",fade))
+				_strip(a-x*.52,b-y*.52,x*.035,y*.035,Color("ff7792",fade*.78))
+				continue
 		_strip(a,b,x,y,Color(FLAME,fade*.13))
 		_strip(a,b,x*.32,y*.32,Color(GOLD,fade*.49))
 		_strip(a,b,x*.10,y*.10,Color(CORE,fade))

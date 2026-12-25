@@ -18,9 +18,9 @@ func inspect_nightmare(key:int):
 	var by_id:={}
 	var ambushes:={}
 	var chests:={}
-	check(layout.spawns.size()==181 and layout.spawns.back().kind=="morgas","population and boss")
-	check(layout.camps.size()==10 and layout.guardians.size()==4,"camps and guardians")
-	check(layout.mists.size()==6,"mist count")
+	check(layout.spawns.size()==361 and layout.spawns.back().kind=="morgas","population and boss")
+	check(layout.camps.size()==20 and layout.guardians.size()==4,"camps and guardians")
+	check(layout.mists.size()==12,"mist count")
 	for s in layout.spawns:
 		check(not by_id.has(s.id),"unique "+s.id)
 		by_id[s.id]=s
@@ -35,7 +35,7 @@ func inspect_nightmare(key:int):
 			check(nav.direct(site,s.pos) and (site-s.pos).length()<3.2,"ambush approach")
 			ambushes[s.mist]=ambushes.get(s.mist,0)+1
 	check(guards==layout.guardians and counts.size()==6,"only the four original blessing holders")
-	for kind in Plan.Forest.ELITES: check(counts.get(kind,0)==(2 if kind in Plan.Forest.GUARDIANS else 1),"camps for "+kind)
+	for kind in Plan.Forest.ELITES: check(counts.get(kind,0)==(4 if kind in Plan.Forest.GUARDIANS else 2),"camps for "+kind)
 	for camp in layout.camps:
 		var chest:Dictionary=d.objects[camp.chest]
 		var leader:Dictionary=by_id[camp.ids[0]]

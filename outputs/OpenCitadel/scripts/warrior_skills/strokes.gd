@@ -20,6 +20,10 @@ var time=0.
 var clock=0.
 var terrain
 var forge=preload("forge.gd").new()
+const Colors=preload("route_colors.gd")
+var paths=preload("branch_ink.gd").new()
+var path_id:=-1
+var seams:={}
 var renders=0
 func _ready():
 	rng.seed=36191
@@ -33,20 +37,26 @@ func _ready():
 	layer.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(layer)
 	add_child(forge)
-func begin(id):
+	add_child(paths)
+func begin(id,b:=-1):
+	path_id=b
 	style=id
 	history.clear()
 	last_pos=null
 func finish():
+	path_id=-1
 	style=0
 	last_pos=null
 func clear_all():
 	forge.reset()
+	paths.reset()
+	seams.clear()
 	finish()
 	history.clear()
 	events.clear()
 	geo.clear_surfaces()
 func color(id):
+	if id==style and path_id>=0:return Colors.pigment(id,path_id)
 	if id==9 and not red:return Color("ffb03a")
 	if red or id==2:return Color("ff2e4e")
 	if silver and id==16:return Color("c3d0da")
@@ -56,27 +66,29 @@ func dark(id):
 func at(pt):
 	if not is_instance_valid(terrain):return pt
 	return Vector3(pt.x,terrain.ground(pt)+.034,pt.z)
-func evt(kind,pos,dir,r,id,ttl,sub=0):
+func evt(kind,pos,dir,r,id,ttl,sub=0,branch:=-1):
 	if not visible:return
-	events.append([kind,pos,dir,r,id,ttl,ttl,sub])
-func impact(pos,r,id):
-	evt("ring",pos,Vector3.BACK,r,id,.42)
+	# Keep delayed and outliving strokes in their originating cast's palette.
+	var b=branch if branch>=0 else (path_id if id==style else -1)
+	events.append([kind,pos,dir,r,id,ttl,ttl,sub,Colors.pigment(id,b) if b>=0 else null])
+func impact(pos,r,id,branch:=-1):
+	evt("ring",pos,Vector3.BACK,r,id,.42,0,branch)
 	for i in (9 if mobile else 17):
 		var dir=X.rotated(Y,i*2.4)
-		evt("rock",pos+dir*.36,dir*rng.randf_range(1.1,4.9)+Y*rng.randf_range(1.4,4.7),rng.randf_range(.04,.125),id,.55)
-	for k in (7 if mobile else 12):crack(pos,X.rotated(Y,k*2.4),r*rng.randf_range(.62,1.),id,.55)
-func crack(pos,dir,r,id,ttl):
+		evt("rock",pos+dir*.36,dir*rng.randf_range(1.1,4.9)+Y*rng.randf_range(1.4,4.7),rng.randf_range(.04,.125),id,.55,0,branch)
+	for k in (7 if mobile else 12):crack(pos,X.rotated(Y,k*2.4),r*rng.randf_range(.62,1.),id,.55,branch)
+func crack(pos,dir,r,id,ttl,branch:=-1):
 	var side=dir.cross(Y)
 	var last=at(pos)
 	for k in 6:
 		var next=at(pos+dir*r*(k+1)/6.+side*rng.randf_range(-.073,.073)*r)
 		if abs(last.y-next.y)>.42:break
-		evt("split",last,next,(6.-k)*.023,id,ttl)
+		evt("split",last,next,(6.-k)*.023,id,ttl,0,branch)
 		if k in [2,4]:
-			evt("split",last,last+(dir+side*(1 if k==2 else -1))*r*.16,.058,id,ttl)
+			evt("split",last,last+(dir+side*(1 if k==2 else -1))*r*.16,.058,id,ttl,0,branch)
 		last=next
 func burst(id,n,pos,axis,heavy):
-	if id==9:return
+	if id==9 or (path_id>=0 and id in [1,3,13,15]):return
 	if not visible:return
 	if heavy:
 		impact(pos,7. if id==16 else (5. if id==5 else 3.),id)
@@ -88,7 +100,7 @@ func burst(id,n,pos,axis,heavy):
 		if n==5:
 			a=pos+Y*2.33
 			b=pos+axis*5.43+Y*.09
-		evt("cross",a,b,.46,id,.25)
+		evt("cross",a,b,.19 if path_id>=0 else .46,id,.16 if path_id>=0 else .25)
 	elif id==16:
 		if heavy:
 			evt("vertical",pos,axis,4.4,id,.24)
@@ -98,26 +110,34 @@ func burst(id,n,pos,axis,heavy):
 		evt("ring",pos,axis,7.,id,.21)
 		if not mobile or n%2==1:
 			for k in 3:crack(pos,axis.rotated(Y,(n*1.705+k*2.08)),rng.randf_range(3.5,6.83),id,.45)
-	elif id in [4,8] or (id==15 and n==3):evt("vertical",pos,axis,2.14,id,.221,n)
+	elif id in [4,8] or (id==15 and n in [3,5]):evt("vertical",pos,axis,2.14,id,.221,n)
 	else:
 		var rad=3. if id in [1,7,15] else (3.8 if id==13 else 2.4)
 		evt("arc",pos+Y*.87,axis,rad,id,.204 if id!=3 else .129,0 if id==1 or (id==7 and n==3) else n)
 func shot(j):
 	if not visible:return
 	var side=j.dir.cross(Y)
+	var b:int=j.instance.get("branch",-1)
 	if j.ground:
+		# Ground seams are emitted by distance, not by the display frame rate.
+		if b>=0:
+			var cell=floori(j.step/.54)
+			var key=Vector2i(j.instance.serial,j.n)
+			if seams.get(key)==cell:return
+			if seams.size()>12:seams.clear()
+			seams[key]=cell
 		var a=at(j.at+side*rng.randf_range(-.32,.32))
-		evt("split",a,at(j.at-j.dir*.52),.19,6,.49)
-		crack(a,(side*signf(sin(j.step*8.))+j.dir*.48).normalized(),1.48,6,.4)
-		evt("rock",a,side*rng.randf_range(-1.,1.)+Y*3.,.098,6,.34)
-	else:
-		evt("wave",j.at+Y*.82,j.dir,j.w,10,.088,j.n)
-func hit(pos,id):
+		evt("split",a,at(j.at-j.dir*.52),.19,6,.49,0,b)
+		crack(a,(side*signf(sin(j.step*8.))+j.dir*.48).normalized(),1.48,6,.4,b)
+		evt("rock",a,side*rng.randf_range(-1.,1.)+Y*3.,.098,6,.34,0,b)
+	elif b<0:
+		evt("wave",j.at+Y*.82,j.dir,j.w,j.skill,.088,0 if j.get("moon",false) else j.n)
+func hit(pos,id,branch:=-1):
 	for i in (3 if mobile else 6):
 		var dir=Vector3(rng.randf_range(-1.,1.),rng.randf_range(-.32,1.28),rng.randf_range(-1.,1.)).normalized()
-		evt("spark",pos,dir*rng.randf_range(2.,6.),rng.randf_range(.014,.036),id,.19)
+		evt("spark",pos,dir*rng.randf_range(2.,6.),rng.randf_range(.014,.036),id,.19,0,branch)
 func ribbon(g,h):
-	if style and visible and style!=9:history.append([g.origin+g.basis.y*.196,g.origin+g.basis.y*h,time,style])
+	if style and visible and style!=9:history.append([g.origin+g.basis.y*.196,g.origin+g.basis.y*h,time,style,path_id])
 func vertex(pt,col):
 	geo.surface_set_color(col)
 	geo.surface_add_vertex(pt)
@@ -251,7 +271,7 @@ func arc(e,u,k,col):
 		prev=v
 func paint(e):
 	var id=e[4]
-	var col=color(id)
+	var col=e[8] if e[8]!=null else color(id)
 	var u=1.-e[5]/e[6]
 	var k=1.-smoothstep(.08,1.,u)
 	var a=e[1]
@@ -273,9 +293,17 @@ func paint(e):
 				var v=Vector3(1,0,1).normalized()*r*k
 				quad(pt-v,pt+v,pt+Y*r,pt+Y*r-v,Color("584250",k),Color(col,k))
 				quad(pt-v,pt+v,pt-X*r,pt-Y*r*.55,Color("432e3e",k),Color("d6b999",k))
+		"cross_mark":
+			# Both halves must read at every orbit angle. World placement and
+			# the delayed detonation are still the actual ground contact.
+			var view=get_viewport().get_camera_3d().global_basis
+			var ray=(view.y+view.x*(1. if e[7]==1 else -1.)).normalized()
+			var side=ray.cross(view.z)
+			var edge=ray*r*(.81+.19*smoothstep(0.,.08,u))
+			facet(a-edge,a+edge,side,.14,col,k,id)
 		"cross":
 			facet(a,d,Y,r,col,k,id)
-			facet(a,d,Y,r*1.7,col,k*.29,id)
+			if e[8]==null:facet(a,d,Y,r*1.7,col,k*.29,id)
 		"ring":
 			var last
 			var count=32 if mobile else 62
@@ -288,6 +316,7 @@ func paint(e):
 		_:arc(e,u,k,col)
 func tick(dt,s):
 	forge.step(dt,s)
+	paths.step(dt,s)
 	if not visible or not get_viewport().get_camera_3d():return
 	clock=s.t
 	red=s.d.blood>0. and not s.c.run.disarmed()
@@ -316,7 +345,7 @@ func tick(dt,s):
 	for j in range(1,history.size()):
 		var a=history[j-1]
 		var b=history[j]
-		var col=color(a[3])
+		var col=Colors.pigment(a[3],a[4]) if a[4]>=0 else color(a[3])
 		var k=1.-(time-a[2])/.12
 		quad(a[0],b[0],b[1],a[1],Color(col,.01),Color(col,.58*k))
 		line(a[1],b[1],.047,Color(W,k),Color(col,k))

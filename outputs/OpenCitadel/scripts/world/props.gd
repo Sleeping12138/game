@@ -5,6 +5,14 @@ const Batch = preload("res://scripts/world/masonry.gd")
 const WarriorMaster = preload("res://scripts/world/warrior_master.gd")
 const TravelingMerchant = preload("res://scripts/world/traveling_merchant.gd")
 const Castle = preload("res://scripts/world/castle.gd")
+const Statues = preload("res://scripts/world/statue_sites.gd")
+const STATUE_MODELS = {
+	"keeper":preload("res://assets/environment/statues/keeper.glb"),
+	"owl":preload("res://assets/environment/statues/owl.glb"),
+	"stag":preload("res://assets/environment/statues/stag.glb"),
+	"toad":preload("res://assets/environment/statues/toad.glb"),
+	"fox":preload("res://assets/environment/statues/fox.glb"),
+}
 const U = Vector3.UP
 const X = Vector3.RIGHT
 const Z = Vector3.BACK
@@ -23,9 +31,12 @@ static func _part(parent, label):
 	parent.add_child(n)
 	return Batch.new(n)
 
-static func build(node: Node3D, o: Dictionary):
+static func build(node: Node3D, o: Dictionary, biome: String = "", moon=null):
 	var b = Batch.new(node)
+	if moon!=null and moon.props(node,o,b):return
 	match o.kind:
+		"shutter","dew_cap","ore_bloom","supply":
+			preload("azure/forage.gd").build(node,b,o)
 		"barrel","crate","pot":
 			b.solid(U*.53,Vector3(1,1.06,1))
 			if b.reuse(o.kind): return
@@ -72,16 +83,40 @@ static func build(node: Node3D, o: Dictionary):
 				b.add("*box",U*1.48,Vector3.ONE*.51,hue,Vector3(.63,.09,.77))
 				for side in [-1,1]:
 					b.add("box",U*1.48+X*side*.65,Vector3(.21,1.01,.29),WHITE,Z*-.61*side)
+		"statue":
+			var model:Node3D=STATUE_MODELS[o.statue].instantiate()
+			model.rotation.y=o.yaw
+			model.position.y=o.get("lift",0.)
+			node.add_child(model)
+			var body:=StaticBody3D.new()
+			body.collision_mask=0
+			var shape:=CylinderShape3D.new()
+			shape.radius=Statues.RADIUS[o.statue]
+			var footing:float=o.get("footing",0.)
+			if footing>0.:
+				# The garden builds the visible masonry around this recessed core.
+				var diameter:=shape.radius*2.06
+				var size:=Vector3(diameter,footing+.016,diameter*.83)
+				b.add("oct",U*(model.position.y-footing*.5),size,"#363d48",U*(o.yaw+PI/8.))
+			shape.height=Statues.HEIGHT[o.statue]+footing
+			var hit:=CollisionShape3D.new()
+			hit.shape=shape
+			hit.position.y=shape.height*.5-footing+model.position.y
+			body.add_child(hit)
+			node.add_child(body)
 		"master":
 			# A non-blocking floor seal, with the staff and feet at the same height.
 			b.add("oct", U*.012, Vector3(1.94,.024,1.94), BRASS)
 			b.add("oct", U*.026, Vector3(1.84,.012,1.84), IRON)
-			var master := WarriorMaster.new()
+			var master := WarriorMaster.new(biome)
 			master.position = U*.032
 			node.add_child(master)
 		"shop":
 			_sanctuary(b)
-			node.add_child(TravelingMerchant.new())
+			var vendor := TravelingMerchant.new(biome)
+			# The ember market rug is 0.029 m thick, centered 0.016 m above the site.
+			if biome == "ember": vendor.position.y = .031
+			node.add_child(vendor)
 		"forge":
 			_sanctuary(b)
 			var trader = _part(node,"Stall")
@@ -140,8 +175,9 @@ static func build(node: Node3D, o: Dictionary):
 		"loot":
 			var item = o.item
 			var color = [WHITE,"#81d0ff","#dc8efa",GOLD][int(item.get("quality",0))]
-			if item.kind=="trophy" or GearModels.MODELS.has(item.id):
-				if item.kind=="trophy":
+			var has_model:=GearModels.MODELS.has(item.id)
+			if item.kind=="trophy" or has_model or Icons.CAVE.has(item.id) or Icons.REGALIA.has(item.id) or Icons.EMBER.has(item.id):
+				if not has_model:
 					var icon:=Sprite3D.new()
 					icon.texture=Icons.icon(item.id)
 					icon.pixel_size=.032
@@ -151,6 +187,8 @@ static func build(node: Node3D, o: Dictionary):
 					node.add_child(icon)
 				else:
 					var mesh:=GearModels.attach(node,item.id)
+					if item.get("white",false) and item.id=="phoenix_sword":
+						mesh.material_override=GearModels.spine(true)
 					mesh.scale=Vector3.ONE*.68
 					mesh.rotation.z=-.47
 					mesh.position.y=.50 if item.slot=="weapon" else .69

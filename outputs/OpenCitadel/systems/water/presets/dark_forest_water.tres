@@ -4,9 +4,9 @@
 
 [resource]
 script = ExtResource("1")
-shallow_color = Color(0.12023529, 0.29160784, 0.32878431, 1)
-middle_color = Color(0.06423529, 0.21819608, 0.26101961, 1)
-deep_color = Color(0.02964706, 0.12847059, 0.18070588, 1)
+shallow_color = Color(0.126, 0.445, 0.413, 1)
+middle_color = Color(0.059, 0.29, 0.362, 1)
+deep_color = Color(0.031, 0.155, 0.24, 1)
 abyss_color = Color(0.01482353, 0.08156863, 0.12298039, 1)
 foam_color = Color(0.36705882, 0.54588235, 0.62121569, 1)
-reflection_strength = 0.5
+reflection_strength = 0.45

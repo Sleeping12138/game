@@ -61,7 +61,11 @@ func _hero() -> void:
 	check(r.choose("atk") and r.choose("atk") and d.base.atk == 12 and d.pending == 0, "repeat attribute")
 	check(not r.choose("crit"), "no negative pending")
 	r.give_xp(5000)
-	for key in r.STATS:
+	var pending_before:int = d.pending
+	var speed_before:float = d.base.speed
+	check(not r.choose("speed") and d.pending == pending_before and d.base.speed == speed_before, "speed cannot consume an upgrade")
+	check(r.GROWTH.size() == 8 and r.STATS.has("speed"), "eight upgrade options, nine stats")
+	for key in r.GROWTH:
 		var initial = d.base[key]
 		check(r.choose(key) and close_number(d.base[key],initial+r.GROWTH[key]), "upgrade " + key)
 	d.base.crit = 1.43

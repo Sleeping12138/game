@@ -18,6 +18,12 @@ func prepare_skill(dt:float,slot:int,ult:bool,direction:Vector3,attack:bool,roll
 	prepared=true
 	return arts.input_step(dt,slot,ult,direction,attack,rolling)
 
+const Forage=preload("res://scripts/world/azure/forage.gd")
+var regalia=preload("res://scripts/combat/crimson/regalia.gd").new()
+const EmberGear=preload("res://scripts/combat/ember_equipment.gd")
+const Cave=preload("res://scripts/combat/cave_effects.gd")
+const EmberGround=preload("res://scripts/world/ember/loot_ground.gd")
+const LootGround=preload("res://scripts/world/azure/loot_ground.gd")
 const Motion=preload("res://data/movement.gd")
 const Nightmare=preload("res://data/nightmare.gd")
 const HitReaction = preload("res://data/hit_reaction.gd")
@@ -28,7 +34,14 @@ const Forest=preload("res://scripts/combat/forest.gd")
 const ForestDisplay=preload("res://forest_skills/display.gd")
 const Model=preload("res://forest_skills/model.gd")
 var rules=Forest.new()
-var forest_view=ForestDisplay.new()
+var forest_view:ForestDisplay
+const AbyssActor=preload("res://scripts/combat/abyss_actor.gd")
+const AbyssRuntime=preload("res://scripts/combat/abyss_runtime.gd")
+var abyss
+var ember
+var procession:=false
+var crimson_actor:Script
+const EmberActor=preload("res://scripts/combat/ember/actor.gd")
 const Effects = preload("res://scripts/combat/effects.gd")
 const Stepper = preload("res://scripts/world/stepper.gd")
 const TrailNav = preload("res://scripts/world/trail_nav.gd")
@@ -64,7 +77,19 @@ func setup(session, map, hero:CharacterBody3D) -> void:
 	player = hero
 	d = run.d
 	Stats.discard_retired(d)
-	if d.layout.has("terrain"): trails = TrailNav.new(world,d)
+	if d.layout.get("biome")=="azure" and d.layout.get("abyss",false):
+		abyss=AbyssRuntime.new()
+	elif d.layout.get("biome")=="ember" and d.layout.get("ember_encounters",false):
+		ember=load("res://scripts/combat/ember/runtime.gd").new()
+	elif d.layout.get("biome")=="crimson" and d.layout.get("procession",0)==1:
+		procession=true
+		crimson_actor=load("res://scripts/combat/crimson/actor.gd")
+		rules=load("res://scripts/combat/crimson/rules.gd").new()
+	elif d.layout.get("biome") in ["azure","ember","crimson"]:
+		# Exploration-only maps must never mount forest actors or pay out drops.
+		d.enemies.clear()
+	elif d.layout.has("terrain"):
+		trails = TrailNav.new(world,d)
 	add_child(fx)
 	if d.combat.is_empty():
 		d.combat = {
@@ -78,35 +103,45 @@ func setup(session, map, hero:CharacterBody3D) -> void:
 	if player.has_method("blade_frame") and player.avatar:
 		warrior=WarriorV3.new(self)
 		swing=state.swing
-	add_child(forest_view)
 	rules.attach(self)
 	cc.attach(self)
+	if abyss:
+		add_child(abyss)
+		abyss.setup(self)
+		if warrior:warrior.blade=preload("res://scripts/combat/abyss_blade.gd").new()
+	elif ember:
+		add_child(ember)
+		ember.setup(self)
+	elif procession:
+		if warrior:warrior.blade=preload("res://scripts/combat/crimson/blade.gd").new()
+	else:
+		forest_view=ForestDisplay.new()
+		add_child(forest_view)
 	if warrior:
 		arts=Arts.new(self)
 	if run.disarmed(): _plant_weapon(state.dropped_weapon)
 	for spawn in d.layout.spawns:
-		if d.enemies.has(spawn.id) or d.defeated.has(spawn.id) or (spawn.kind=="morgas" and d.boss_dead): continue
+		if d.enemies.has(spawn.id) or d.defeated.has(spawn.id) or (spawn.kind in ["morgas","abyss_23","ashcrown_phoenix","crimson_22"] and d.boss_dead): continue
 		var mob:=spawn_enemy(spawn.id,spawn.kind,spawn.pos)
 		if mob.is_empty(): continue
 		mob.group=spawn.get("group",-1)
 		if spawn.get("ambush",false): mob.mist=spawn.mist
 	for id in d.objects:
-		if d.objects[id].kind in ["barrel","pot","crate","wall"]:
+		if d.objects[id].kind in ["barrel","pot","crate","wall"] or Forage.TINT.has(d.objects[id].kind):
 			_props.append(id)
 	_wake()
-	forest_view.sync(self)
+	if procession:rules.restore_scene()
+	if forest_view:forest_view.sync(self)
 
 static func flat(v:Vector3) -> Vector3:
 	return Vector3(v.x,0,v.z)
 
 func spawn_enemy(id:String, kind:String, at:Vector3, owner_id:String="") -> Dictionary:
-	if not Stats.TYPES.has(kind):
+	if not Stats.allowed(d.layout,kind):
 		return {}
-	var t = Stats.TYPES[kind]
-	var hp = t.hp*(1+Stats.LEVEL_STEP*(d.floor-1))
+	var t=Stats.stats(kind)
 	var tutorial:=id in ["forest_00","forest_01"]
-	if d.get("nightmare",false) and not tutorial:
-		hp=Nightmare.health(hp,t.rank)
+	var hp:=Stats.health(kind,d.floor,d.get("nightmare",false),tutorial)
 	var aim = flat(d.layout.spawn-at).normalized()
 	if aim.is_zero_approx():
 		aim = Vector3.BACK
@@ -121,14 +156,16 @@ func spawn_enemy(id:String, kind:String, at:Vector3, owner_id:String="") -> Dict
 	if d.get("nightmare",false):
 		if tutorial: e.tutorial=true
 		if d.layout.get("guardians",{}).get(kind,"")==id: e.guardian=true
+	if abyss:e.abyss_id=t.id
+	if ember:e.ember_id=t.id
 	rules.init_actor(e)
 	d.enemies[id] = e
 	return e
 
 func _mount(e:Dictionary) -> void:
-	var t = Stats.TYPES[e.kind]
+	var t = Stats.stats(e.kind)
 	var actor:Dictionary
-	if _pool.has(e.kind) and not _pool[e.kind].is_empty():
+	if not abyss and _pool.has(e.kind) and not _pool[e.kind].is_empty():
 		actor = _pool[e.kind].pop_back()
 		actor.body.position = e.pos
 		actor.shape.position.y = actor.shape.shape.height*.5+.025
@@ -144,13 +181,17 @@ func _mount(e:Dictionary) -> void:
 		shape.shape.height = maxf(t.h,t.r*2)
 		shape.position.y = shape.shape.height*.5+.025
 		body.add_child(shape)
-		var model = Model.new()
+		var model = AbyssActor.new() if abyss else (EmberActor.new() if ember else (crimson_actor.new() if procession else Model.new()))
 		body.add_child(model)
-		model.setup(e.kind,t.h,t.r,t.rank==1)
+		if ember:model.mount(e,t)
+		elif not abyss:model.setup(e.kind,t.h,t.r,t.rank==1)
 		body.position = e.pos
 		add_child(body)
 		actor = {"body":body,"model":model,"shape":shape}
 	actors[e.id] = actor
+	if abyss:
+		abyss.mount(e,actor.model)
+		actor.model.mount_strip(actor.body)
 	rules.sync_air_shape(e)
 	_present(e)
 
@@ -167,7 +208,10 @@ func _wake() -> void:
 			e.erase("mist")
 			fx.burst(e.pos+UP*.45,Color("c6ef67"),14)
 		var dist = e.pos.distance_squared_to(hero_pos)
-		if dist>leash*leash and e.aggro and e.rank!=2: rules.disengage(e)
+		if dist>leash*leash and e.aggro and e.rank!=2:
+			if ember:ember.disengage(e)
+			elif abyss:abyss.disengage(e)
+			else:rules.disengage(e)
 		if dist>WAKE_RADIUS*WAKE_RADIUS and not e.aggro and not (d.locked and e.rank==2):
 			if actors.has(e.id):
 				_retire(e.id)
@@ -225,6 +269,21 @@ func _retire(id:String) -> void:
 	if not actors.has(id):
 		return
 	var actor = actors[id]
+	if procession and d.enemies[id].dead:
+		actors.erase(id)
+		rules.fade(actor)
+		return
+	if ember:
+		ember.retire(d.enemies[id],actor)
+		actors.erase(id)
+		actor.body.queue_free()
+		return
+	if abyss:
+		abyss.retire(id)
+		actors.erase(id)
+		actor.body.hide()
+		actor.body.queue_free()
+		return
 	actors.erase(id)
 	if trails: trails.forget(id)
 	var kind = actor.model.kind
@@ -242,18 +301,56 @@ func _retire(id:String) -> void:
 func _present(e:Dictionary) -> void:
 	var a = actors[e.id]
 	a.body.global_position=e.pos
-	a.body.visible = world.visible_at(e.pos)
+	a.body.visible = world.visible_at(e.pos) and not (procession and d.locked and e.rank!=2)
+	if ember:
+		rules.sync_air_shape(e)
+		if a.body.visible:
+			a.model.skin.set_shader_parameter("lava_light",world.ember_warmth(e.pos))
+			a.model.present(e,player.global_position)
+		return
+	if abyss:
+		rules.sync_air_shape(e)
+		a.model.visible=a.body.visible
+		a.model.update_strip(e)
+		return
 	if not a.body.visible:
 		return
 	var model = a.model
-	var t = Stats.TYPES[e.kind]
+	var t = Stats.stats(e.kind)
+	if procession:model.paint.set_shader_parameter("warrior_foot",player.global_position)
 	model.set_hp(e.hp/e.max_hp,t.rank==1)
 	model.pose(e.face,e.clock,e.lift,e.stride,e.wind,e.strike,e.flash*6,e,rules.active(e))
 	cc.pose(e,model)
 	if e.weaken>0:
 		fx.arc(e.pos+UP*(e.lift+.15),t.r*Stats.visual_scale(e.kind)+.12,.06,Effects.SPELL)
 	if e.stun>0:
-		fx.arc(e.pos+UP*(e.lift+t.h*Stats.visual_scale(e.kind)+.23),.38,.08,Effects.GOLD,e.face.rotated(UP,e.clock*10),2.35)
+		fx.arc(e.pos+UP*(e.lift+Stats.visual_top(e.kind,t.h)+.23),.38,.08,Effects.GOLD,e.face.rotated(UP,e.clock*10),2.35)
+
+func _abyss_begin(dt:float):
+	var boss:Dictionary=d.enemies.get("abyss_boss",{})
+	if not d.boss_dead and not d.locked and not boss.is_empty() and not boss.dead and world.in_arena(player.global_position):
+		for e in d.enemies.values():
+			if not e.dead and e.rank!=2 and (e.aggro or actors.has(e.id)):abyss.disengage(e)
+		state.bolts.clear()
+		rules.clear_conditions()
+		d.locked=true
+		d.flawless=true
+		boss.aggro=true
+		d.safe_pos=rules.ground(player.global_position)
+		feedback.emit("bell/1")
+	if d.locked:
+		rules.restrict_player()
+		# The mining chamber has a round walkable rim. Match the player
+		# clamp exactly, without bringing the stag's square fence into it.
+		var radius:float=d.layout.arena_radius
+		var a:Vector3=d.layout.boss+Vector3.RIGHT*radius
+		a.y=world.ground(a)+.07
+		for i in range(1,73):
+			var b:Vector3=d.layout.boss+Vector3.RIGHT.rotated(UP,i*TAU/72.)*radius
+			b.y=world.ground(b)+.07
+			fx.beam(a,b,.095,Color("ab9cf8ce"))
+			a=b
+	abyss.begin(dt)
 
 func tick(dt:float, attack_held:bool, skill:int=-1, ult:bool=false) -> void:
 	if d.hp<=0 or dt<=0:
@@ -267,14 +364,18 @@ func tick(dt:float, attack_held:bool, skill:int=-1, ult:bool=false) -> void:
 	_hero_hit = false
 	_hero_safe = world.is_safe(player.global_position)
 	_spikes = world.spikes()
-	rules.begin(dt)
+	Cave.begin(self)
+	EmberGear.begin(self)
+	if ember:ember.begin(dt)
+	elif abyss:_abyss_begin(dt)
+	else:rules.begin(dt)
 	# If the arena seals behind an unarmed hero, move the same weapon inside.
 	if dropped_weapon and d.locked and not rules.in_bounds(state.dropped_weapon):
 		_plant_weapon(DroppedWeapon.landing(self,d.face))
-	if d.get("nightmare",false): _mists(dt)
+	if not abyss and not ember and not procession and d.get("nightmare",false): _mists(dt)
 	var remaining:float=d.get("roll_cd",0.)
 	var rolling:=Motion.phase(remaining,Motion.cooldown(d))>=0.
-	var knocked_down:=HitReaction.locked(state)
+	var knocked_down:bool=HitReaction.locked(state) or (procession and rules.controlled("stun"))
 	if rolling or knocked_down:
 		# Cancel the swing, preserving its original cooldown and previous hits.
 		state.swing=-1.
@@ -297,7 +398,7 @@ func tick(dt:float, attack_held:bool, skill:int=-1, ult:bool=false) -> void:
 	_hero_safe = world.is_safe(player.global_position)
 	rules.restrict_player()
 	var casting:bool=arts!=null and arts.id!=0
-	if not rolling and not dashing and not _hero_safe and (not casting or arts.id not in [1,7,8,9,12,14]):
+	if not abyss and not rolling and not dashing and not _hero_safe and (not casting or arts.id not in [1,7,8,9,12,14]):
 		_separate_bodies(dt)
 	if casting:
 		warrior.hit_stop=0.
@@ -312,19 +413,35 @@ func tick(dt:float, attack_held:bool, skill:int=-1, ult:bool=false) -> void:
 	else:
 		_swing(dt,attack_held and not run.disarmed())
 	if arts:arts.travel(dt)
+	Cave.pools(self)
+	regalia.advance(self,rolling)
+	EmberGear.tick(self,dt)
 	for e in near:
 		if not e.dead and e.has("fang_ticks"): _fang_tick(e, dt)
+		if not e.dead and e.has("bleed_left"): _bleed_tick(e, dt)
 	_traps(dt)
 	_bolts(dt)
-	rules.advance(dt)
+	if ember:ember.advance(dt)
+	elif abyss:abyss.advance(dt)
+	else:rules.advance(dt)
+	if state.erase("shield_burst") and d.hp > 0. and not _hero_safe:
+		if arts: arts.fx.paths.break_guard(player.position, player.face)
+		fx.arc(player.position+UP*.2, 5., .18, Effects.STEEL)
+		fx.burst(player.position+UP, Effects.STEEL, 14)
+		for e in near:
+			var diff := flat(e.pos-player.position)
+			if diff.length_squared() <= 25. and _target(e, player.position.y-1.5, player.position.y+1.5) and melee_line(player.position+UP, e.pos+UP):
+				cc.impulse(e, diff.normalized(), 6.9, 4.6, 1.)
+	if state.get("roar_shield", 0.) > 0.:
+		fx.arc(player.position+UP*.7, .85, .05, Color("91e3ce"), d.face, 4.8)
 	for e in near:
 		if e.dead or d.hp<=0:
 			continue
 		_present(e)
 		if e.get("guardian",false) and not d.boss_dead and actors[e.id].body.visible:
-			fx.arc(e.pos+UP*.13,Stats.TYPES[e.kind].r+.27,.065,Color("ff975b"),e.face.rotated(UP,d.elapsed),2.72)
+			fx.arc(e.pos+UP*.13,Stats.stats(e.kind).r+.27,.065,Color("ff975b"),e.face.rotated(UP,d.elapsed),2.72)
 		if e.get("enraged",false) and actors[e.id].body.visible:
-			fx.arc(e.pos+UP*.18,Stats.TYPES[e.kind].r+.42,.10,Color("ff4234"),e.face.rotated(UP,-d.elapsed*3.),4.9)
+			fx.arc(e.pos+UP*.18,Stats.stats(e.kind).r+.42,.10,Color("ff4234"),e.face.rotated(UP,-d.elapsed*3.),4.9)
 		if e.aggro:
 			aggro_count += 1
 			fighting = true
@@ -337,10 +454,11 @@ func tick(dt:float, attack_held:bool, skill:int=-1, ult:bool=false) -> void:
 		if swim and swim.in_water:
 			center.y = maxf(center.y,swim.water.calc_water_height(center))
 		fx.arc(center+UP*.105,.66,.06,Color(Effects.STEEL,.84),Vector3.FORWARD,PI*shield/HitReaction.PROTECTION)
-	forest_view.sync(self)
+	if forest_view:forest_view.sync(self)
 	if arts:
 		if d.hp<=0.:arts.clear()
 		else:arts.fx.tick(dt,arts)
+	regalia.draw(self)
 	fx.end(dt)
 
 func clear_line(a:Vector3, b:Vector3) -> bool:
@@ -353,10 +471,12 @@ func melee_line(a:Vector3,b:Vector3) -> bool:
 	return clear_line(a,b) and (not trails or trails.within_reach(a,b))
 
 func _target(e:Dictionary, lo:float, hi:float) -> bool:
-	if e.dead or _hero_safe or world.is_safe(e.pos) or (e.rank==2 or e.owner=="morgas")!=d.locked:
+	if e.dead or e.get("egg",false) or _hero_safe or world.is_safe(e.pos) or (e.rank==2 or e.owner in ["morgas","ember_boss"])!=d.locked:
 		return false
+	if abyss and not abyss.targetable(e.get("target",e)):return false
 	var bottom = e.pos.y+e.lift
-	return lo <= bottom+Stats.TYPES[e.kind].h and hi>=bottom
+	var shape:Dictionary=e.shape if e.has("shape") else Stats.stats(e.kind)
+	return lo <= bottom+shape.h and hi>=bottom
 
 # Resolve only the inward component after movement. Remaining overlap (e.g.
 # after a roll) eases out at a fixed speed, independent of the number of foes.
@@ -368,11 +488,13 @@ func _separate_bodies(dt:float) -> void:
 	var budget := step+flat(player.velocity).length()*dt
 	for e in near:
 		if e.has("v3_air") or cc.displaced(e):continue
+		if procession and (e.court_id==18 or e.get("scattered",false) or e.get("marching",false) or (e.action_code==2207 and e.mode=="wind")):continue
 		var delta := flat(pos+shift-e.pos)
-		var t:Dictionary = Stats.TYPES[e.kind]
-		# Allow for the larger silhouettes without putting even an unarmed
-		# strike out of reach or changing the navigation and damage capsules.
-		var radius:float = Motion.BODY_RADIUS+t.r*lerpf(1.,Stats.visual_scale(e.kind),.7)
+		var t:Dictionary = Stats.stats(e.kind)
+		# Only forest encounters use the extra separation tuned for their rigs.
+		# All other floors keep their authored contact radius at any render size.
+		var contact_scale:=lerpf(1.,Stats.visual_scale(e.kind),.7) if Stats.TYPES.has(e.kind) else 1.
+		var radius:float = Motion.BODY_RADIUS+t.r*contact_scale
 		if delta.length_squared()>=radius*radius or not _target(e,pos.y,pos.y+PLAYER_H): continue
 		# A shield advance is a walk. Rushes and leaps must finish their
 		# own swept hit tests before we push anyone out of the way.
@@ -385,7 +507,7 @@ func _separate_bodies(dt:float) -> void:
 		var depth := minf(radius-gap,step+maxf(0.,-normal.dot(player.velocity))*dt)
 		# Keep committed attacks anchored to their telegraph. Smaller bodies
 		# yield more, elites barely move and the stag never yields.
-		if e.rank<2 and not e.cast:
+		if e.rank<2 and not e.cast and not e.has("move_data") and e.get("ember_id",0) not in [12,18,26]:
 			var share := .03 if e.rank==1 else clampf(.65-t.r,.1,.45)
 			var push := minf(depth,step)*share
 			if push>.00001 and rules.walk(e,-normal*push): depth-=push
@@ -404,7 +526,7 @@ func _separate_bodies(dt:float) -> void:
 func _nudge_player(motion:Vector3) -> void:
 	for i in 2:
 		var pos := player.global_position
-		var end := rules.bounded_position(pos+motion)
+		var end:Vector3 = rules.bounded_position(pos+motion)
 		if pos.distance_squared_to(end)<.00000001: return
 		if world.ground(end)<world.ground(pos)-rules.max_step-.012 or world.is_safe(end): return
 		var hit := player.move_and_collide(end-pos)
@@ -415,6 +537,7 @@ func _nudge_player(motion:Vector3) -> void:
 func _swing(dt:float, pressed:bool) -> void:
 	state.next = maxf(0,state.next-dt)
 	if pressed and state.next<.00001:
+		state.cave_swing = state.get("cave_swing", 0) + 1
 		state.period = 1.0/_sheet.haste
 		state.next = state.period
 		state.hit.clear()
@@ -428,6 +551,7 @@ func _swing(dt:float, pressed:bool) -> void:
 		fx.arc(pos+UP*.09,.94,.11,Effects.GOLD,d.face.rotated(UP,d.elapsed*6),2.72)
 	if swing<Stats.SWING_BEGIN or swing>Stats.SWING_END:
 		return
+	regalia.release(self,false)
 	var f = inverse_lerp(Stats.SWING_BEGIN,Stats.SWING_END,swing)
 	var face:Vector3 = d.face
 	var origin = pos + UP*.86
@@ -440,9 +564,9 @@ func _swing(dt:float, pressed:bool) -> void:
 		if state.hit.has(e.id) or not _target(e,pos.y+Stats.SWORD_BASE,pos.y+Stats.SWORD_HEIGHT):
 			continue
 		var offset = flat(e.pos-pos)
-		if offset.length()>reach+Stats.TYPES[e.kind].r*.5 or (offset.length_squared()>.001 and face.dot(offset.normalized())<Stats.SWORD_DOT):
+		if offset.length()>reach+Stats.stats(e.kind).r*.5 or (offset.length_squared()>.001 and face.dot(offset.normalized())<Stats.SWORD_DOT):
 			continue
-		if not melee_line(origin,e.pos+UP*(e.lift+Stats.TYPES[e.kind].h*.54)):
+		if not melee_line(origin,e.pos+UP*(e.lift+Stats.stats(e.kind).h*.54)):
 			continue
 		state.hit[e.id] = true
 		_hit(e,1.0,face,true)
@@ -452,7 +576,8 @@ func _swing(dt:float, pressed:bool) -> void:
 	_objects(pos,origin,reach,face)
 
 func _objects(pos:Vector3,origin:Vector3,reach:float,face:Vector3):
-	rules.hit_objects(reach,face,origin)
+	if abyss:abyss.hit_objects(reach,face,origin)
+	else:rules.hit_objects(reach,face,origin)
 	for id in _props:
 		var o = d.objects[id]
 		if o.used or pos.distance_squared_to(o.pos)>81:
@@ -461,6 +586,9 @@ func _objects(pos:Vector3,origin:Vector3,reach:float,face:Vector3):
 		if o.kind=="wall":
 			var axis:Vector3 = o.normal.cross(UP)
 			point += axis*clampf((pos-o.pos).dot(axis),-3.2,3.2)
+		elif o.kind=="shutter":
+			var tangent:Vector3=o.axis.cross(UP)
+			point+=tangent*clampf((pos-point).dot(tangent),-1.44,1.44)
 		var offset = flat(point-pos)
 		if offset.length()>reach+.5 or (offset.length_squared()>.001 and face.dot(offset.normalized())<Stats.SWORD_DOT):
 			continue
@@ -470,8 +598,11 @@ func _objects(pos:Vector3,origin:Vector3,reach:float,face:Vector3):
 		var check = point+UP*clampf(origin.y-point.y,.15,h-.1)
 		if not melee_line(origin,check.move_toward(origin,.76)):
 			continue
-		run.broken(id)
-		fx.burst(check,Effects.HEAT,14)
+		if Forage.TINT.has(o.kind):
+			Forage.strike(self,o,check)
+		else:
+			run.broken(id)
+			fx.burst(check,Effects.HEAT,14)
 		_hero_hit = true
 
 func _cast(index:int) -> void:
@@ -506,7 +637,8 @@ func _cast(index:int) -> void:
 
 func _skills(dt:float) -> void:
 	if state.knock.length_squared()>.04:
-		_displace(state.knock*dt)
+		if ember:ember.displace(state.knock*dt)
+		else:_displace(state.knock*dt)
 		state.knock = state.knock.move_toward(Vector3.ZERO,22*dt)
 	if state.dash>0:
 		var step = minf(dt*Stats.DASH_SPEED,state.dash)
@@ -519,7 +651,7 @@ func _skills(dt:float) -> void:
 		for e in near:
 			if state.contacts.has(e.id) or not _target(e,at.y+.02,at.y+PLAYER_H):
 				continue
-			if flat(e.pos-at).length()>1+Stats.TYPES[e.kind].r or not melee_line(at+UP,e.pos+UP):
+			if flat(e.pos-at).length()>1+Stats.stats(e.kind).r or not melee_line(at+UP,e.pos+UP):
 				continue
 			state.contacts[e.id] = true
 			_hit(e,Stats.DASH_DAMAGE,state.dir)
@@ -549,18 +681,71 @@ func _displace(v:Vector3, allow_step:=false) -> bool:
 	return player.move_and_collide(v)==null
 
 # Both basic and learned attacks use nightmare protections, shields, armor and loot.
-func weapon_damage(e:Dictionary,factor:float,ordinary:bool,cut:int):
+func weapon_damage(e:Dictionary,factor:float,ordinary:bool,cut:int,primary:bool=true,instance:Dictionary={}):
+	if procession and e.has("court_owner"):
+		if not rules.select_part(e,ordinary,cut,instance):return
+		e=e.court_owner
+	# Use the struck body for combat text, but leave HP and kill credit on the owner.
+	var contact_at:Vector3=rules.part_position if procession and rules.part_id==e.id else Vector3.INF
+	if procession:
+		factor*=rules.direct(e,ordinary,cut,instance)
+		if factor<=0.:return
+	if ember and e.ember_id==26:
+		var points:int=ember.pin_contact(e,ordinary,instance)
+		if points>0:_damage_enemy(e,points,false,true,cut,DamageKind.PIN)
+		return
 	var crit = run.randf_combat()<_sheet.crit
-	var armor:float=0. if e.exposed>0. else Stats.TYPES[e.kind].armor
-	if e.rank==2 and e.exposed<=0. and d.get("nightmare",false):
+	var hunting: bool = state.get("hunt_crit", false) and (ordinary or (primary and cut in [1,3,4,7,8,9,11,13,14,15,16]))
+	if hunting: crit = true
+	var armor:float=0. if e.exposed>0. else Stats.stats(e.kind).armor
+	if e.rank==2 and e.exposed<=0. and d.get("nightmare",false) and not abyss and not ember and not procession:
 		armor=Nightmare.boss_armor(d)
 	if e.get("frenzy",false): armor*=.5
 	if e.sunder and e.weaken>0:
 		armor *= Stats.ROAR_ARMOR
+	# Apply on-hit branch rules from the attack's snapshot, even if the board
+	# was opened while a cast or its projectiles were already in flight.
+	var path_rank := 0
+	if not ordinary and cut in [4,13,14]:
+		if instance.is_empty(): path_rank = run.branch_rank(run.Arts.IDS[cut], 2)
+		elif instance.get("branch", -1) == 2: path_rank = instance.rank
+	var broken: bool = e.get("break_until", 0.) > d.elapsed
+	if broken: armor *= 1. - e.break_ratio
+	if cut == 14 and path_rank == 3 and (broken or e.down > 0. or e.exposed > 0.):
+		factor *= 1.5
+	if Cave.lance(self, e, ordinary): factor *= 1.25
+	var gaze:=regalia.eyes(self,e)
+	factor*=1.+gaze*.04
+	if not ordinary and EmberGear.boosted(self,instance):factor*=1.25
 	var raw = _sheet.atk*factor*(_sheet.mult if crit else 1.0)
 	var before: float = e.hp
-	_damage_enemy(e,rules.defend(e,raw*100.0/(100+armor),ordinary),crit,true,cut)
-	if ordinary and e.hp < before and not run.disarmed():
+	_damage_enemy(e,rules.defend(e,raw*100.0/(100+armor),ordinary),crit,true,cut,DamageKind.DIRECT,Color.TRANSPARENT,contact_at)
+	if e.get("egg",false):return
+	if e.hp >= before: return
+	var direct_loss: float = before - e.hp
+	if hunting:
+		state.erase("hunt_crit")
+		if arts: arts.fx.paths.reaction(12,1,true,e.pos+UP*(.95+e.lift),"crit")
+	if not ordinary and not e.dead:
+		if cut in [4,14] and path_rank >= 2:
+			var ratio := .30 if cut == 14 else .25
+			if not broken or ratio >= e.break_ratio:
+				e.break_ratio = ratio
+				e.break_until = d.elapsed + (5. if cut == 14 else 4.)
+			fx.burst(e.pos+UP, Color("efc06f"), 6)
+			if arts: arts.fx.paths.reaction(cut,2,path_rank==3,e.pos+UP*(.83+e.lift),"break")
+		if cut == 13 and path_rank >= 2:
+			e.bleed_mastered = path_rank == 3
+			e.bleed_left = 4
+			e.bleed_clock = e.get("bleed_clock", 1.)
+			e.bleed_power = _sheet.atk * .3 * 100. / (100. + armor)
+		elif cut != 13 and e.has("bleed_left") and e.bleed_mastered:
+			_bleed_tick(e, 0., true)
+	var hp_before_leech: float = d.hp
+	run.blood_leech(before - e.hp, ordinary, _sheet.hp)
+	if arts and d.hp > hp_before_leech:
+		arts.fx.paths.reaction(2,0,run.branch_rank("blood",0)==3,e.pos+UP*(.67+e.lift),"drain")
+	if ordinary and not run.disarmed():
 		match d.gear.get("weapon", {}).get("id", ""):
 			"blood_greatsword":
 				d.hp = minf(_sheet.hp, d.hp + (before - e.hp) * .05)
@@ -570,6 +755,31 @@ func weapon_damage(e:Dictionary,factor:float,ordinary:bool,cut:int):
 					e.fang_ticks = 3
 					e.fang_clock = e.get("fang_clock", 1.)
 
+	Cave.contact(self, e, direct_loss, ordinary, instance)
+	regalia.contact(self,e,direct_loss,ordinary,instance,gaze)
+	EmberGear.contact(self,e,direct_loss,ordinary,instance)
+
+# Bleeding refreshes on the second horizontal cut. Bursting consumes exactly
+# the unspent ticks. Both go through enemy shields, but cannot trigger on-hit again.
+func _bleed_tick(e: Dictionary, dt: float, burst := false):
+	e.bleed_clock -= dt
+	while not e.dead and (burst or e.bleed_clock <= .00001):
+		e.bleed_clock += 1.
+		var count: int = e.bleed_left if burst else 1
+		e.bleed_left -= count
+		if _target(e, -INF, INF):
+			var before: float = e.hp
+			_damage_enemy(e, rules.defend(e, e.bleed_power * count, false))
+			if not burst: run.blood_leech(before - e.hp, false, _sheet.hp)
+			elif arts and before>e.hp: arts.fx.paths.reaction(13,2,true,e.pos+UP*(.64+e.lift),"rend")
+			if world.visible_at(e.pos): fx.burst(e.pos + UP * .6, Color("e65661"), 12 if burst else 4)
+		if e.get("bleed_left",0) == 0:
+			e.erase("bleed_mastered")
+			e.erase("bleed_left")
+			e.erase("bleed_clock")
+			e.erase("bleed_power")
+			break
+
 func _fang_tick(e: Dictionary, dt: float):
 	e.fang_clock -= dt
 	while e.fang_clock <= 0. and not e.dead:
@@ -578,7 +788,7 @@ func _fang_tick(e: Dictionary, dt: float):
 		if _target(e, -INF, INF):
 			_damage_enemy(e, rules.defend(e, 2., false))
 			if world.visible_at(e.pos): fx.burst(e.pos + UP * .5, Color("9ad73d"), 4)
-		if e.fang_ticks == 0:
+		if e.get("fang_ticks",0) == 0:
 			e.erase("fang_ticks")
 			e.erase("fang_clock")
 			break
@@ -590,19 +800,33 @@ func _hit(e:Dictionary, factor:float, direction:Vector3,ordinary:=false) -> void
 		e.recoil = direction*(1.42 if e.rank else 3.45)
 	_hero_hit = true
 
-func _damage_enemy(e:Dictionary, amount:float, crit:bool=false, provoked:bool=false,cut:=0) -> void:
-	if e.dead or amount<=0 or d.hp<=0 or (e.rank==2 or e.owner=="morgas")!=d.locked:
+enum DamageKind { DIRECT, SECONDARY, ECHO, PIN }
+func _damage_enemy(e:Dictionary, amount:float, crit:bool=false, provoked:bool=false,cut:=0,kind:=DamageKind.DIRECT,bonus:=Color.TRANSPARENT,contact_at:=Vector3.INF) -> void:
+	if e.dead or amount<=0 or d.hp<=0 or (e.rank==2 or e.owner in ["morgas","ember_boss"])!=d.locked:
 		return
+	var before:float=e.hp
+	if ember and kind!=DamageKind.PIN:
+		amount=ember.defend(e,amount,kind==DamageKind.DIRECT,cut)
+		if amount<=0.:return
+	# Same-target echoes already use the HP lost after the original stance check.
+	if abyss and kind!=DamageKind.ECHO:
+		amount=abyss.defend(e,amount)
+		if amount<=0.:return
 	e.hp = maxf(0,e.hp-amount)
+	if procession:rules.after_loss(e,before)
 	e.flash = .15
 	if provoked and (e.aggro or rules.can_engage(e)):
 		e.aggro = true
 		e.lost = 0.0
 		e.last = player.global_position
-	if world.visible_at(e.pos):
-		var h:float = Stats.TYPES[e.kind].h*Stats.visual_scale(e.kind)
+	if abyss:
+		var heavy:bool=(warrior!=null and warrior.s.action in [4,5]) or cut in [4,5,8,14,15,16]
+		abyss.hit(e,before,heavy)
+	if not contact_at.is_finite():contact_at=e.pos
+	if world.visible_at(contact_at):
+		var h:float = Stats.stats(e.kind).h*Stats.visual_scale(e.kind)
 		# Tall enemies can extend above the camera and behind the boss HUD.
-		var label_at:Vector3=e.pos+UP*(e.lift+minf(h,4.))
+		var label_at:Vector3=contact_at+UP*(e.lift+minf(h,4.))
 		if warrior and warrior.s.action==5 and warrior.s.slam_step>1:
 			var view=get_viewport().get_camera_3d()
 			if view:label_at+=view.global_basis.x*(.72 if warrior.s.slam_step==2 else -.72)
@@ -612,41 +836,74 @@ func _damage_enemy(e:Dictionary, amount:float, crit:bool=false, provoked:bool=fa
 			var cam:=get_viewport().get_camera_3d()
 			if cam:
 				var right:=cam.global_basis.x
-				var sign_side:=1. if right.dot(e.pos-player.global_position)>=0. else -1.
+				var sign_side:=1. if right.dot(contact_at-player.global_position)>=0. else -1.
 				var offset:=right*sign_side*(.77 if cut%2==0 else .68)
 				var sx:=cam.unproject_position(label_at+offset).x
 				var margin:=get_viewport().get_visible_rect().size.x*.055
 				if sx<margin or sx>get_viewport().get_visible_rect().size.x-margin:offset*= -1.
 				label_at+=offset+UP*.09
-		fx.damage(label_at,amount,Effects.GOLD if crit else Color.WHITE,crit,cut>0)
-		if not cut:fx.burst(e.pos+UP*(e.lift+h*.5),Effects.GOLD if crit else Effects.FIRE)
+		if bonus.a>0.:
+			# Keep the item's total apart from the primary damage number.
+			var view:=get_viewport().get_camera_3d()
+			if view:
+				var right:=view.global_basis.x
+				var side:=1. if right.dot(contact_at-player.global_position)>=0. else -1.
+				label_at-=right*side*.89+view.global_basis.y*.12
+			fx.damage(label_at,amount,bonus,false,true,e.id)
+		else:
+			fx.damage(label_at,amount,Effects.GOLD if crit else Color.WHITE,crit,cut>0)
+		if not cut and bonus.a==0.:fx.burst(contact_at+UP*(e.lift+h*.5),Effects.GOLD if crit else Effects.FIRE)
+	if ember and ember.after_hit(e,before):return
 	if e.hp<=0:
-		_die(e)
+		_die(e,kind!=DamageKind.DIRECT)
 
-func _die(e:Dictionary) -> void:
+func _die(e:Dictionary,secondary:=false) -> void:
 	if e.dead:
 		return
 	e.dead = true
 	e.hp = 0.0
 	e.aggro = false
 	rules.on_death(e)
+	if abyss:abyss.on_death(e)
+	var reward:bool=not ember or ember.on_death(e)
 	_retire(e.id)
 	if world.visible_at(e.pos):
 		fx.burst(e.pos+UP*(e.lift+.5),Effects.GOLD,18)
-	if e.owner!="":
+	if not reward or e.owner!="":
 		return
 	var at = e.pos
-	var floor_y = world.ground(at)
-	if floor_y < -5 or absf(floor_y-at.y)>1.85:
-		at = e.home
+	if procession and e.court_id in [5,12]:
+		at=rules.shore_drop(e)
+	elif abyss:
+		at = LootGround.resolve(self,e,at)
 	else:
-		at.y = floor_y
-	run.kill(e.id,e.kind,e.rank,at)
+		var floor_y = world.ground(at)
+		if floor_y < -5 or absf(floor_y-at.y)>1.85:
+			at = e.home
+		else:
+			at.y = floor_y
+	var refill: float = d.get("blink_refill",0.)
+	var unlock_sword:bool=ember!=null and e.rank==2 and d.get("phoenix_due",false)
+	var unlock_flame:bool=ember!=null and e.rank==2 and not d.get("white_flame",false)
+	var first:int=d.serial+1
+	run.kill(e.id,e.kind,e.rank,at,run.Def.ANGEL_CHANCE,secondary)
+	if ember:EmberGround.settle(self,first)
+	if arts and d.get("blink_refill",0.)>refill:
+		arts.fx.paths.reaction(9,0,true,player.position+UP*1.42,"charge")
 	if e.get("guardian",false) and not d.boss_dead:
 		run.message="鹿神祝福「%s」已解除  ·  剩余 %d/4"%[Nightmare.BLESSINGS[e.kind][0],Nightmare.remaining(d)]
-	if e.rank==2: run.message="击败幽林鹿神·莫尔加斯，青色传送门已开启"
+	if e.rank==2 and ember:
+		run.message="击败烬翎，通往血泣神庭的传送门已开启"
+		if unlock_sword and not d.get("phoenix_due",true):run.message+="  ·  解锁烬翎剑"
+		if unlock_flame and d.white_flame:run.message+="  ·  白焰"
+	elif e.rank==2:
+		if procession:
+			run.message="击败绛离，青色传送门已开启" if d.objects.has("portal") else "击败绛离，月下钟楼已解封"
+		else:
+			run.message="击败%s，青色传送门已开启"%Stats.stats(e.kind).name
 
 func _plant_weapon(at:Vector3) -> void:
+	run.Traits.remove(d,"weapon")
 	state.dropped_weapon = at
 	if dropped_weapon:
 		dropped_weapon.global_position = at
@@ -675,10 +932,11 @@ func recover_weapon() -> bool:
 func hurt(amount:float, direction:Vector3, source:String, force_down:bool=false) -> void:
 	if d.hp<=0 or _hero_safe or HitReaction.immune(state) or state.get("art_invincible",false):
 		return
-	var dealt = run.hurt(amount)
+	var armored: bool = run.armored()
+	EmberGear.dodge(self,source,amount)
+	var dealt = Cave.incoming(self, amount, source)
 	if dealt<=0:
 		return
-	var armored:bool=d.ult>0.
 	if d.hp<=0:
 		if arts:arts.clear()
 		if warrior:warrior.cancel()
@@ -697,7 +955,7 @@ func hurt(amount:float, direction:Vector3, source:String, force_down:bool=false)
 		if not run.disarmed() and d.gear.has("weapon") and run.randf_combat()<HitReaction.WEAPON_DROP_CHANCE:
 			_plant_weapon(DroppedWeapon.landing(self,direction))
 	state.cause = source
-	state.knock = Vector3.ZERO if armored else direction.normalized()*minf(5,amount*.34)
+	state.knock = Vector3.ZERO if armored or procession else direction.normalized()*minf(5,amount*.34)
 	var at = player.global_position+UP
 	fx.damage(at+UP,dealt,Effects.FIRE)
 	fx.burst(at,Effects.FIRE)
@@ -714,7 +972,7 @@ func _traps(dt:float) -> void:
 		for e in near:
 			if e.trap>0 or e.dead:
 				continue
-			if _on_spike(e.pos+UP*e.lift,Stats.TYPES[e.kind].h,spike) and not world.is_safe(e.pos):
+			if _on_spike(e.pos+UP*e.lift,Stats.stats(e.kind).h,spike) and not world.is_safe(e.pos):
 				e.trap = Stats.SPIKE_COOLDOWN
 				_damage_enemy(e,Stats.SPIKE_DAMAGE)
 
@@ -741,7 +999,7 @@ func _bolts(dt:float) -> void:
 		for e in near:
 			if b.hit.has(e.id) or not _target(e,b.pos.y-.48,b.pos.y+.49):
 				continue
-			if flat(e.pos-b.pos).length()<.72+Stats.TYPES[e.kind].r and clear_line(b.pos,e.pos+UP*(e.lift+.5)):
+			if flat(e.pos-b.pos).length()<.72+Stats.stats(e.kind).r and clear_line(b.pos,e.pos+UP*(e.lift+.5)):
 				b.hit[e.id] = true
 				_hit(e,b.power,b.dir)
 		state.bolts.append(b)

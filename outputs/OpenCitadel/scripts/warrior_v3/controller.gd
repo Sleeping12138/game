@@ -113,6 +113,7 @@ func cancel(rolling:=false):
 	finish()
 	cancel_input()
 	s.combo=0
+	c.EmberGear.interrupt(c)
 	s.landing=0.
 	s.timer=0.
 	ignore_hold=true
@@ -176,6 +177,7 @@ func _start(id:int,ratio:=0.):
 	spec=ATTACKS[id]
 	s.serial+=1
 	s.action=id
+	if id==1 or id>4:c.EmberGear.interrupt(c)
 	s.slam_step=0
 	s.elapsed=0.
 	s.phase=0.
@@ -226,10 +228,17 @@ func _press(airborne:bool):
 	held=true
 	hold=0.
 
+func charge_ratio(seconds:float)->float:
+	var attack=ATTACKS[5]
+	var full:float=attack.full
+	if c.d.gear.get("hands",{}).get("id")=="forge_gloves":full*=.8
+	if seconds+.00001>=full:return 1.
+	return attack.ratio(remap(seconds,attack.threshold,full,attack.threshold,attack.full))
+
 func _release():
 	held=false
 	if hold+.00001>=ATTACKS[5].threshold:
-		var ratio=1. if hold+.00001>=ATTACKS[5].full else ATTACKS[5].ratio(hold)
+		var ratio=charge_ratio(hold)
 		if s.action:heavy=ratio
 		else:_start(5,ratio)
 	elif not s.action:
@@ -301,11 +310,12 @@ func _advance(dt:float,down:bool):
 		else:
 			s.clip="ChargeLoop" if s.charging else "Charge"
 			s.phase=fposmod((hold-ATTACKS[5].threshold)*1.4,1.) if s.charging else hold/ATTACKS[5].threshold
-		s.ratio=ATTACKS[5].ratio(hold)
+		s.ratio=charge_ratio(hold)
 		s.glow=(.16+.79*s.ratio)*ATTACKS[5].radiance if s.charging else 0.
 	buffered=maxf(0.,buffered-dt)
 
 func step(dt:float,down:bool,blocked:bool):
+	var previous_phase:float=s.phase
 	advance=0.
 	hit_stop=0.
 	hit_shake=0.
@@ -332,11 +342,17 @@ func step(dt:float,down:bool,blocked:bool):
 	var points=blade.sample(p) if s.action or s.charging else PackedVector3Array()
 	var effect:bool=s.action in [4,5] and not s.shock and s.phase>=(spec.active.y if s.action==5 else spec.active.x)
 	if effect:s.shock=true
+	if s.action in [1,2,3,4] and s.phase>=spec.active.x:
+		c.EmberGear.swing(c,s)
+
 	if s.action==5:
 		if effect:c.feedback.emit("quake")
+		var prior:int=s.slam_step
 		blade.slam(self)
+		if not prior and s.slam_step>0:c.regalia.release(c,true)
 	elif s.action:
-		blade.detect(self,points)
+		if s.action<=4 and s.phase>=spec.active.x and s.phase<=spec.active.y:c.regalia.release(c,false)
+		blade.detect(self,points,previous_phase)
 	vfx.update(dt,s,spec,points,effect)
 	if c.d.ult>0.:
 		c.fx.arc(p.global_position+Vector3.UP*.09,.94,.11,c.Effects.GOLD,p.face.rotated(Vector3.UP,c.d.elapsed*6),2.72)

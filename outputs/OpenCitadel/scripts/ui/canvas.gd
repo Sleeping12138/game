@@ -1,4 +1,5 @@
 extends Control
+const Style = preload("res://scripts/ui/ui_style.gd")
 const Forest=preload("res://scripts/ui/forest.gd")
 const Nightmare=preload("res://data/nightmare.gd")
 const Motion=preload("res://data/movement.gd")
@@ -12,7 +13,6 @@ const GHOST=Color("0c1323e6")
 const GREEN=Color("6dddc0")
 const RED=Color("ff7765")
 const QUALITY=[PAPER,Color("68baff"),Color("de96f6"),GOLD]
-const CREST=preload("res://assets/warrior/WarriorFace.png")
 var skill_bar=preload("res://scripts/ui/skill_bar.gd").new()
 var app
 var run
@@ -72,6 +72,14 @@ func btn(x,y,w,h,title,cmd,primary=false,on=true,sz=20):
 	tx(x+4,y+h*.5,title,sz,color,w-8,true)
 	if on: actions.append([rect,cmd])
 
+func panel_action(rect: Rect2, label: String, cmd: String, primary := false, enabled := true, sz := Style.BODY_SIZE):
+	var hit := Style.hit_rect(rect, pad.mobile)
+	var focused := enabled and hit.has_point(hovered)
+	draw_rect(rect, Style.action_fill(primary,enabled))
+	draw_rect(rect, Style.action_edge(primary,enabled,focused), false, Style.STROKE)
+	tx(rect.position.x,rect.get_center().y,label,sz,Style.TEXT if enabled else Style.SUBTLE,rect.size.x,true)
+	if enabled: actions.append([hit,cmd])
+
 func centered_button(y,title,cmd,primary=false,w=356):
 	btn(cx-w/2,y,w,52,title,cmd,primary)
 
@@ -83,15 +91,20 @@ func window_box(title,w=920,h=596,can_back=true):
 	diamond(o+Vector2(32,38),8,GOLD)
 	tx(o.x+55,o.y+36,title,28,GOLD)
 	draw_line(o+Vector2(25,73),o+Vector2(w-25,73),EDGE,1)
-	if can_back: btn(o.x+w-115,o.y+14,92,43,"返回","back",false,true,18)
+	if can_back: btn(o.x+w-115,o.y+14,92,Style.TOUCH_MIN if pad.mobile else 43,"返回","back",false,true,18)
 	return o
+
+func floor_label() -> String:
+	if Forest.in_ember(d): return "地下三层"
+	if Forest.in_crimson(d): return "地下四层"
+	return "地下二层" if Forest.in_cavern(d) else "地下一层"
 
 func map_xy(p):
 	return Vector2(p.dot(pad.RIGHT),-p.dot(pad.FORWARD))
 
 # Keep the two projections independent. The player and compass are dynamic.
 var _charts=[{},{}]
-const MARKERS={"master":"师","shop":"商","forge":"锻","altar":"祭","angel":"翼","chest":"宝","loot":"物","letter":"信"}
+const MARKERS={"statue":"像","master":"师","shop":"商","forge":"锻","altar":"祭","angel":"翼","chest":"宝","loot":"物","letter":"信"}
 const CORNERS=[Vector3(-1,0,-1),Vector3(1,0,-1),Vector3(1,0,1),Vector3(-1,0,1)]
 
 const FIELD_TINT={
@@ -101,6 +114,13 @@ const FIELD_TINT={
 	"water":Color("2789c4"),"bridge":Color("e3b372")
 }
 const FIELD_LABEL={"moss":"苔原","ash":"灰烬地","heath":"荒草甸","ruin":"旧城遗址","high":"高地","platform":"跳台","water":"水域","bridge":"木桥"}
+
+const CAVERN_LABEL := ["岩壁","洞底","高台","浅滩","深潭"]
+const CAVERN_INK := [Color("25344c"),Color("598396"),Color("93b2cc"),Color("55d3d3"),Color("275ea5")]
+const EMBER_LABEL := ["岩壁","石道","高台","熔岩","石桥"]
+const EMBER_INK := [Color("392831"),Color("866454"),Color("bd9880"),Color("ec582d"),Color("ffcf79")]
+const CRIMSON_LABEL := ["岩壁","石庭","高台","浅滩","血河","石桥"]
+const CRIMSON_INK := [Color("3b2a43"),Color("786589"),Color("b6aac7"),Color("ef7886"),Color("a72848"),Color("eac487")]
 
 # Both chart sizes project the same XZ mesh. During a run, fog only lifts:
 # append newly exposed parcels rather than rescanning every previous shoreline.
@@ -188,7 +208,39 @@ func _relief(base:Color,height:float) -> Color:
 	var amount=clampf(.085*height-.075,-.17,.3)
 	return base.lightened(amount) if amount>0 else base.darkened(-amount)
 
+# The cavern and shrine use metre cells. Group equal neighbours while
+# retaining hard cliffs and the shallow lip of the pools on both maps.
+func _stepped_parcel(t:Dictionary):
+	var crimson:bool=t.biome=="crimson"
+	var ink:=CRIMSON_INK if crimson else CAVERN_INK
+	var ember:bool=t.biome=="ember"
+	if ember:ink=EMBER_INK
+	var base:Vector2=Vector2(t.pos.x,t.pos.z)-t.size*.5
+	var rock:PackedByteArray=t.rock
+	var depth:PackedFloat32Array=t.depth
+	var ground:PackedFloat32Array=t.ground
+	for row in 8:
+		var start:=0
+		var band:=-1
+		for x in 9:
+			var next:=-1
+			if x<8:
+				var i:=(row+1)*10+x+1
+				if rock[i]==255: next=0
+				elif ember and t.trail[i]==255:next=4
+				elif ember and depth[i]>0.:next=3
+				elif crimson and t.trail[i]==255: next=5
+				elif depth[i]>0.: next=4 if depth[i]>.76 else 3
+				else: next=2 if ground[i]>=1.7 else 1
+			if next==band: continue
+			if band>=0: _terrain.strip(Rect2(base+Vector2(start,row),Vector2(x-start,1)),ink[band])
+			start=x
+			band=next
+
 func _field_parcel(t:Dictionary):
+	if t.get("biome","") in ["azure","ember","crimson"]:
+		_stepped_parcel(t)
+		return
 	var tint=FIELD_TINT.get(t.get("biome","ruin"),FIELD_TINT.ruin)
 	var blend=true
 	match t.kind:
@@ -228,6 +280,7 @@ func _survey():
 	if changed or _terrain.drawn.size()>d.seen.size() or (_terrain.opened and not opened):
 		var bounds=Rect2(map_xy(d.layout.spawn),Vector2.ZERO)
 		for t in d.layout.tiles:
+			if t.get("background_only",false):continue
 			var reach=Vector2.ONE*((t.size.x+t.size.y)*.353554)
 			var pos=map_xy(t.pos)
 			bounds=bounds.expand(pos+reach).expand(pos-reach)
@@ -239,7 +292,7 @@ func _survey():
 	var total_area=0.
 	for t in d.layout.tiles:
 		if not opened and t.kind in ["hidden","secret"]: continue
-		var area=t.size.x*t.size.y
+		var area=0. if t.get("edge_only",false) else t.size.x*t.size.y
 		total_area+=area
 		if not d.seen.has(t.id): continue
 		known_area+=area
@@ -273,7 +326,7 @@ func _chart_icons(origin,zoom,field):
 		var obj=d.objects[id]
 		if not MARKERS.has(obj.kind) or not app.world.active(obj) or not app.world.visible_at(obj.pos): continue
 		var p=origin+map_xy(obj.pos)*zoom
-		var tint=GREEN if obj.kind in ["shop","forge","angel","master"] else GOLD
+		var tint=GREEN if obj.kind in ["shop","forge","angel","master","statue"] else GOLD
 		if field and obj.kind=="chest" and obj.has("group"):
 			if groups.has(obj.group):
 				var previous=groups[obj.group]
@@ -306,18 +359,30 @@ func _field_key(rect,chart):
 	var left=rect.position.x+25.
 	var top=rect.position.y+146.
 	draw_line(Vector2(left+113,rect.position.y+23),Vector2(left+113,rect.end.y-23),EDGE,1)
-	for biome in FIELD_LABEL:
-		if not chart.water_map and biome in ["water","bridge"]: continue
-		draw_rect(Rect2(left,top-6,13,13),FIELD_TINT[biome])
-		tx(left+24,top,FIELD_LABEL[biome],17,PAPER)
-		top+=24. if chart.water_map else 32.
+	if Forest.exploring(d):
+		var crimson:=Forest.in_crimson(d)
+		var ink:=CRIMSON_INK if crimson else CAVERN_INK
+		var labels:=CRIMSON_LABEL if crimson else CAVERN_LABEL
+		if Forest.in_ember(d):
+			ink=EMBER_INK
+			labels=EMBER_LABEL
+		for i in labels.size():
+			draw_rect(Rect2(left,top-6,13,13),ink[i])
+			tx(left+24,top,labels[i],17,PAPER)
+			top+=28. if crimson else 32.
+	else:
+		for biome in FIELD_LABEL:
+			if not chart.water_map and biome in ["water","bridge"]: continue
+			draw_rect(Rect2(left,top-6,13,13),FIELD_TINT[biome])
+			tx(left+24,top,FIELD_LABEL[biome],17,PAPER)
+			top+=24. if chart.water_map else 32.
 	draw_line(Vector2(left,top-4),Vector2(left+91,top-4),EDGE,1)
 	tx(left,top+23,"已探索",15,MUTED)
 	tx(left,top+50,"%d%%"%chart.explored,23,PAPER)
-	var delta=Forest.destination(d)-d.pos
+	var delta=Forest.destination(d)-d.get("choices",{}).get("court_back",d.pos)
 	Forest.marker(self,Vector2(left+10,top+88),false)
-	tx(left+27,top+89,"传送门" if d.boss_dead else "鹿神祭场",15,MUTED)
-	tx(left,top+115,"%d 米"%roundi(Vector2(delta.x,delta.z).length()),21,GREEN if d.boss_dead else RED)
+	tx(left+27,top+89,Forest.landmark(d),15,MUTED)
+	tx(left,top+115,Forest.distance_text(d,Vector2(delta.x,delta.z).length()),21,Forest.bearing_color(self))
 
 func make_chart(rect,stamp):
 	var mid=rect.get_center()
@@ -374,7 +439,7 @@ func guardian_key(at:Vector2):
 	draw_line(at+Vector2(17,402),at+Vector2(245,402),EDGE)
 	if d.boss_dead:
 		tx(at.x+17,at.y+430,"鹿神已击败，祝福消散。",16,GREEN)
-		tx(at.x+17,at.y+459,"使用青色传送门结算。",16,MUTED)
+		tx(at.x+17,at.y+459,"青色传送门通往紫晶矿渊。",16,MUTED)
 	else:
 		tx(at.x+17,at.y+430,"击败对应守卫可解除祝福。",16,GOLD)
 		tx(at.x+17,at.y+459,"也可直接进入鹿神祭场。",16,MUTED)
@@ -401,9 +466,13 @@ func map_draw(rect,big=false):
 	var zoom=chart.zoom
 	var origin=chart.origin
 	if chart.mesh.get_surface_count(): draw_mesh(chart.mesh,null,chart.get("projection",Transform2D.IDENTITY))
-	var hero=origin+map_xy(d.pos)*zoom
+	if d.get("ember_drawbridge",false) and Forest.in_ember(d):
+		var span=preload("res://scripts/world/ember/bridge.gd")
+		var center=d.objects.cache_b.pos
+		draw_line(origin+map_xy(center+Vector3.BACK*span.NEAR_END)*zoom,origin+map_xy(center+Vector3.BACK*span.FAR_END)*zoom,EMBER_INK[4],span.WIDTH*zoom)
+	var hero=origin+map_xy(d.get("choices",{}).get("court_back",d.pos))*zoom
 	var pins=[hero]
-	# The altar and then the open portal remain visible through the fog.
+	# Only the landmark itself is visible through unexplored terrain.
 	var target=origin+map_xy(Forest.destination(d))*zoom
 	var goal=target
 	if big:
@@ -413,7 +482,7 @@ func map_draw(rect,big=false):
 		goal=hero+toward*16.
 		if toward.is_zero_approx() or not rect.grow(-9.).has_point(goal):
 			goal=hero+hero.direction_to(rect.get_center())*16. if hero!=rect.get_center() else hero+Vector2.UP*16.
-	if big and d.get("nightmare",false):
+	if big and d.get("nightmare",false) and not Forest.exploring(d):
 		var n:=0
 		for kind in Nightmare.BLESSINGS:
 			n+=1
@@ -438,7 +507,7 @@ func map_draw(rect,big=false):
 			diamond(p,4.5,INK)
 			diamond(p,3.,icon[1])
 		else: diamond(p,3 if big else 1.6,icon[1])
-	if goal!=target: draw_line(goal,target,GREEN if d.boss_dead else RED,2,true)
+	if goal!=target: draw_line(goal,target,Forest.bearing_color(self),2,true)
 	Forest.marker(self,goal,big)
 	var u=map_xy(d.face)
 	draw_circle(hero,7 if big else 4,INK)
@@ -453,6 +522,7 @@ func map_draw(rect,big=false):
 			var pt=p+arrow*58
 			tx(pt.x-20,pt.y,"+X" if dir==Vector3.RIGHT else "−Z",15,GOLD,40,true)
 	else: actions.append([rect,"map"])
+	return chart.get("explored",0)
 
 func hint(a):
 	return "" if pad.mobile else " "+pad.key_title(a)
@@ -465,7 +535,7 @@ func orb(pos,r,cmd,label,tint,info=""):
 	if info!="": tx(pos.x-r,pos.y+15,info,15,PAPER,2*r,true)
 	if cmd!="": actions.append([Rect2(pos-Vector2.ONE*r,Vector2.ONE*2*r),cmd])
 
-func movement_hud(x,end,y,portrait:Rect2):
+func movement_hud(x,end,y,map_footer:Rect2):
 	var sword:Dictionary=d.combat.get("v3",{})
 	var charging:bool=sword.get("charging",false)
 	var fill:float=sword.get("ratio",0.)
@@ -480,11 +550,12 @@ func movement_hud(x,end,y,portrait:Rect2):
 	var recovering=not wet and cooldown>0.
 	var restored=1.-clampf(cooldown/Motion.cooldown(d),0.,1.) if recovering else 1.
 	if not pad.mobile:
-		# Keep the transient roll meter with the portrait, clear of the playfield.
+		# Place roll recovery in the lower inset of the floor and gold strip.
 		if recovering:
-			var at=portrait.end-Vector2(73,5)
-			draw_rect(Rect2(at,Vector2(55,2)),EDGE)
-			draw_rect(Rect2(at,Vector2(55*restored,2)),GREEN)
+			var at:=Vector2(map_footer.position.x+6,map_footer.end.y-5)
+			var width:=map_footer.size.x-12
+			draw_rect(Rect2(at,Vector2(width,2)),EDGE)
+			draw_rect(Rect2(at,Vector2(width*restored,2)),GREEN)
 		return
 
 	var sprint=app.player.sprinting
@@ -549,31 +620,37 @@ func play_hud():
 	var y=size.y
 	if app.danger>0: draw_rect(Rect2(Vector2.ZERO,size),Color(.9,.13,.1,app.danger*.31))
 	Forest.compass(self)
-	Forest.effects(self)
-	if d.locked and d.enemies.has("morgas"): Forest.boss(self,d.enemies.morgas)
-	map_draw(Rect2(end-165,20,165,153))
-	frame(Rect2(end-165,173,165,36))
-	tx(end-165,191,"地下一层  ·  %d 金"%d.gold,16,GOLD,165,true)
+	if d.locked:
+		var boss_id:="abyss_boss" if Forest.in_abyss(d) else "morgas"
+		if Forest.in_ember(d):boss_id="ember_boss"
+		if Forest.in_crimson(d):boss_id="crimson_boss"
+		if d.enemies.has(boss_id): Forest.boss(self,d.enemies[boss_id])
+	var minimap:=Rect2(end-165,20,165,153)
+	var explored:int=map_draw(minimap)
+	Forest.effects(self,explored)
+	var footer:=Rect2(minimap.position.x,minimap.end.y,minimap.size.x,36)
+	frame(footer)
+	tx(footer.position.x,footer.get_center().y,"%s  ·  %d 金"%[floor_label(),d.gold],16,GOLD,footer.size.x,true)
 	if pad.mobile:
-		btn(end-268,20,91,45,"暂停","pause",false,true,16)
-	var portrait=Rect2(end-268,73 if pad.mobile else 20,91,100)
-	frame(portrait,GHOST,GOLD if portrait.has_point(hovered) else EDGE)
-	draw_texture_rect(CREST,Rect2(portrait.position+Vector2(13,5),Vector2(65,65)),false)
-	tx(portrait.position.x,portrait.position.y+81,"属性"+hint("stats"),16,PAPER,91,true)
-	actions.append([portrait,"stats"])
+		btn(end-268,20,91,Style.TOUCH_MIN,"暂停","pause",false,true,16)
+	var grow_box := Rect2(footer.position.x,footer.end.y+Style.UNIT*2,footer.size.x,Style.TOUCH_MIN)
+	panel_action(grow_box,"技能"+hint("skills") + (" · %d"%d.skill_points if d.skill_points>0 else ""),"skills",d.skill_points>0,true,15)
 	if not pad.mobile: tx(end-164,153,"地图"+hint("map"),14,MUTED,163,true)
 	# Wait for release before offering the next action, including chest loot.
 	var recover:bool=app.combat.can_recover_weapon()
 	if recover and pad.mobile:
 		btn(end-264,y-273,256,54,"拾取武器","use",true)
+	elif not recover and app.current=="" and Forest.in_abyss(d) and app.combat.abyss and app.combat.abyss.mimic_near():
+		btn(end-264 if pad.mobile else cx-128,y-273 if pad.mobile else y-218,256,54,"调查旧宝箱"+hint("use"),"use",true)
 	elif not recover and app.current!="" and not pad.active("use") and d.objects.has(app.current) and d.objects[app.current].kind!="chest":
 		var ob=d.objects[app.current]
-		var label=app.OBJECTS[ob.kind] if ob.kind!="loot" else run.name_of(ob.item)
+		var label=ob.label if ob.kind=="court" else (app.OBJECTS[ob.kind] if ob.kind!="loot" else run.name_of(ob.item))
 		if app.can_pick_up_current(): label="拾取 "+label
 		elif app.nearby.size()>1: label="附近物品 × %d"%app.nearby.size()
+		elif ob.kind=="statue": label="阅读%s的历史" % app.Texts.STATUES[ob.statue].name
 		elif ob.kind=="loot": label="背包已满 · 查看"
 		var px=end-264 if pad.mobile else cx-128
 		btn(px,y-273 if pad.mobile else y-218,256,54,label+hint("use"),"use",true)
-	movement_hud(x,end,y,portrait)
+	movement_hud(x,end,y,footer)
 	skill_bar.draw(self)
 	if app.combat.dropped_weapon: _weapon_marker(recover)

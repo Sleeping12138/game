@@ -148,7 +148,7 @@ func test():
 	await click("new")
 	connect_game()
 	app.set_physics_process(false)
-	check(d.nightmare and d.enemies.size()==181 and Rules.remaining(d)==4,"从选人页进入噩梦")
+	check(d.nightmare and d.enemies.size()==361 and Rules.remaining(d)==4,"从选人页进入噩梦")
 	check(d.enemies.forest_00.max_hp==22. and d.enemies.forest_01.max_hp==42.,"教学怪生命不变")
 	app.action("map")
 	await click("back")

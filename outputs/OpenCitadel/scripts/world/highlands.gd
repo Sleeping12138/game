@@ -637,6 +637,15 @@ func _drain_sinks():
 	layer.validation.filled=filled
 	for j in layer.peaks.size():layer.peaks[j]=pos(at(layer.peaks[j]))
 
+# Called only while generating new ground. Sites have a dry 3x3 centre
+# clear of props and routes. Repack shared parcel borders and height shadows
+# together so rendering, collision and the saved map use the same heights.
+func level_clearings(pads:Dictionary):
+	for cell:int in pads:
+		h[cell]=pads[cell]
+		for delta:int in AROUND:h[cell+delta]=pads[cell]
+	_pack()
+
 func _pack():
 	# Project the ridge line across the lattice and add local contact shadows.
 	var heights:=PackedFloat32Array()

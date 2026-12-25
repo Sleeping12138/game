@@ -178,7 +178,7 @@ func counters():
 	await physics_frame
 	await physics_frame
 	sim(110)
-	check(d.hp==d.base.hp and a.blocked,"柱子挡住箭矢")
+	check(d.hp==d.base.hp and a.blocked,"实体障碍挡住箭矢")
 	await cast(32)
 	hero.position=Z
 	sim(90)

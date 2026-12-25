@@ -16,8 +16,10 @@ void vertex() {
 	POSITION = PROJECTION_MATRIX * VIEW_MATRIX * vec4(world, 1.0);
 	float shade = OUTPUT_IS_SRGB ? sqrt(COLOR.r) : COLOR.r;
 	float warmth = normalize(MODEL_MATRIX[0].xyz).x;
-	vec3 variation = vec3(1.0) + leaves * warmth * vec3(0.095, 0.03, -0.065);
+	vec3 variation = vec3(1.0) + leaves * warmth * vec3(0.102, 0.045, -0.095);
 	face_tint = shade * tint * variation * sky(world.xz);
+	face_tint *= mix(vec3(1.02,1.0,1.0),vec3(.87,1.02,.96),leaves);
+	face_tint *= mix(.75,1.09,smoothstep(0.,3.,VERTEX.y));
 }
 
 void fragment() {

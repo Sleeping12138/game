@@ -31,6 +31,7 @@ func _room_for(e:Dictionary,to:Vector3)->bool:
 
 func can_walk(e:Dictionary,p:Vector3)->bool:
 	if not dry(p) or absf(e.pos.y-p.y)>max_step+.012: return false
+	if e.has("abyss_id") and not c.abyss.world.open(p,Stats.stats(e.kind).r*.89):return false
 	if e.rank==2 or (e.owner=="morgas" and d.get("nightmare",false)):
 		if not in_bounds(p,.58): return false
 	elif d.layout.has("boss") and not d.boss_dead and in_bounds(p): return false

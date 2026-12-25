@@ -69,20 +69,22 @@ void fragment(){
 	float variation=(coarse-.5)*.69+(fleck-.5)*.29+(g-.5)*.088;
 	float v=sin(.058*p.x+a)+cos(.071*p.y-a)+.38*sin(.094*(p.x+p.y)+a)+variation;
 	float w=sin(.063*p.y+a*.72)+cos(.048*p.x+.061*p.y-a)+variation;
-	vec3 base=vec3(.257,.484,.367);
-	base=mix(base,vec3(.377,.37,.324),smoothstep(.6,.89,-v));
-	base=mix(base,vec3(.51,.505,.29),smoothstep(.83,1.1,v));
-	base=mix(base,vec3(.265,.422,.418),smoothstep(.94,1.23,w));
+	vec3 base=vec3(.226,.485,.340);
+	base=mix(base,vec3(.445,.333,.282),smoothstep(.6,.89,-v));
+	base=mix(base,vec3(.49,.55,.283),smoothstep(.83,1.1,v));
+	base=mix(base,vec3(.208,.446,.386),smoothstep(.94,1.23,w));
 	// Discontinuous worn traces, never used as a collision or navigation mask.
 	float road=abs(p.x-.51*p.y-4.2*sin(.167*p.y+a)+4.2*sin(a));
 	float track=abs(p.y+.79*p.x+4.6*sin(.145*p.x+.53*a)-4.6*sin(.53*a));
 	float worn=min(road,track)+(coarse-.5)*2.+.72*fleck;
+	float foldIn = 1.-smoothstep(11.,22.,length(p-vec2(0.,8.))+coarse*4.);
+	base=mix(base,vec3(.255,.459,.354),foldIn*.83);
 	float mud=(1.-smoothstep(.83,2.,worn))*(.35+.6*wash(p*.093+a));
 	base=mix(base,vec3(.53,.44,.329),mud*(UV.x< -1.5 ? .36 : 1.));
 	base=mix(base,vec3(.377,.419,.516),1.-smoothstep(2.4,4.5,length(p)+variation));
 	base+=.036*floor(variation*6.)+(g-.5)*.036;
 	base+=vec3(.06,.07,.032)*step(.945,g)*step(.52,coarse);
-	base=mix(base,vec3(.30,.535,.365)+.096*variation,.28*smoothstep(.4,2.7,elevation));
+	base=mix(base,vec3(.30,.535,.365)+.096*variation,.14*smoothstep(.4,2.7,elevation));
 	base+=.014*floor(clamp(elevation,-2.,4.6)*1.55);
 	if (UV.x >= -1.) base=mix(base,vec3(.51,.417,.289)+.10*variation,clamp(-UV.x,0.,1.)*.8);
 	if (UV.x < -1.5 || UV.x > 2.9) {
@@ -101,8 +103,16 @@ void fragment(){
 			float bank = clamp(-UV.x-2.,0.,1.);
 			vec3 pebbles = mix(earth*.70, vec3(.602,.507,.371)+variation*.08,smoothstep(.26,.76,coarse));
 			pebbles = mix(pebbles,granite*.86,smoothstep(.77,.93,g));
-			base = mix(mix(turf,earth,path*.84),pebbles,bank);
+			float bracken=wash(p*.118+vec2(45.))-0.5;
+			float velvet=smoothstep(.12,.35,bracken+.47*variation);
+			vec3 mossHue=mix(vec3(.43,.60,.24),vec3(.69,.36,.135),smoothstep(.57,1.,-v)*(1.-foldIn));
+			turf=mix(turf,mossHue,.47*velvet*(1.-bare));
+			turf*=1.+bracken*.31;
+			base = mix(mix(turf,earth,min(1.,path*1.3)),pebbles,bank*.76);
 			base *= 1.-.13*bank;
+			float causeway=1.-smoothstep(.66,1.37,abs(p.x-1.5+clamp(p.y-14.,0.,4.)*.25)+variation*.62);
+			float strip=smoothstep(2.3,3.3,p.y)*(1.-smoothstep(17.8,19.2,p.y));
+			base=mix(base,earth,causeway*strip*.81);
 		} else {
 			vec2 side = floor(land*8.)/8.;
 			float h = floor(elevation*8.)/8.;
@@ -112,13 +122,15 @@ void fragment(){
 			float age = smoothstep(0.,3.,depth);
 			vec3 stone = bedrock(side,h,grit,age);
 			float overburden = mix(.71+coarse*.85,.18,bare);
-			vec3 soil = vec3(.437,.319,.249) + .16*variation + .08*(grit-.5);
+			vec3 soil = vec3(.386,.296,.294) + .16*variation + .08*(grit-.5);
 			soil *= .86 + .085*floor(2.*fract(h*2.))+ .042*step(.88,grit);
 			float boundary = smoothstep(overburden-.12, overburden+.14, depth+.17*(grit-.5));
 			base = mix(soil, stone, boundary);
 			base = mix(turf*.81,base,smoothstep(lip-.035,lip+.02,depth));
 			base *= 1. - .21*(1.-smoothstep(.0,.19,abs(depth-lip-.055)));
 			base *= 1.-.14*age;
+			float edge = 1.-smoothstep(.035,.26+variation*.14,depth);
+			base = mix(base,turf*.91,edge*.75);
 		}
 		// Precomputed relief shadow and vertex contact occlusion. No shadowmap.
 		float contact = smoothstep(.06,.86,COLOR.a);
@@ -142,7 +154,14 @@ void fragment(){
 		base=mix(clay,base*.93,1.-smoothstep(.058,.105,UV.y+variation*.055));
 	}
 	float light_factor = clouds_enabled && quality!=0 ? cloud_light(land,elapsed,phase) : cloud;
-	ALBEDO=base*light_factor;
+	float dap = wash(p*.207+11.6)+wash(p*.71)*.33+.11*fleck;
+	float lit=smoothstep(.74,1.17,dap);
+	vec3 night = mix(vec3(.76,.88,.95),vec3(1.23,1.22,1.05),lit);
+	float glade=smoothstep(.48,.81,wash(floor(p*5.)*.031+vec2(3.2,1.4)));
+	vec3 pine=mix(vec3(.77,.93,1.11),vec3(1.08,1.12,.98),glade);
+	base*=pine;
+	ALBEDO=base*light_factor*night;
+	EMISSION = base * (.062 + .13*lit)*vec3(.74,1.,1.04);
 	if (cloud_debug) {
 		ALBEDO=vec3(0.);
 		EMISSION=vec3((light_factor-0.76)/0.24);

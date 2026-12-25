@@ -1,5 +1,6 @@
 extends Node3D
 ## Visual only. The world owns the position and the existing interaction.
+const Visitors = preload("res://scripts/world/floor_visitors.gd")
 const ACTOR = preload("res://assets/npc/warrior_master/warrior_master.glb")
 const IDLE_YAW := deg_to_rad(121.) # +Z faces the default camera, slightly toward the seal.
 var model: Node3D
@@ -8,10 +9,10 @@ var _visiting := false
 var _known := -1
 var _last_tick := 0.
 
-func _init():
+func _init(biome: String = ""):
 	name = "WarriorMaster"
 	rotation.y = IDLE_YAW
-	model = ACTOR.instantiate()
+	model = Visitors.scene(Visitors.MASTER, biome, ACTOR).instantiate()
 	add_child(model)
 	var cloth := ShaderMaterial.new()
 	cloth.shader = preload("res://scripts/world/warrior_master.gdshader")
