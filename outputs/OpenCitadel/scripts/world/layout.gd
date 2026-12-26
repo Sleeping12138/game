@@ -98,6 +98,7 @@ func generate(seed_value: int, options=null, nightmare:=true, first_floor:=true)
 					forest=clearings
 					Statues.scatter(forest,layout,objects,terrain)
 				forest.finish_groves(layout)
+				preload("res://scripts/world/boss_arena.gd").clear_forest(layout)
 				return layout
 		failed.append(rng.seed)
 	push_error("Invalid fallback "+str(seed_value))

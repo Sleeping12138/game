@@ -7,7 +7,7 @@ const IRON := Color("332529")
 const COPPER := Color("9b6142")
 const LIGHT := Color("f9b16c")
 const COAL := Color("553739")
-const PLUME := Color("be7950")
+const PLUME := Color("a16843")
 const UP := Vector3.UP
 const X := Vector3.RIGHT
 const Z := Vector3.BACK
@@ -18,7 +18,7 @@ var _c := PackedColorArray()
 var _rng := RandomNumberGenerator.new()
 var _detail := true
 
-func build(parent:Node3D,tier:int) -> void:
+func build(parent:Node3D,tier:int) -> ShaderMaterial:
 	# Match the curved outer lip between terrain samples. Lift the
 	# warrior and the real ground shadow just above the inlaid stone.
 	var body:=StaticBody3D.new()
@@ -44,15 +44,16 @@ func build(parent:Node3D,tier:int) -> void:
 	surface.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,data)
 	var mat := ShaderMaterial.new()
 	mat.shader = Ink
-	mat.set_shader_parameter("detailed",_detail)
+	mat.set_shader_parameter("fine",_detail)
 	surface.surface_set_material(0,mat)
 	var node := MeshInstance3D.new()
 	node.mesh = surface
 	node.name = "PhoenixSeal"
-	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	parent.add_child(node)
 	_v.clear()
 	_c.clear()
+	return mat
 
 func _tri(a:Vector3,b:Vector3,c:Vector3,color:Color):
 	_v.append(a)
@@ -185,23 +186,29 @@ func _curve(c:Array,t:float)->Vector2:
 func _plume(a:Array,b:Array,tint:Color,y:float):
 	# Each vane has a dark recess, a bright broken bevel and two sloping
 	# faces either side of the shaft. Curves share their base and tip.
-	var n := 12 if _detail else 7
+	var n := 21 if _detail else 12
 	var prev := PackedVector3Array()
 	for i in n+1:
 		var t := float(i)/n
 		var left := _curve(a,t)
 		var right := _curve(b,t)
-		var rib := left.lerp(right,.38)
+		var wave:=sin(t*PI)
+		var feather:=wave*(.043+.027*sin(t*PI*3.))
+		var rib := left.lerp(right,.38+.065*sin(6.*t))
+		var inner:=left.lerp(right,.72)
+		var tooth:=wave*(.056+.078*cos(24.*t))
+		right=right.lerp(rib,tooth)
 		var line := PackedVector3Array([
 			_at(left+Vector2(0,4),.031),_at(left,y-.025),
-			_at(left.lerp(right,.106),y),_at(rib,y+.017),
+			_at(left.lerp(right,.08),y+feather*.38),_at(rib,y+.026+feather),
+			_at(rib.lerp(inner,.092),y+.021+feather),_at(inner,y+.005+feather*.42),
 			_at(left.lerp(right,.92),y-.009),_at(right,y-.025),
 			_at(right+Vector2(0,5),.033)])
 		if i>0:
 			var value := _rng.randf_range(.94,1.06)
 			var bright := clampf(1.18-.5*t,.64,1.22)
-			var colors := [ASH,LIGHT*bright,tint*(value*bright),tint*(value*.69),COAL,ASH]
-			for j in 6:
+			var colors := [ASH,LIGHT*bright,tint*(value*bright),LIGHT*(.87*bright),tint*(value*.78),tint*(value*.58),COAL,ASH]
+			for j in 8:
 				_quad(prev[j],line[j],line[j+1],prev[j+1],colors[j])
 		prev = line
 
@@ -226,7 +233,7 @@ func _bird():
 	_plume([1003,591,1057,516,1034,469,1008,450],[1003,591,1087,544,1066,485,1008,450],COPPER,.078)
 	_plume([1040,578,1108,492,1034,454,1008,450],[1040,578,1109,537,1071,459,1008,450],PLUME,.083)
 	_plume([1088,502,1056,467,1038,456,1008,450],[1088,502,1077,465,1040,447,1008,450],PLUME,.082)
-	_plume([782,521,896,582,1075,480,1006,450],[782,521,881,635,1108,474,1006,450],Color("dc955c"),.092)
+	_plume([782,521,896,582,1075,480,1006,450],[782,521,881,635,1108,474,1006,450],Color("ba8051"),.092)
 	_plume([957,508,982,518,1042,479,1007,451],[957,508,1004,542,1049,469,1007,451],PLUME,.077)
 	_plume([1080,461,1054,447,1037,442,1007,451],[1080,461,1051,456,1033,452,1007,451],COPPER,.086)
 	# Hooked bill, cheek, brow and amber eye in individual planes.

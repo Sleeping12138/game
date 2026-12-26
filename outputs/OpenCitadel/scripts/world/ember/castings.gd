@@ -1,7 +1,7 @@
 extends RefCounted
 ## Never calls the plan generator. Works on the completed layout and world-space
 ## visual anchors only. All meshes use one atlas, all LODs share one collision set.
-const BANKS=[preload("res://assets/environment/ember/v003/lod0_mesh.glb"),preload("res://assets/environment/ember/v003/lod1_mesh.glb"),preload("res://assets/environment/ember/v003/lod2_mesh.glb"),preload("res://assets/environment/ember/v003/lod3_mesh.glb")]
+const BANKS=[preload("res://assets/environment/ember/v004/lod0_mesh.glb"),preload("res://assets/environment/ember/v004/lod1_mesh.glb"),preload("res://assets/environment/ember/v004/lod2_mesh.glb"),preload("res://assets/environment/ember/v004/lod3_mesh.glb")]
 const Kit=preload("res://scripts/world/ember/kit.gd")
 const Plan=preload("res://scripts/world/ember/plan.gd")
 const U=Vector3.UP
@@ -11,6 +11,7 @@ var layers:=[]
 var zones:={}
 var lists:={}
 var buckets:={}
+var sent:={}
 var levels:={}
 var mat:=ShaderMaterial.new()
 var root:=Node3D.new()
@@ -37,14 +38,14 @@ func _init(owner):
 		var parent=src.instantiate()
 		for item in parent.find_children("*","MeshInstance3D",true,false):
 			lib[str(item.name)]=item.mesh
-		assert(lib.size()==23)
+		assert(lib.size()==29)
 		layers.append(lib)
 		parent.free()
 	mat.shader=preload("res://scripts/world/ember/cast_metal.gdshader")
-	mat.set_shader_parameter("pigment",preload("res://assets/environment/ember/v003/albedo.png"))
-	mat.set_shader_parameter("pore",preload("res://assets/environment/ember/v003/normal.png"))
-	mat.set_shader_parameter("orm",preload("res://assets/environment/ember/v003/orm.png"))
-	mat.set_shader_parameter("ember",preload("res://assets/environment/ember/v003/fire.png"))
+	mat.set_shader_parameter("pigment",preload("res://assets/environment/ember/v004/albedo.png"))
+	mat.set_shader_parameter("pore",preload("res://assets/environment/ember/v004/normal.png"))
+	mat.set_shader_parameter("orm",preload("res://assets/environment/ember/v004/orm.png"))
+	mat.set_shader_parameter("ember",preload("res://assets/environment/ember/v004/fire.png"))
 	for name in layers[0]:
 		for lod in 4:
 			var key=name+str(lod)
@@ -57,22 +58,24 @@ func _init(owner):
 			node.multimesh=pack
 			node.material_override=mat
 			node.name=key
-			node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_ON if lod<2 else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			node.visible=false
 			root.add_child(node)
 			buckets[key]=node
 			lists[key]=[]
+			sent[key]=[]
 func cell(p:Vector3):
 	return Vector2i(floori(p.x/SECTOR),floori(p.z/SECTOR))
-func put(name:String,pose:Transform3D,rate:=0.,tall:=false,tint:=.86):
+func put(name:String,pose:Transform3D,rate:=0.,tall:=false,tint:=.86,backdrop:=false):
 	var id=cell(pose.origin)
 	if not zones.has(id):zones[id]=[]
-	var weight:float={"Slag":.25,"Column0":.63,"Column1":.63,"Duct":.42,"Link":.54,"Anchor":.86,"Deck":.51,"Lamp":.62,"Curtain":.87,"Pier":.81,"Wheel10":.81,"Wheel12":.81,"Spire":1.16,"Wings":1.45,"Circlet":1.3,"Warden":1.53,"Hearth":1.27}.get(name,1.)
+	var weight:float={"Scarp":.43,"Sulphur":.38,"Kilnhouse":.44,"Stele":.73,"Arcade":.72,"Tie":.28,"Slag":.25,"Column0":.63,"Column1":.63,"Duct":.42,"Link":.54,"Anchor":.86,"Deck":.51,"Lamp":.62,"Curtain":.87,"Pier":.81,"Wheel10":.81,"Wheel12":.81,"Spire":1.16,"Wings":1.45,"Circlet":1.3,"Warden":1.53,"Hearth":1.27}.get(name,1.)
 	var bounds:AABB=layers[0][name].get_aabb()
 	var radius:float
 	var scale=pose.basis.get_scale().abs()
 	radius=(bounds.get_center().length()+bounds.size.length()*.5)*scale[scale.max_axis_index()]
-	zones[id].append([name,pose,Color(.5+rate/6. if rate!=0. else 0.,tint,1. if tall else 0.,1.),weight,count,radius])
+	var finish:=.23 if name in ["Link","Anchor"] else (.52 if name=="Stele" else 1.)
+	zones[id].append([name,pose,Color(.5+rate/6. if rate!=0. else 0.,tint,1. if tall else (.45 if backdrop else 0.),finish),weight,count,radius])
 	count+=1
 	counts[name]=counts.get(name,0)+1
 func add(name:String,p:Vector3,mult:=1.,rot:=Basis.IDENTITY,tall:=false,shade:=.92):
@@ -100,7 +103,7 @@ func refresh(hero:Vector3):
 			if pl.distance_to(hero)>0.:
 				planes=[]
 				break
-	var limit:=32. if not mobile else 27.
+	var limit:=30. if not mobile else 25.
 	var quality:float=[1.82,1.32,1.][tier]
 	if mobile:quality*=1.21
 	visible_count=0
@@ -122,11 +125,14 @@ func refresh(hero:Vector3):
 					if behind:
 						frame_culled+=1
 						continue
-				if a[0]=="Slag" and dist>16.:continue
+				if a[0]=="Slag" and dist>(10. if mobile or tier==0 else 14.):continue
+				if a[0]=="Sulphur" and dist>16.:continue
+				if a[0]=="Scarp" and dist>(16. if mobile else 22.):continue
 				var old:int=levels.get(a[4],-1)
 				var lod:int=force if force>=0 else level((dist+.5)*quality/a[3],old)
 				if force<0 and a[0]=="Slag":lod=maxi(lod,2)
-				if force<0 and a[0]=="Duct":lod=maxi(lod,1)
+				if force<0 and a[0] in ["Duct","Tie","Scarp","Link"]:lod=maxi(lod,1)
+				if force<0 and a[0]=="Kilnhouse":lod=maxi(lod,2)
 				if force<0 and (mobile or tier==0):lod=maxi(lod,1)
 				if old!=lod and old>=0:switches+=1
 				levels[a[4]]=lod
@@ -136,11 +142,19 @@ func refresh(hero:Vector3):
 		var group:Array=lists[key]
 		var node:MultiMeshInstance3D=buckets[key]
 		node.visible=not group.is_empty()
-		if not node.visible:continue
+		if group.is_empty():continue
+		# Entries are immutable for this floor. Re-upload only slots that
+		# changed owner, including after a forced LOD or a buffer resize.
+		var ids:Array=sent[key]
 		var mm=node.multimesh
-		if mm.instance_count<group.size():mm.instance_count=ceili(group.size()*1.35)
+		if mm.instance_count<group.size():
+			mm.instance_count=ceili(group.size()*1.35)
+			ids.clear()
+		ids.resize(group.size())
 		mm.visible_instance_count=group.size()
 		for i in group.size():
+			if ids[i]==group[i][4]:continue
+			ids[i]=group[i][4]
 			mm.set_instance_transform(i,group[i][1])
 			mm.set_instance_custom_data(i,group[i][2])
 	previous=hero
@@ -189,7 +203,7 @@ func populate(layout,city,cinders):
 				elif p.length()<15. and p.x<=-7. and absf(p.z)<3. and grid.x>=-13 and absf(p.z)>2.:
 					put("Deck",Transform3D(Basis(U,PI*.5).scaled_local(Vector3(.65,.86,1.03)),p-U*.004))
 					if grid.x in [-13,-8]:
-						add("Lamp",p+U*.052,.69)
+						add("Lamp",p+U*.052,.64)
 						haze.append([p+U*.46,.67,1])
 				elif t.trail[j]==255 and (grid.x+grid.y)%4==0 and p.distance_to(layout.boss)>10. and p.length()>15.:
 					add("Deck",p-U*.006)
@@ -206,6 +220,7 @@ func populate(layout,city,cinders):
 		var h=1.61+.42*sin(g.y*1.73)
 		put("Column"+str(absi(g.x+g.y)%2),Transform3D(Basis(U,g.x*.361).scaled_local(Vector3(1.42,h*1.69,1.48)),origin),0.,true)
 	entrance(city.iron)
+	preload("masonry_pass.gd").mount(self,layout,city)
 	for id in city.hubs:
 		var tr:=Transform3D(Kit.axes(),city.pos(id))
 		landmark(id,tr)
@@ -243,12 +258,12 @@ func entrance(alloy):
 	for s in [-1.,1.]:
 		var low:=Vector3(2.2*s,.428,2.8)
 		var high:=Vector3(2.8*s,3.59,8.)
-		for k in 18:
-			var t:=k/17.
+		for k in 16:
+			var t:=k/15.
 			var mid:=low.lerp(high,t)-U*(1.38*t*(1.-t))
 			var tangent:Vector3=(high-low-U*(1.38-2.76*t)).normalized()
 			var width:=tangent.cross(U).normalized().rotated(tangent,(.175+float(k%2)*.5)*PI)
-			add("Anchor",mid,.284,Basis(tangent,width,tangent.cross(width)))
+			add("Anchor",mid,.32,Basis(tangent,width,tangent.cross(width)))
 		for i in 2:
 			add("Curtain",Vector3(s*(5.42+i*4.8),.23,11.42),1.,Basis(U,PI),true)
 		add("Spire",Vector3(s*4.66,5.64,11.86),.79,Basis(U,PI),true)
@@ -262,6 +277,7 @@ func entrance(alloy):
 		add("Deck",Vector3(.0,-.005,-5.79-i*1.16),.96)
 func landmark(id,tr:Transform3D):
 	if id=="foundry":
+		tr.origin-=tr.basis.z*(preload("res://scripts/world/boss_arena.gd").EMBER-8.1)
 		add("Wings",tr*Vector3(0,4.85,-10.65),1.31,tr.basis,true)
 		for s in [-1.,1.]:
 			add("Sluice",tr*Vector3(s*6.92,.41,-10.18),1.,tr.basis,true)
@@ -311,7 +327,7 @@ func horizon(id,tr:Transform3D,boss:Vector3):
 					if id=="foundry":continue
 					style="Pier"
 					scale=1.37
-			pos.y=.84 if style=="Curtain" else (0. if style=="Pier" else 1.14)
+			pos.y=ledges[slot]-(2.18 if style=="Curtain" else (1.21 if style=="Pier" else 2.54))
 			scale*=1.18
 			add(style,pos,scale,tr.basis,true,.56)
 			if style=="Vent":haze.append([pos+U*6.18*scale,scale*1.86,2])

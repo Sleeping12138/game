@@ -1,5 +1,6 @@
 extends "moves.gd"
 ## All rule state is attached to run.d. Render nodes are streamed and disposable.
+const Tactics=preload("res://scripts/combat/tactics.gd")
 const ACTIVE={
 	2:[.43,.58,.21],3:[.54,1.88],4:[.91,1.04],5:[.65,.16],
 	6:[.51,.16],10:[.15,1.],11:[.71,.98],13:[.13,.64],14:[.79,.1],
@@ -9,6 +10,7 @@ const ACTIVE={
 func setup(combat):
 	c=combat
 	add_child(warnings)
+	add_child(wing)
 	warnings.visible_line=sight
 	d=c.d
 	fx=c.fx
@@ -19,6 +21,7 @@ func setup(combat):
 func begin(seconds:float):
 	dt=seconds
 	warnings.begin(c.world,hero())
+	wing.step(seconds)
 	var boss:Dictionary=d.enemies.get("ember_boss",{})
 	if not d.locked and not d.boss_dead and not boss.is_empty() and c.world.in_arena(hero()):
 		for e in d.enemies.values():
@@ -59,6 +62,7 @@ func retire(e:Dictionary,actor:Dictionary):
 	falls.append({"visual":visual,"age":0.})
 
 func on_death(e:Dictionary)->bool:
+	Tactics.reset(e)
 	e.erase("move_data")
 	if e.ember_id==24:clear_field()
 	if e.ember_id==20:field.embers=field.embers.filter(func(x):return x[2]!=e.id)
@@ -68,9 +72,11 @@ func on_death(e:Dictionary)->bool:
 		field.links=field.links.filter(func(x):return x.owner!=e.id and x.owner!=sibling)
 		var peer:=other(e)
 		if not peer.is_empty():
+			Tactics.reset(peer)
 			peer.erase("move_data")
 			peer.wait=1.5
 			peer.handoff=1.5
+			c.accents.emit_track(300+peer.ember_id,"burst","enrage",peer.pos,peer.face,1.51)
 			peer.wind=0.
 			peer.cool.clear()
 			peer.mode="recover"
@@ -81,7 +87,8 @@ func on_death(e:Dictionary)->bool:
 	if e.ember_id==26:fx.burst(e.pos+U,GOLD,24)
 	return true
 
-func cancel(e:Dictionary,seconds:float):
+func cancel(e:Dictionary,seconds:float,finished:=false):
+	if not finished:Tactics.reset(e)
 	e.erase("move_data")
 	e.wind=0.
 	e.wait=seconds
@@ -148,6 +155,7 @@ func after_hit(e:Dictionary,before:float)->bool:
 		if i==24 and not e.used_once:
 			e.used_once=true
 			e.egg=true
+			c.accents.emit_track(324,"burst","rebirth",e.pos,e.face,1.63)
 			e.phase=3
 			e.hp=0.
 			e.pos=d.layout.boss
@@ -207,15 +215,73 @@ func egg(e:Dictionary):
 			if not pin.dead:c._die(pin)
 		e.egg=false
 		e.revived=true
+		c.accents.emit_track(324,"burst","rebirth",e.pos,e.face,2.18)
 		e.hp=e.max_hp*.3
 		e.mode="phase"
 		e.wait=1.2
 		e.previous=0
 
+func _executioner(e:Dictionary,gap:float,read:int)->int:
+	# The spinning chain has a central hole. Save the short thrust for
+	# the victim of a hook and cut off lateral movement with the barriers.
+	var options:=[1,2,4,3]
+	if gap>3.8:options=[2,4]
+	elif gap<1.5 or (e.previous==2 and gap<=3.):options=[3,1,4,2]
+	elif read==Tactics.Motion.CROSS:options=[4,1,2,3]
+	for n in options:
+		if n==1 and gap<1.5:continue
+		if n==3 and gap>3.:continue
+		if e.cool.get(n,0.)<=0.:return n
+	return options.front()
+
+func _escape_lane(e:Dictionary)->bool:
+	var feet:=ground(hero())
+	var side:=U.cross(flat(feet-e.pos).normalized())
+	for sign_side in [-1.,1.]:
+		var exit:=ground(feet+side*sign_side*1.68)
+		if not dry(exit) or not c.rules.continuous(feet,exit) or not sight(feet,exit):continue
+		var clear:=true
+		for zone in field.zones:
+			if zone.t<.4 or zone.style not in ["fire","vortex","mark"]:continue
+			if dist(exit,zone.at)<zone.r+.38:
+				clear=false
+				break
+		if clear:return true
+	return false
+
+func _phoenix(e:Dictionary,gap:float,read:int)->int:
+	# The ring can be jumped in place. Don't layer a dive or crossing
+	# rain over two blocked exits while the radial response is available.
+	if e.phase==2 and not _escape_lane(e):return 7 if e.previous!=7 else 8
+	var start:int=(e.phase-1)*4+1
+	if e.previous==0:
+		if e.phase==1 and gap>3.8:return 2
+		return start
+	if e.phase==3 and e.previous in [9,11]:return 10
+	var pool:=[]
+	for j in range(start,mini(start+4,12)):
+		if j==e.previous:continue
+		if (j==1 and gap>3.8) or (j==3 and gap>2.):continue
+		if j==11 and not field.shots.is_empty():continue
+		pool.append(j)
+	var preferred:=0
+	if e.phase==1:
+		if read==Tactics.Motion.CROSS:preferred=4
+		elif gap<2.:preferred=3
+		elif gap>3.8:preferred=2
+	elif e.phase==2:
+		if read==Tactics.Motion.CROSS:preferred=6
+		elif read==Tactics.Motion.WITHDRAW:preferred=5
+		elif read==Tactics.Motion.PRESS:preferred=7
+		elif gap>5.:preferred=8
+	if preferred in pool:return preferred
+	return pool[mini(pool.size()-1,int(c.run.randf_combat()*pool.size()))]
+
 func pick(e:Dictionary,gap:float,dir:Vector3)->int:
 	var i:int=e.ember_id
 	var back:bool=dir.dot(e.face)<-.37
 	var basic:=1 if e.previous!=1 else 2
+	var read:=Tactics.motion(e,hero())
 	match i:
 		1:return 2 if gap<2. and not e.cool.get(2,0.) else 1
 		2:return 3 if back and gap<2.3 else (2 if gap<1.76 else 1)
@@ -229,20 +295,31 @@ func pick(e:Dictionary,gap:float,dir:Vector3)->int:
 			return 1
 		8,9,14:return 1
 		10:return 2 if gap<2.36 and e.previous==1 else 1
-		11,13:return basic
+		11,13:
+			if read==Tactics.Motion.CROSS and e.cool.get(2,0.)<=0.:return 2
+			return basic
 		12:return 2 if gap<1.6 else 1
 		15:return 2 if support_fire(e,4.).is_finite() and e.previous==1 else 1
-		16,18:return e.previous%3+1
+		16:
+			if gap>2.5 and e.cool.get(2,0.)<=0.:return 2
+			if read==Tactics.Motion.PRESS and e.cool.get(3,0.)<=0.:return 3
+			return e.previous%3+1
+		18:
+			if read==Tactics.Motion.CROSS and e.cool.get(2,0.)<=0.:return 2
+			if read==Tactics.Motion.PRESS and e.cool.get(3,0.)<=0.:return 3
+			return e.previous%3+1
 		17:
 			if e.get("hammers",0)>=2:return 4
 			if gap<2.2 and e.previous!=3:return 3
 			return 2 if e.previous==1 else 1
-		19:return e.previous%4+1
+		19:return _executioner(e,gap,read)
 		20:
 			if not field.embers.is_empty():return 4
 			return 2 if e.previous==4 else 3 if e.previous==2 else 1
 		21:
 			if e.get("charm",0.)>0.:return 1
+			if read==Tactics.Motion.PRESS and e.cool.get(3,0.)<=0.:return 3
+			if read==Tactics.Motion.CROSS and e.cool.get(4,0.)<=0.:return 4
 			return e.previous%4+1
 		22:
 			if e.get("repair",false):
@@ -250,14 +327,7 @@ func pick(e:Dictionary,gap:float,dir:Vector3)->int:
 				if support_fire(e,7.).is_finite():return 4
 			return e.previous%3+1
 		23,25:return 1 if other(e).is_empty() else e.previous%3+1
-		24:
-			var start:int=(e.phase-1)*4+1
-			if e.previous==0:return start
-			if e.phase==3 and e.previous in [9,11]:return 10
-			var pool:=[]
-			for j in range(start,mini(start+4,12)):
-				if j!=e.previous:pool.append(j)
-			return pool[mini(pool.size()-1,int(c.run.randf_combat()*pool.size()))]
+		24:return _phoenix(e,gap,read)
 	return 1
 
 func cast(e:Dictionary,n:int,dir:Vector3):
@@ -286,6 +356,7 @@ func cast(e:Dictionary,n:int,dir:Vector3):
 			if not dry(safe) or not sight(hero(),safe) or not c.rules.continuous(ground(hero()),safe):safe=ground(hero())
 			data.safe=[safe,ground(d.layout.boss+side*2.4)]
 	e.previous=n
+	Tactics.commit(e,hero(),wind)
 	e.move_data=data
 	e.mode="wind"
 
@@ -295,6 +366,9 @@ func resolve(e:Dictionary):
 	if a.age<a.wind:
 		e.wind=clampf(a.age/a.wind,0.,1.)
 		telegraph(e,a)
+		c.accents.fire_wind(e,a)
+		if e.ember_id==24 and a.n==1:
+			wing.prepare(e,a,c.actors[e.id].model if c.actors.has(e.id) else null,c.run.settings)
 		return
 	e.mode="act"
 	e.wind=0.
@@ -316,7 +390,20 @@ func resolve(e:Dictionary):
 	if id==20 and n==2:e.tool=(e.get("tool",0)+1)%3
 	if id==24:rest=2.4 if n==11 else (2. if n>=5 else 1.6)
 	e.cool[n]=(7. if id==1 and n==2 else (5. if e.rank==1 else 3.))+rest
-	cancel(e,rest)
+	cancel(e,rest,true)
+
+func _can_step(e:Dictionary,gap:float,dir:Vector3)->bool:
+	if not e.has("tactic") or e.get("detonate",false) or e.get("repair",false):return false
+	match e.ember_id:
+		1:return gap>=2.
+		2,5:return dir.dot(e.face)>-.37
+		7,15:return e.previous!=1 or not support_fire(e,4.).is_finite()
+		17:return e.get("hammers",0)<2
+		19:return e.previous!=2
+		20:return field.embers.is_empty()
+		21:return e.get("charm",0.)<=0.
+		24:return e.phase==1 and gap<4.
+	return true
 
 func think(e:Dictionary):
 	var i:int=e.ember_id
@@ -334,18 +421,21 @@ func think(e:Dictionary):
 		return
 	if e.get("core",0.)>0.:
 		e.core=maxf(0.,e.core-dt)
-		if e.core==0.:e.hp=e.max_hp*.25
+		if e.core==0.:
+			e.hp=e.max_hp*.25
+			c.accents.emit_track(308,"burst","mend",e.pos,e.face,1.22)
 		return
 	for key in e.cool:e.cool[key]=maxf(0.,e.cool[key]-dt)
-	if (e.rank==2)!=d.locked or c._hero_safe:
-		if e.aggro:disengage(e)
-		return
+	var inactive:bool=(e.rank==2)!=d.locked or c._hero_safe
+	if inactive and e.aggro:disengage(e)
+	if inactive and not e.has("homeward"):return
 	if e.get("charm",0.)>0.:
 		e.charm=maxf(0.,e.charm-dt)
 		if evading() or not sight(e.pos,hero()):e.charm=0.
 		elif e.charm==0.:displace(flat(e.pos-hero()).normalized()*.8)
 		else:fx.arc(ground(hero())+U*.088,.65,.098,Color("ff4e84"))
 	if c.cc.advance(e,dt):
+		Tactics.reset(e)
 		if e.has("move_data"):cancel(e,.32)
 		return
 	if e.has("v3_air"):
@@ -356,8 +446,10 @@ func think(e:Dictionary):
 		if c.rules.knock_scale(e)>0.:c.rules.walk(e,e.recoil*dt)
 		e.recoil=e.recoil.move_toward(Vector3.ZERO,dt*16.)
 	if e.stun>0.:
+		Tactics.reset(e)
 		if e.has("move_data"):cancel(e,.32)
 		return
+	if c.homeward.step(c,e,dt) or inactive:return
 	var gap:=dist(e.pos,hero())
 	var row:=Book.stats(e.kind)
 	var dir:=flat(hero()-e.pos).normalized()
@@ -368,11 +460,22 @@ func think(e:Dictionary):
 	if not d.locked and (gap>17. or dist(e.pos,e.home)>14.):
 		disengage(e)
 		return
+	Tactics.observe(e,hero(),visible_target,dt)
 	if e.has("move_data"):
 		resolve(e)
 		return
 	if e.wait>0.:return
 	e.mode="idle"
+	if not visible_target and e.rank!=2:
+		if e.lost>=3.25:
+			disengage(e)
+			return
+		var memory:=flat(e.last-e.pos)
+		if memory.length()>.85 and row.speed>0.:
+			e.face=memory.normalized()
+			stride(e,e.face,dt*row.speed)
+		return
+	if visible_target and _can_step(e,gap,dir) and Tactics.step(c,e,hero(),dt,row.speed):return
 	var n:=pick(e,gap,dir)
 	var ready:bool=e.rank==2 or e.cool.get(n,0.)<=0.
 	if i==5 and n==1 and ready and visible_target and gap<=row.reach:
@@ -382,9 +485,11 @@ func think(e:Dictionary):
 	if i==17 and n==2:reach=2.56
 	if i==24 and n in [1,3]:reach=3.8 if n==1 else 2.
 	if i==4 and n==1:reach=1.61
+	if i==16 and n==1:reach=2.5
+	if i==19 and n==3:reach=S.SENTENCE.x
 	if i in [23,25]:
 		var mate:=other(e)
-		if not mate.is_empty() and c.actors.has(mate.id) and dist(e.pos,mate.pos)<7.:
+		if not mate.is_empty() and not mate.has("homeward") and c.actors.has(mate.id) and dist(e.pos,mate.pos)<7.:
 			if i==25:ready=false
 			elif ready and gap<=(1.8 if n==1 else reach) and visible_target and mate.stun<=0. and not mate.has("move_data"):
 				mate.aggro=true
@@ -398,9 +503,14 @@ func think(e:Dictionary):
 			reach=1.87
 			ready=e.cool.get(1,0.)<=0.
 	if ready and visible_target and (gap<=reach or e.get("detonate",false)):
+		if i not in [3,17,22,23,25] and Tactics.yield_turn(c,e,row.wind[n-1]):return
 		cast(e,n,dir)
 		return
+	if not ready and visible_target and gap<=reach and i in [1,3,7,12,14,16,18,20]:
+		if dir!=Vector3.ZERO:e.face=e.face.rotated(U,clampf(e.face.signed_angle_to(dir,U),-4.*dt,4.*dt))
+		return
 	if gap<row.r+.84 or row.speed==0. or (i==5 and not ready and gap<=reach):return
+	if i not in [5,23,25]:dir=Tactics.approach(c,e,dir,gap)
 	e.face=dir
 	var step:float=dt*row.speed*(1.15 if e.get("inherit",false) else 1.)
 	for angle in [0.,.65,-.65,1.34,-1.34]:

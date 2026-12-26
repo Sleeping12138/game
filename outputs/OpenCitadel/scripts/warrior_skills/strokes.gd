@@ -2,6 +2,8 @@ extends Node3D
 ## One dynamic mesh for strokes, particles, floor fractures and blade extensions.
 ## Nothing rendered here can create a hit, alter the timeline or move a body.
 const B=preload("book.gd")
+const Contact=preload("res://scripts/warrior_v3/contact_stroke.gd")
+var contact_count:=0
 const Y=Vector3.UP
 const X=Vector3.RIGHT
 const W=Color("f4fffc")
@@ -11,7 +13,7 @@ var mat=StandardMaterial3D.new()
 var rng=RandomNumberGenerator.new()
 var events=[]
 var history=[]
-var mobile=OS.has_feature("mobile")
+var mobile=OS.has_feature("mobile") or "--touch" in OS.get_cmdline_user_args()
 var silver=false
 var red=false
 var style=0
@@ -54,6 +56,7 @@ func clear_all():
 	finish()
 	history.clear()
 	events.clear()
+	contact_count=0
 	geo.clear_surfaces()
 func color(id):
 	if id==style and path_id>=0:return Colors.pigment(id,path_id)
@@ -132,8 +135,12 @@ func shot(j):
 		evt("rock",a,side*rng.randf_range(-1.,1.)+Y*3.,.098,6,.34,0,b)
 	elif b<0:
 		evt("wave",j.at+Y*.82,j.dir,j.w,j.skill,.088,0 if j.get("moon",false) else j.n)
-func hit(pos,id,branch:=-1):
-	for i in (3 if mobile else 6):
+func hit(pos,id,branch:=-1,cut:=1,face:=Vector3.BACK,first:=true):
+	# Limit only the decoration on crowds. Every target retains its own flash.
+	if not visible or contact_count>=(4 if mobile else 8):return
+	contact_count+=1
+	evt("contact",pos,face,.86 if first else .59,id,.09,cut,branch)
+	for i in (2 if mobile or not first else 4):
 		var dir=Vector3(rng.randf_range(-1.,1.),rng.randf_range(-.32,1.28),rng.randf_range(-1.,1.)).normalized()
 		evt("spark",pos,dir*rng.randf_range(2.,6.),rng.randf_range(.014,.036),id,.19,0,branch)
 func ribbon(g,h):
@@ -278,6 +285,10 @@ func paint(e):
 	var d=e[2]
 	var r=e[3]
 	match e[0]:
+		"contact":
+			var view:Basis=get_viewport().get_camera_3d().global_basis
+			Contact.draw(geo,view,a+view.z*.56,d,e[7],col,r,u,r>.65 and not mobile)
+			renders+=30 if r>.65 and not mobile else 18
 		"split":
 			if id in [7,9,12]:
 				glow(a,d,r,col,k,get_viewport().get_camera_3d().global_basis.z)
@@ -315,6 +326,7 @@ func paint(e):
 				last=p
 		_:arc(e,u,k,col)
 func tick(dt,s):
+	contact_count=0
 	forge.step(dt,s)
 	paths.step(dt,s)
 	if not visible or not get_viewport().get_camera_3d():return

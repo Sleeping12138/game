@@ -32,6 +32,9 @@ func _rails(p:Vector3,lines:int):
 		var centre:=p+Z*(float(k)*3.2)
 		for i in range(-6,7):
 			var q:=centre+X*(i*.91)
+			if mould:
+				cast_piece("Tie",q)
+				continue
 			box(q+Y*.025,.22,.068,1.97,D)
 			for s in [-1.,1.]:
 				box(q+Z*.69*s+Y*.072,.91,.09,.121,TIN,.58)

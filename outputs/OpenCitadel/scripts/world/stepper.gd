@@ -1,11 +1,14 @@
 extends RefCounted
 ## Lift only on a walkable landing. The three sweeps use the existing capsule,
 ## so a low ceiling, tall face or a high second riser cannot be skipped.
-static func try_step(body:CharacterBody3D, motion:Vector3, max_step:float) -> bool:
+static func try_step(body:CharacterBody3D, motion:Vector3, max_step:float, lunge:=false) -> bool:
 	if motion.length_squared()<.0000001 or not body.is_on_floor(): return false
 	var hit:=KinematicCollision3D.new()
 	var start:=body.global_transform
-	if not body.test_move(start,motion,hit) or hit.get_normal().y>.70: return false
+	if not body.test_move(start,motion,hit): return false
+	# Walking slides along walkable faces. An attack moves by a swept
+	# displacement and needs the remaining lift on the rounded lip too.
+	if hit.get_normal().y>.70 and (not lunge or hit.get_normal().dot(motion)>=-.00001):return false
 	var up:=Vector3.UP*(max_step+.008)
 	if body.test_move(start,up): return false
 	var raised:=start.translated(up)

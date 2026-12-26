@@ -40,6 +40,9 @@ func _stream(line:PackedVector3Array):
 
 func bake(layout:Dictionary,stone:ShaderMaterial,water:ShaderMaterial):
 	var wet:=PackedVector2Array()
+	if layout.has("boss"):
+		var gate:Vector3=layout.boss-Relics.ROOM.z*(preload("res://scripts/world/boss_arena.gd").AZURE+2.4)
+		_glow(Vector2(gate.x,gate.z),7.38,Color("8045ec"))
 	if layout.has("sink"):water.set_shader_parameter("sink_center",layout.sink)
 	current.fill(Color(.5,.5,0.))
 	for line in layout.get("rivers",[]): _stream(line)
@@ -70,11 +73,12 @@ func bake(layout:Dictionary,stone:ShaderMaterial,water:ShaderMaterial):
 			var p:=Vector2(a.pos.x,a.pos.z)
 			var s:float=a.scale
 			match a.kind:
-				"crystal": _glow(p,5.62*s,Color("7e5afe")*minf(1.,s*1.35))
-				"mushroom": _glow(p,3.5*s,Color("25aca8"))
-				"canopy": _glow(p,5.9*s,Color("25e7b5"))
-				"amethyst": _glow(p,6.5*s,Color("bb42ff"))
+				"crystal": _glow(p,6.08*s,Color("684bfb")*minf(1.,s*1.35))
+				"mushroom": _glow(p,2.94*s,Color("179799"))
+				"canopy": _glow(p,5.46*s,Color("20cca8"))
+				"amethyst": _glow(p,6.32*s,Color("9839fc"))
 				"spire": _glow(p,4.4*s,Color("287eb7"))
+				"fern":_glow(p,1.34*s,Color("03645b"))
 				"mine","heart":
 					for light in Relics.lights(a.kind):_glow(p+light[0],light[2],light[1])
 	# A narrow graded band carries rippled light over shore rock and walls.

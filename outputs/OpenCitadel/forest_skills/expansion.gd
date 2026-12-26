@@ -15,6 +15,7 @@ const RED=Color("fa4638")
 const IRON=Color("493847")
 
 func _blade(f,reach:float,angle:float,colour:Color,elapsed:float,side:float,point:Vector3):
+	if elapsed<0. and not f.telegraphs: return
 	var t:=clampf((elapsed+.06)/.25,0.,1.)
 	if elapsed<0.:
 		f.star(point,.095+.13*f.w,colour)
@@ -162,6 +163,7 @@ func draw(f):
 			var col:=CYAN if mark else PURPLE
 			var radius:=Times.ECHO_RADIUS if mark else Times.POUNCE_RADIUS
 			var pos:Vector3=O if mark else f.end
+			if f.u<f.flight and not f.telegraphs: return
 			if f.u<f.flight: f.warn(pos,radius,f.w,col)
 			else: f.burst(f.floor_at(pos),f.u-f.flight,.41,radius,col,23)
 			f.ring(pos+UP*.082,radius,.083,col)

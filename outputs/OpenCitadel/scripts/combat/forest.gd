@@ -47,6 +47,12 @@ func _can_combine(e:Dictionary,id:int)->bool:
 		if a.done or a.broken>=0. or a.owner==e.id: continue
 		if a.id not in CONTROL and Skills[a.id].power<=0.: continue
 		if a.t<.28 or absf(a.wind-a.t-Skills[id].wind)<.24: return false
+		# The ring reaches the player later than the giant stamps. Leave
+		# room for the jump at the actual crossing, including the second ring.
+		if a.id==28 and id in [3,7,13,20,22,25,45,51]:
+			var radius:=flat(hero.global_position-a.origin).length()
+			var crossing:float=a.wind-a.t+radius/5.
+			if radius<=a.dist and absf(crossing-Skills[id].wind)<.48:return false
 		if (id in CONTROL or a.id in CONTROL) and a.t<a.wind+a.flight: return false
 	# Let a nearby spider pin the player before the mushroom starts its attack.
 	if id in [5,6] and s.web<=0. and s.web_immunity<=0.:
@@ -161,6 +167,29 @@ func choose(e:Dictionary,gap:float)->Array:
 			if gap<=4.: options.append(32)
 			if gap<=8.: options.append(30)
 		"morgas": return boss_choice(e,gap)
+	# Keep all unlock and range gates, including the enraged and one-shot moves.
+	var read:=Tactics.motion(e,hero.global_position)
+	var priority:=0
+	if read==Tactics.Motion.CROSS:
+		match e.kind:
+			"stone_giant":priority=28
+			"bell_keeper":priority=56
+			"jade_serpent":priority=41
+			"thunder_newt":priority=47
+			"old_treant":priority=15
+			"cursed_scarecrow":priority=48
+			"fen_frog":priority=4
+			"leaf_mantis":priority=45
+	elif read==Tactics.Motion.WITHDRAW:
+		match e.kind:
+			"stone_giant":priority=29
+			"bell_keeper":priority=55
+			"thunder_newt":priority=46
+			"broodmother":priority=25
+			"jade_serpent":priority=41
+	if priority in options and options.front() not in [26,43,53]:
+		options.erase(priority)
+		options.push_front(priority)
 	return options.filter(func(id): return _ready_skill(e,id))
 
 func boss_choice(e:Dictionary,gap:float)->Array:
@@ -168,7 +197,7 @@ func boss_choice(e:Dictionary,gap:float)->Array:
 	if e.first_tide and _ready_skill(e,35): return [35]
 	var options:=[]
 	var wall:Vector3=flat(hero.global_position-d.layout.boss)
-	var against:=maxf(absf(wall.x),absf(wall.z))>7.35
+	var against:=maxf(absf(wall.x),absf(wall.z))>EDGE-1.45
 	if gap>=3. and gap<=9. and not (e.previous==34 and (e.wall_dash or against)) and _ready_skill(e,34):
 		var silver:bool=e.phase==3 and not e.silver_last and _ready_skill(e,38)
 		if silver and e.first_silver: return [38]
@@ -207,6 +236,7 @@ func _phase(e:Dictionary):
 		if a.id in [34,38] and u<a.flight: return
 		if a.id in [33,37] and (u<STEP or (u>=1.1 and u<1.1+STEP)): return
 	remove_casts(e)
+	Tactics.reset(e)
 	e.phase=stage
 	e.mode="phase"
 	e.skill=0
@@ -242,7 +272,7 @@ func _advance_cast(a:Dictionary,dt:float):
 	var prev:float=a.t-a.wind
 	a.t+=dt
 	if a.t<0.: return
-	if a.get("delayed",false) and a.t<dt: c.feedback.emit("wind/%d"%a.id)
+	if e.rank==2 and a.get("delayed",false) and a.t<dt: c.feedback.emit("wind/%d"%a.id)
 	if a.broken>=0.:
 		a.broken+=dt
 		return
@@ -257,6 +287,7 @@ func _advance_cast(a:Dictionary,dt:float):
 	if u>=-EPS:
 		if not a.released: _release(e,a)
 		resolve(e,a,maxf(0.,u),prev)
+	c.accents.forest(a,e,prev)
 	if e.cast!=a.uid: return
 	if a.duration<=a.t and a.finish>a.t+EPS:
 		e.mode="recover"
@@ -305,7 +336,9 @@ func _notice(e:Dictionary,gap:float,dt:float)->bool:
 	if visible:
 		e.last=h
 		e.lost=0.
-	else: e.lost+=dt
+	else:
+		e.lost+=dt
+		Tactics.reset(e)
 	var hard:=_nightmare_ai(e)
 	var leash:=Nightmare.LEASH if hard else LEASH
 	if e.lost>=3.25 or gap>leash or flat(h-e.home).length()>(leash if hard else leash+1.):
@@ -336,6 +369,10 @@ func _patrol_route(e:Dictionary,to:Vector3)->bool:
 			var gap:float=Stats.TYPES[e.kind].r+Stats.TYPES[other.kind].r+.25
 			if center.distance_squared_to(Geometry3D.get_closest_point_to_segment(center,start,end))<gap*gap:
 				return false
+	# A wide body can touch a trunk before the point grid notices it.
+	if Stats.TYPES[e.kind].r>.55:
+		var probe:=ground(e.pos+flat(to-e.pos).limit_length(.56))
+		if not can_walk_from(e,e.pos,probe):return false
 	if c.trails: return c.trails.direct(e.pos,to,Stats.TYPES[e.kind].r>.55)
 	return continuous(e.pos,to)
 
@@ -348,9 +385,9 @@ func _next_patrol(e:Dictionary):
 	# Keep the two sentries near the start on their respective forks and
 	# leave the first river crossing out of their normal patrols.
 	if flat(e.home-d.layout.spawn).length()<11.: radius=ENTRANCE_RADIUS
-	for i in 8:
+	for i in 16:
 		var angle:=deg_to_rad(float(seed_value%360)+i*137.5)
-		var distance:=radius*(.72+.28*float((seed_value>>8)%100)/100.) if i<4 else 1.35
+		var distance:=radius*(.72+.28*float((seed_value>>8)%100)/100.) if i<4 else (1.35 if i<8 else 1.08)
 		var target:=ground(e.home+Vector3(cos(angle),0.,sin(angle))*distance)
 		if _patrol_route(e,target):
 			e.patrol_to=target
@@ -454,12 +491,13 @@ func _steer(e:Dictionary,dt:float,gap:float,focus:Vector3):
 		if (e.repeats>=2 or e.repeat_step>0.) and e.previous==33 and gap<3.3: retreat=true
 	if e.kind=="spiderling": limit=.68
 	if e.kind=="cursed_raven" and s.raven==e.id and s.mark>0.: return
+	if e.lost>0.:retreat=false
 	if hard and e.kind=="goblin_matron" and gap<3. and focus!=hero.global_position:
 		dir=flat(focus-e.pos).normalized()
 	elif retreat:
 		dir=-dir
 	elif gap<limit and e.lost<=0.:
-		dir=dir.rotated(Y,PI*.5)
+		dir=dir.rotated(Y,(1. if hash(e.id)%2 else -1.)*PI*.5)
 		speed*=.26
 	elif c.trails and e.rank!=2:
 		dir=c.trails.direction(e,focus,Nightmare.LEASH if hard else LEASH,Stats.TYPES[e.kind].r>.55)
@@ -470,6 +508,8 @@ func _steer(e:Dictionary,dt:float,gap:float,focus:Vector3):
 				disengage(e)
 				e.wait=2.
 		return
+	if not retreat and e.lost<=0. and focus==hero.global_position:
+		dir=Tactics.approach(c,e,dir,gap)
 	e.unreachable=0.
 	var old:Vector3=e.pos
 	if not walk(e,dir*dt*speed):
@@ -567,6 +607,22 @@ func _enrage(e:Dictionary):
 		count+=1
 		if count==2: break
 
+func _free_step(e:Dictionary,dt:float,gap:float)->bool:
+	if not e.has("tactic") or e.follow or e.get("charge_again",false) or e.get("repeat_pounce",false):return false
+	if e.rank==2:
+		if e.get("nightmare_next",0) or e.first_tide or (e.phase>=3 and e.first_silver):return false
+		if e.cool.get(34,0.)>EPS:return false
+	elif e.kind=="cursed_raven" and s.mark>0.:return false
+	elif e.kind=="stone_giant" and gap<=3.:return false
+	elif e.kind=="goblin_matron" and _ready_skill(e,31) and not _ward_target(e).is_empty():return false
+	elif e.kind=="goblin_berserker" and e.hp<=e.max_hp*.4 and not e.get("frenzy",false):return false
+	elif e.kind=="cursed_bear" and e.hp<=e.max_hp*.5 and not e.get("awakened",false):return false
+	elif e.kind=="broodmother" and 26 in choose(e,gap):return false
+	var speed:float=Stats.TYPES[e.kind].speed
+	if _nightmare_ai(e):speed=3.85 if e.rank==2 else speed*Nightmare.SPEED
+	if e.get("gravity_until",0.)>d.elapsed:speed*=.5
+	return Tactics.step(c,e,hero.global_position,dt,speed)
+
 func _think(e:Dictionary,dt:float):
 	e.clock+=dt
 	for key in ["stun","flash","weaken","wait","exposed","after_silk","after_tongue","follow_for"]:
@@ -579,8 +635,9 @@ func _think(e:Dictionary,dt:float):
 		return
 	if e.rank==2 and d.locked: _phase(e)
 	var gap:=flat(hero.global_position-e.pos).length()
+	if c.homeward.step(c,e,dt):return
 	if not _notice(e,gap,dt):
-		_patrol(e,dt)
+		if not e.has("homeward"):_patrol(e,dt)
 		return
 	if e.has("patrol_to"):
 		e.erase("patrol_to")
@@ -615,11 +672,17 @@ func _think(e:Dictionary,dt:float):
 		e.follow=0
 		e.erase("charge_again")
 	var focus:Vector3=e.last if e.lost>0. else hero.global_position
+	if e.lost>0.:
+		gap=flat(focus-e.pos).length()
+		if gap<.85:
+			e.stride=0.
+			return
 	if e.lost<=0.:
 		if _nightmare_ai(e) and (not d.locked or e.owner=="morgas"): focus=_formation_target(e,gap)
 		if e.kind=="goblin_matron" and gap<2.2 and focus!=hero.global_position and not _ready_skill(e,31):
 			_steer(e,dt,gap,focus)
 			return
+		if focus==hero.global_position and _free_step(e,dt,gap):return
 		for id in choose(e,gap):
 			if id in [3,13] and focus!=hero.global_position: continue
 			var target:Vector3=s.marked_at if id==20 and s.raven==e.id and s.mark>0. else hero.global_position

@@ -1,5 +1,6 @@
 extends "res://scripts/world/ember/kit.gd"
-## The Iron Sun. A 9 m clear court in front of a mountain-sized double blast furnace.
+## The Iron Sun. Keep the furnace, chains and colliders behind the seal.
+const Arena=preload("res://scripts/world/boss_arena.gd")
 func tower(p:Vector3,sz:float):
 	var r=1.62*sz
 	var h=7.8*sz
@@ -24,8 +25,8 @@ func cliff(p,r,h,skew):
 	for i in range(begin,_c.size()):
 		_c[i]=_c[i]*Color(.53,.46,.41,1.)
 func heart():
-	# The nearest point of the forged emblem must stay behind the 8.1 m seal.
-	var base=Z*(-14.8)
+	is_backdrop=true
+	var base=-Z*(Arena.EMBER+6.7)
 	# The cliff and seated masonry stand entirely behind the combat circle.
 	for i in range(-9,10):
 		var w=1.63+sin(i*1.2)*.51
@@ -54,7 +55,7 @@ func heart():
 		tower(base+Vector3(s*10.9,-1.15,6.85),.89)
 		standard(base+Vector3(s*8.91,7.06,6.91),1.65,4.64,Color("8e2131"))
 		bar(base+Vector3(s*8.11,7.08,6.91),base+Vector3(s*11.23,7.08,6.91),.145,LIP)
-		var foot=Vector3(s*11.62,-.65,-.36)
+		var foot=Vector3(s*(Arena.EMBER+3.52),-.65,-.36)
 		for k in 3:
 			box(foot+Y*(.65+k*.74),2.39-k*.23,.76,2.53-k*.24,[D,PLATE,EDGE][k])
 		wheel(foot+Z*1.07+Y*1.88,.76,10,B,s*.22)
@@ -133,12 +134,12 @@ func heart():
 		body(base+Z*3.55+X*(s*4.9)+Y*1.56,Vector3(1.81,4.8,2.13))
 	var h=Y*.036
 	for row in [[8.78,.19,LIP],[8.48,.059,GOLD],[7.98,.11,EDGE],[5.73,.064,B],[5.42,.13,D],[2.48,.078,LIP],[2.07,.052,B]]:
-		band(h,Z,X,row[0],row[1],row[2],72,.45)
+		band(h,Z,X,row[0]*Arena.SCALE,row[1],row[2],72,.45)
 	for k in 32:
 		var b=Basis(Y,k*TAU/32.)
-		box(h+b.z*8.24,.17,.029,.27,GOLD if k%4==0 else LIP,.6,b)
+		box(h+b.z*8.24*Arena.SCALE,.17,.029,.27,GOLD if k%4==0 else LIP,.6,b)
 		if k%4:continue
-		var q=h+b.z*6.42
+		var q=h+b.z*6.42*Arena.SCALE
 		_face([q-b.x*.43,q+b.z*1.35,q+b.x*.43,q-b.z*.65],Y,LIP,.43)
 		_face([q-b.x*.23+Y*.02,q+b.z*1.09+Y*.02,q+b.x*.23+Y*.02,q-b.z*.44+Y*.02],Y,PLATE,.37)
 	for s in [-1.,1.]:

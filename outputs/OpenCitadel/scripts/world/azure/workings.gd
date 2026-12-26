@@ -123,7 +123,7 @@ static func _veins(b:Masonry):
 		var angle:=.43+i*TAU/3.
 		var dir:=Z.rotated(U,angle)
 		var tangent:=U.cross(dir)
-		for j in 21:
+		for j in ceili((preload("res://scripts/world/boss_arena.gd").AZURE-.48-1.73)/.403):
 			var a:=.108*sin(i*3.24+j*1.44)
 			var p:=dir*(1.73+j*.403)+tangent*a
 			b.add("*box",p+U*.009,Vector3(.18,.017,.51),"352e60",U*(angle+a))

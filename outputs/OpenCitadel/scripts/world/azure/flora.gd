@@ -397,6 +397,8 @@ func build(root:Node3D, tile:Dictionary, batched:Array=[]):
 			verts.append_array(xform * (model[0] as PackedVector3Array))
 			inks.append_array(model[1])
 			uv.append_array(model[2])
+		# The projected field already includes these contact shadows.
+		if item.kind in batched:continue
 		var radius:float = [1.36,1.25,.34,.44,.32,.32,.53,1.37,1.61,1.46][id]*s
 		var floor_tint := Color("00102bcc")
 		if id==0: floor_tint=Color("7485ff9f")

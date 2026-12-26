@@ -32,23 +32,29 @@ var colors={}
 var meadows:Dictionary={}
 var gardens:Dictionary={}
 
-func compose(layout):
+func compose(layout:Dictionary) -> void:
 	var woods={}
 	var available={}
 	var clear={}
-	for tile in layout.tiles:
+	for tile:Dictionary in layout.tiles:
 		if tile.kind!="field" or not tile.has("surface"): continue
-		for pt in tile.get("forest",[]):
-			var p=tile.pos+pt
+		for pt:Vector3 in tile.get("forest",[]):
+			var p:Vector3=tile.pos+pt
 			woods[Vector2i(floori(p.x),floori(p.z))]=true
 		if tile.has("block"):
-			var p=tile.pos+tile.block
+			var p:Vector3=tile.pos+tile.block
 			woods[Vector2i(floori(p.x),floori(p.z))]=true
+		# Pavers use ruin cells. Fallen logs are wholly inside their ash
+		# parcel (centres 1..6 and neighbours at most one cell away).
+		if tile.biome!="ruin" and not _log_site(tile):continue
+		var origin:=Vector2i(int(tile.pos.x)-4,int(tile.pos.z)-4)
+		var depth=tile.depth
+		var trail=tile.trail
 		for z in 8:
 			for x in 8:
-				var cell=Vector2i(tile.pos.x+x-4,tile.pos.z+z-4)
+				var cell:=origin+Vector2i(x,z)
 				var i=(z+1)*10+x+1
-				if tile.depth[i]>0. or tile.trail[i]>0 or protected.has(cell) or route.has(cell):continue
+				if depth[i]>0. or trail[i]>0 or protected.has(cell) or route.has(cell):continue
 				if tile.has("deck") and tile.deck.grow(.7).has_point(Vector2(cell)+Vector2.ONE*.5):continue
 				available[cell]=true
 				if tile.biome=="ruin":clear[cell]=tile.surface[i]
@@ -58,17 +64,25 @@ func compose(layout):
 		var crossway=absf(wrapf(cell.y+1.5*sin(.135*cell.x+1.)+1.4,-9.,9.))
 		if crossway<=1.3 and clear.has(cell+Vector2i(-1,0)) and clear.has(cell+Vector2i(1,0)):
 			pavers[cell]=crossway
-	for tile in layout.tiles:
+	# Short grass only touches paths, camps and garden clearings. Index
+	# their occupied 8 m parcels and retain the original row order inside.
+	var touched:Dictionary={}
+	for mask:Dictionary in [quiet,pavers]:
+		for cell:Vector2i in mask:
+			touched[Vector2i((cell.x+4)>>3,(cell.y+4)>>3)]=true
+	for tile:Dictionary in layout.tiles:
 		if not tile.has("surface") or tile.kind!="field":continue
-		var short_grass=[]
-		for z in 8:
-			for x in 8:
-				var cell=Vector2i(tile.pos.x+x-4,tile.pos.z+z-4)
-				var i=(z+1)*10+x+1
-				if quiet.has(cell) or pavers.has(cell):
-					short_grass.append(i)
-		if not short_grass.is_empty():meadows[tile.id]=short_grass
-		if tile.biome!="ash" or Vector2(tile.pos.x,tile.pos.z-8.).length()<21. or tile.seed%5>2:continue
+		var center:Vector3=tile.pos
+		var key:=Garden.parcel(center)
+		if touched.has(key) or center.x!=key.x*8 or center.z!=key.y*8:
+			var short_grass:=[]
+			for z in 8:
+				for x in 8:
+					var cell:=Vector2i(center.x+x-4,center.z+z-4)
+					if quiet.has(cell) or pavers.has(cell):
+						short_grass.append((z+1)*10+x+1)
+			if not short_grass.is_empty():meadows[tile.id]=short_grass
+		if not _log_site(tile):continue
 		var best=-1.
 		var anchor=Vector2i.ZERO
 		var delta=Vector2i.ZERO
@@ -76,7 +90,7 @@ func compose(layout):
 			for x in range(1,7):
 				var cell=Vector2i(tile.pos.x+x-4,tile.pos.z+z-4)
 				var i=(z+1)*10+x+1
-				for d in [Vector2i.RIGHT,Vector2i.DOWN]:
+				for d:Vector2i in [Vector2i.RIGHT,Vector2i.DOWN]:
 					var j=d.x+d.y*10
 					if not available.has(cell+d) or not available.has(cell-d) or not available.has(cell):continue
 					if woods.has(cell+d) or woods.has(cell-d) or woods.has(cell):continue
@@ -92,6 +106,9 @@ func compose(layout):
 			fallen[anchor]=delta
 			pockets[anchor-delta]=true
 			pockets[anchor+delta]=true
+
+static func _log_site(tile:Dictionary) -> bool:
+	return tile.biome=="ash" and tile.seed%5<=2 and Vector2(tile.pos.x,tile.pos.z-8.).length()>=21.
 
 func pave(p,cell):
 	var q=Vector3(floorf(p.x)+.5,p.y,floorf(p.z)+.5)
@@ -164,9 +181,13 @@ func _reserve(p:Vector3,r:float):
 
 func prepare(layout,objects):
 	_reserve(layout.spawn,3.2)
+	_reserve(layout.spawn+Vector3(-2.7,0,-1.35),1.83)
 	var parcels:={}
 	for o in objects.values():
-		if o.kind in ["loot","master"]:continue
+		if o.kind=="loot":continue
+		if o.kind=="master":
+			_reserve(o.pos,1.83)
+			continue
 		if o.kind=="statue":
 			# The parcel containing the plinth owns the whole vignette.
 			# Sample its neighbours too, so a path can cross a tile seam.
@@ -194,14 +215,19 @@ func prepare(layout,objects):
 		elif s.kind in ["cursed_scarecrow","thunder_newt","goblin_archer"]:
 			plot(s.pos,4.5)
 	# Give the bridge a continuous approach from the entry seal to the first path.
-	for z in range(2,19):
-		var cx=1.5 if z<14 else 1.5-(z-14)*.25
-		for x in range(-1,4):
-			if absf(x+.5-cx)<1.34:route[Vector2i(x,z)]=true
+	for tile in layout.tiles:
+		if not tile.has("deck"):continue
+		var anchor:Vector2=tile.deck.get_center()
+		for z in range(floori(anchor.y)-7,floori(anchor.y)+10):
+			var cx=anchor.x-maxf(z-anchor.y-5.,0.)*.25
+			for x in range(floori(cx)-2,floori(cx)+3):
+				if absf(x+.5-cx)<1.34:route[Vector2i(x,z)]=true
+		break
 	compose(layout)
 	var q=layout.boss
-	for j in range(-12,13):
-		for k in range(-12,13):protected[Vector2i(q.x+j,q.z+k)]=true
+	var rim:=ceili(preload("res://scripts/world/boss_arena.gd").FOREST+1.)
+	for j in range(-rim,rim):
+		for k in range(-rim,rim):protected[Vector2i(q.x+j,q.z+k)]=true
 
 func f(a=0.,c=1.):return rr.randf_range(a,c)
 
@@ -333,7 +359,7 @@ func rootwork(p):
 			herbs(q,f(.75,1.4),tint)
 	if f()<.47:
 		for i in rr.randi_range(2,5):
-			var q=p+Vector3(.27,f(.58,1.86),f(-.22,.12))
+			var q=p+Vector3(.155,f(.51,1.37),f(-.105,.102))
 			var w=f(.19,.33)
 			b.add("oct",q,Vector3(w,.066,w*.89),"#934d2e")
 			b.add("oct",q+U*.035,Vector3(w*.88,.04,w*.76),"#eda75c")
@@ -349,18 +375,7 @@ func rock(p,k):
 		b.add("oct",a+U*sz.y*.75,sz*Vector3(.91,.17,.90),choose(["#885449","#786253"] if ash else ["#64944b","#46794a","#5a8867"]),rot)
 
 func logpiece(p,d,k):
-	var rot=Vector3(0,atan2(-d.z,d.x),0.)
-	var axis=d.cross(U)
-	var q=p+U*.145*k
-	var bark="#43323a" if ash else "#533932"
-	b.box(q,Vector3(1.73,.355,.378)*k,bark,rot)
-	for j in [-1,1]:
-		var end=q+d*j*.873*k
-		b.box(end,Vector3(.024,.285,.31)*k,"#b58455" if not ash else "#835745",rot)
-		b.box(end+d*.018*j*k,Vector3(.013,.17,.185)*k,"#74513a",rot)
-	for i in 5:
-		b.box(q+(U*.17+axis*f(-.14,.14)+d*f(-.79,.7))*k,Vector3(f(.19,.39),f(.041,.095),.19)*k,choose(["#9d5e3e","#482e35"] if ash else ["#497e49","#6d994d","#497859"]),rot)
-	b.box(q+U*.285*k+d*.21*k,Vector3(.11,.41,.105)*k,bark,rot+Z*.52)
+	moon.scatter("windfall",p,k,atan2(-d.z,d.x))
 
 func reeds(p,k):
 	for i in 8:
@@ -434,14 +449,24 @@ func grow(root,tile,batch):
 					if f()>(.29 if diff<.34 else .79) and not bank:continue
 					var dir=X*delta if abs(delta)==1 else Z*(delta*.1)
 					var rim=Vector3(x-3.5,p.y,z-3.5)+dir*f(.225,.339)
-					moon.scatter("shelf",rim,1.,atan2(dir.x,dir.z),Vector3(f(.84,1.05),clampf(diff+.13,.41,2.13),f(.54,1.08)))
+					var face=atan2(dir.x,dir.z)+f(-.12,.12)
+					var tall=diff>.58 or (bank and f()<.52)
+					var cut="outcrop" if tall else "shelf"
+					moon.scatter(cut,rim,1.,face,Vector3(f(.87,1.14),clampf(diff+.13,.41,2.13),f(.64,1.06)))
+					if bank and not edge and f()<.44:
+						moon.scatter("hartleaf",rim-dir*.13,f(.86,1.25),f(0.,TAU))
 					if bank and f()<.28:moon.scatter("snowbell",p,f(.73,1.07),f(0.,TAU))
 			if t.depth[i]>0.:
-				if shore and t.depth[i]<.95 and f()<.18+n*.45:
-					var level=t.levels[i] if t.has("levels") else t.surface[i]+t.depth[i]
-					var q=p+U*(level-t.surface[i]+.044)
-					if f()<.52: moon.scatter("reed",q-U*.135,f(.66,1.09),f(0.,TAU))
-					else:moon.scatter("lily",q,f(.89,1.27),f(0.,TAU))
+				var depth:float=t.depth[i]
+				if shore and depth<.97:
+					var roll=f()
+					if depth<.56 and roll<.37:
+						var k=f(.76,1.26)
+						moon.shoal(t,p+U*minf(k*.18,depth-.024),k,f(0.,TAU))
+					elif depth<.62 and roll<.54+n*.18:
+						moon.scatter("sedge",p,f(.79,1.16),f(0.,TAU),Vector3(1,1.+depth*.51,1))
+					elif roll<.52+n*.26:
+						moon.scatter("lily",p+U*(depth+.024),f(.77,1.16),f(0.,TAU))
 				continue
 			var cell=Vector2i(floori(world.x),floori(world.z))
 			if fallen.has(cell):
@@ -469,10 +494,16 @@ func grow(root,tile,batch):
 					b.box(p+U*.015,Vector3(f(.31,.68),.05,f(.22,.5)),choose(["#666f68","#607678","#55635e"]),U*f(-.15,.15))
 				continue
 			if nearwater:
-				if f()<n*.6+.08:moon.scatter("reed",p,f(.74,1.25),f(0.,TAU))
-				elif f()<.53:moon.scatter("boulder",p,f(.46,1.02),f(0.,TAU))
+				if f()<n*.6+.08:moon.scatter("sedge",p,f(.74,1.25),f(0.,TAU))
+				elif f()<.51:moon.scatter("skerry",p-U*.073,f(.59,1.18),f(0.,TAU))
+				else:moon.scatter("hartleaf",p,f(.64,1.06),f(0.,TAU))
 				continue
 			var lush=n+.18*int(edge)+.4*int(near<1.49)+.22*int(ring.has(cell))
+			var center=Vector3(x-3.5,p.y,z-3.5)
+			if f()<.088+.12*int(near<1.55):
+				moon.scatter("litter",center,f(.51,.88),f(0.,TAU))
+			elif (edge and f()<.33) or (lush>.6 and f()<.21):
+				moon.scatter("moss",center-U*.016,f(.54,.91),f(0.,TAU))
 			if ruin and n<.45 and f()>.4:
 				var length=f(.40,.75)
 				var base=p+U*.017
@@ -490,7 +521,11 @@ func grow(root,tile,batch):
 			elif roll<.25 and blooms<2:
 				blooms+=1
 				moon.scatter("flycap",p,k,f(0.,TAU))
-			elif roll<.55:
+			elif roll<.43:
+				moon.scatter("hartleaf",p,k*f(.69,1.09),f(0.,TAU))
+			elif roll<.59:
+				moon.scatter("bilberry",p,k*.88,f(0.,TAU))
+			elif roll<.77:
 				moon.scatter("bracken",p,k*f(.74,1.05),f(0.,TAU))
 			else: herbs(p,k*f(.65,1.08),colorset,rr.randi_range(6,10))
 			if lush>.76 and f()<.18 and lights<2:
@@ -498,13 +533,20 @@ func grow(root,tile,batch):
 				var color=tone("#ffad44" if ash else "#d7ff7a")
 				for j in rr.randi_range(1,3):
 					wisp(p+Vector3(f(-.68,.68),f(.52,1.7),f(-.66,.68)),color,f(.12,.29))
-			if f()<.21 and not ash and blooms<3:
+			if f()<.28 and not ash and blooms<4:
 				blooms+=1
 				moon.scatter("snowbell",p,f(.69,1.3),f(0.,TAU))
 	flush(root)
 	if gardens.has(t.id):
 		var garden=gardens[t.id]
 		garden.paint(root,t,self)
+		for side in [-1.,1.]:
+			for k in 4:
+				var foot=garden._at(side*(1.68+.38*cos(k)),k*.61-1.06,.29)
+				if not foot.is_finite():continue
+				var bed=garden.center-t.pos+garden.facing*foot
+				moon.scatter("hartleaf" if k%2 else "moss",bed,.69+.184*float(k%2),side*k*.77)
+				if k==2:moon.scatter("dust",bed+U*1.27,.44)
 		if garden.kind=="stag":
 			var q=garden.center-t.pos+U*garden.lift
 			moon.one(root,t.pos,"chapel",q-garden.facing.z*1.41,atan2(garden.facing.z.x,garden.facing.z.z),Vector3(1.16,1.19,1.09))

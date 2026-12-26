@@ -18,6 +18,7 @@ func fade(actor:Dictionary):
 	fading.append({"actor":actor,"time":0.})
 
 func restore_scene():
+	effects.prime(c)
 	# Setup can restore a paused trial. Rebuild visuals without advancing the
 	# fight or spending a release. Never save nodes or renderer references.
 	c.fx.begin()
@@ -123,7 +124,8 @@ func can_engage(e:Dictionary)->bool:
 		if e.court_id in [7,16,17] and other.court_id in [7,16,17]:return false
 		if e.court_id in [9,14] and other.court_id in [9,14]:return false
 		count+=1
-	return count<2 and not d.locked
+		if count>=2:return false
+	return not d.locked
 
 func _reset_move(e:Dictionary):
 	e.volumes=[]
@@ -149,6 +151,7 @@ func _reset_move(e:Dictionary):
 	e.erase("aim_at")
 
 func _clear(e:Dictionary):
+	Tactics.reset(e)
 	_reset_move(e)
 	for key in ["dirge","eddy","flow","turn","tear_time","beached","ink_time","false_time","porcelain","stamp_time","cut_window","grip_delay","stagger_pose","glow","rear_time","exposed"]:
 		e[key]=0.
@@ -297,6 +300,34 @@ func _legal(e:Dictionary,n:int,gap:float)->bool:
 		2205:return e.has("memory")
 	return true
 
+# These are priorities, never new permissions. The subsequent legality
+# check still owns the water, bridge, flank, health, and cooldown gates.
+func _response(e:Dictionary,gap:float)->int:
+	var read:=Tactics.motion(e,hero.global_position)
+	if read==Tactics.Motion.STILL:return -1
+	var crossing:=read==Tactics.Motion.CROSS
+	var pressed:=read==Tactics.Motion.PRESS
+	match e.court_id:
+		1,3,7,9,11:return 2 if pressed else 0
+		4:return 1 if pressed else 0
+		5:return 1 if crossing else 0
+		8:return 1 if pressed else 2 if crossing else 0
+		10:return 1 if crossing or gap<2. else 0
+		12:return 1 if pressed else 0 if crossing else 2
+		14:return 2 if pressed and gap<1.35 else 1
+		16:return 2 if pressed else 0
+		17:return 2 if crossing or gap<1.1 else 1
+		18:return 1 if crossing else 0 if pressed else 2
+		19:return 2 if crossing else 1
+		20:return 1 if pressed else 0
+		21:return 2 if pressed else 0
+		22:
+			match e.phase:
+				1:return 3 if crossing else 2 if pressed else 1
+				2:return 6 if crossing else 4 if pressed else 7
+				3:return 8 if crossing else 10 if pressed else 9
+	return -1
+
 func _choose_move(e:Dictionary,gap:float)->int:
 	var id:int=e.court_id
 	if e.chain>=0:return e.chain
@@ -315,6 +346,10 @@ func _choose_move(e:Dictionary,gap:float)->int:
 		for k in Patterns.CD[id].size():options.append(k)
 	if options.has(e.next_move):
 		while options.front()!=e.next_move:options.append(options.pop_front())
+	var preferred:=_response(e,gap)
+	if preferred in options and e.action_code!=id*100+preferred:
+		options.erase(preferred)
+		options.push_front(preferred)
 	if id==19 and e.shore_next:options=[1]
 	if id==16 and _bridge(e.pos):
 		return 0 if _legal(e,0,gap) else -1
@@ -488,6 +523,7 @@ func _cast(e:Dictionary,index:int):
 		e.next_move=sequence[(sequence.find(index)+1)%sequence.size()]
 		if index==11:e.used_once=true
 	Patterns.new().make(e,index,point)
+	Tactics.commit(e,hero.global_position,e.prepare)
 	var first:Dictionary=e.volumes[0]
 	match code:
 		500:
@@ -501,8 +537,9 @@ func _cast(e:Dictionary,index:int):
 			e.mid=mid if path_clear(e.start,mid) and path_clear(mid,point) else ground(e.start.lerp(point,.5))
 		1600,1603,2203,2208:
 			if code==2203:
-				var offset:=clampf(flat(point-e.home).dot(axis),-5.7,5.7)
-				var radius:=sqrt(8.6*8.6-offset*offset)
+				var court:float=d.layout.arena_radius
+				var offset:=clampf(flat(point-e.home).dot(axis),-court*.66,court*.66)
+				var radius:=sqrt(court*court-offset*offset)
 				first.p=e.home+axis*offset-side*radius
 				first.reach=radius*2.
 			for v in e.volumes:v.flight={1600:1.12,1603:1.4,2203:2.02,2208:1.91}[code]
@@ -586,7 +623,9 @@ func _support(e:Dictionary,v:Dictionary):
 		"seal":
 			if e.phase_hits==0:
 				e.phase_hits=1
+				var before:float=d.hp
 				c.hurt(15.,e.face,e.kind)
+				if d.hp<before:c.accents.landed(400+e.court_id,hero.position,e.face)
 		"link":e.linked=""
 	c.fx.burst(v.p+Y*.48,JADE if v.tag in ["grow","repair"] else ASH,7)
 
@@ -614,6 +653,7 @@ func _stamp(e:Dictionary):
 
 func _release(e:Dictionary,v:Dictionary):
 	v.done=true
+	c.accents.court(e,v)
 	if v.has("tag"):
 		_support(e,v)
 		return
@@ -704,6 +744,7 @@ func _damage_volume(e:Dictionary,v:Dictionary):
 	var power:float=v.damage*(Stats.ROAR_POWER if e.weaken>0. else 1.)
 	c.hurt(power,axis,e.kind)
 	if d.hp>=before:return
+	c.accents.landed(400+e.court_id,target,axis)
 	e.phase_hits+=1
 	if Hit.locked(s):
 		free_control()
@@ -723,6 +764,7 @@ func _parade_step(e:Dictionary,v:Dictionary,dt:float):
 	var t:=clampf((e.age-v.at)/v.flight,0.,1.)
 	var was:=maxf(0.,t-dt/v.flight)
 	v.front=ground(v.p+v.axis*t*v.reach)
+	c.accents.parade(e,v,t)
 	if e.action_code==1600:
 		e.marching=true
 		_stride_to(e,v.front)
@@ -788,6 +830,7 @@ func _contract(e:Dictionary,dt:float)->bool:
 
 func _step_cast(e:Dictionary,dt:float):
 	e.age+=dt
+	c.accents.court_wind(e)
 	e.time=maxf(0.,e.prepare-e.age)
 	e.wind=clampf(e.age/e.prepare,0.,1.) if e.age<e.release_end else 0.
 	e.strike=0.
@@ -896,14 +939,17 @@ func _current(e:Dictionary,dt:float):
 	c._nudge_player(axis*step)
 	if not eddy:e.pushed+=flat(before-hero.position).length()
 
+const CLOCKS=["stun","flash","weaken","wait","exposed","dirge","eddy","flow","turn","tear_time","ink_time","beached","false_time","porcelain","stamp_time","grip_delay","cut_window","stagger_pose","glow"]
+
 func _timers(e:Dictionary,dt:float):
 	e.clock+=dt
 	e.stride=0.
 	var mirror:bool=e.porcelain>0.
 	var cloth:bool=e.false_time>0.
 	e.crumple=maxf(0.,e.crumple-dt)
-	for key in ["stun","flash","weaken","wait","exposed","dirge","eddy","flow","turn","tear_time","ink_time","beached","false_time","porcelain","stamp_time","grip_delay","cut_window","stagger_pose","glow"]:
-		e[key]=maxf(0.,e[key]-dt)
+	for key in CLOCKS:
+		var left:float=e[key]
+		if left!=0.:e[key]=maxf(0.,left-dt)
 	for k in e.cooldown:e.cooldown[k]=maxf(0.,e.cooldown[k]-dt)
 	for j in range(e.scars.size()-1,-1,-1):
 		e.scars[j].life-=dt
@@ -953,8 +999,11 @@ func _chase(e:Dictionary,point:Vector3,dt:float,stop:float):
 	if wet:speed=2.6
 	var step:=minf(dt*speed,maxf(0.,delta.length()-stop))
 	if step<=EPS:return
+	var direction:=delta.normalized()
+	if point==hero.position and e.court_id not in [16,18,19]:
+		direction=Tactics.approach(c,e,direction,delta.length())
 	for a in [0.,.67,-.67,1.12,-1.12]:
-		var move:=delta.normalized().rotated(Y,a)*step
+		var move:=direction.rotated(Y,a)*step
 		if walk(e,move) or (e.court_id==19 and _shore_step(e,move)):
 			e.stride=1.
 			e.steps+=step/(1.36 if e.rank else 1.05)
@@ -963,12 +1012,25 @@ func _chase(e:Dictionary,point:Vector3,dt:float,stop:float):
 	e.unreachable+=dt
 	if e.rank<2 and e.unreachable>2.2:disengage(e)
 
+func _free_court_step(e:Dictionary,gap:float,dt:float,speed:float)->bool:
+	if e.chain>=0 or e.rank==2 or not e.has("tactic") or e.court_id in ROOTED:return false
+	if e.rear_time>0. and e.court_id in [2,10,13]:return false
+	if e.rank==1 and e.hp<=e.max_hp*.5 and _legal(e,3,gap):return false
+	match e.court_id:
+		9:if e.tear_time>0.:return false
+		11:if _legal(e,0,gap):return false
+		16:if _bridge(e.pos):return false
+		17:if _response(e,gap)==2 and _legal(e,2,gap):return false
+		21:if e.ink_time>0.:return false
+	return Tactics.step(c,e,hero.global_position,dt,speed)
+
 func _think(e:Dictionary,dt:float):
 	_timers(e,dt)
 	if c.cc.advance(e,dt):return
 	if e.has("v3_air"):
 		_fly_enemy(e,dt)
 		return
+	if c.homeward.step(c,e,dt):return
 	if (e.rank==2)!=d.locked or c._hero_safe:
 		if e.aggro:disengage(e)
 		return
@@ -990,7 +1052,9 @@ func _think(e:Dictionary,dt:float):
 		if gap>(6.2 if e.court_id in ROOTED else 12.) or flat(hero.global_position-e.home).length()>14. or not world.visible_at(e.pos):
 			disengage(e)
 			return
-	var rear:bool=delta.normalized().dot(e.face)<-.38
+	var visible_target:=_has_sight(e)
+	Tactics.observe(e,hero.global_position,visible_target,dt)
+	var rear:bool=visible_target and delta.normalized().dot(e.face)<-.38
 	e.rear_time=e.rear_time+dt if rear else 0.
 	if e.mode in ["wind","recover"]:
 		_step_cast(e,dt)
@@ -1001,8 +1065,9 @@ func _think(e:Dictionary,dt:float):
 		e.recoil=e.recoil.move_toward(ZERO,dt*16.)
 		return
 	if e.wait>EPS or Hit.locked(s) or e.porcelain>0.:return
-	if e.court_id==18 and flat(e.black-e.white).length()>7. and path_clear(e.black,e.white,.23):return
-	if e.court_id==18 and (not path_clear(e.black,e.white,.23)):
+	var blocked:bool=e.court_id==18 and not path_clear(e.black,e.white,.23)
+	if e.court_id==18 and not blocked and flat(e.black-e.white).length()>7.:return
+	if blocked:
 		var f:=flat(e.white-e.black).normalized()
 		var near_twin:Vector3=e.black if e.black.distance_to(hero.position)<e.white.distance_to(hero.position) else e.white
 		var q:=landing(near_twin,f,1.59,1.21)
@@ -1017,9 +1082,17 @@ func _think(e:Dictionary,dt:float):
 	if e.court_id==11 and flat(e.pos-e.moonlit).length()>1.45 and gap>1.6:
 		_chase(e,e.moonlit,dt,.42)
 		return
+	if not visible_target and e.rank!=2 and e.chain<0:
+		if e.lost>=3.25:disengage(e)
+		elif flat(e.last-e.pos).length()>.85 and e.court_id not in ROOTED:
+			e.face=flat(e.last-e.pos).normalized()
+			_chase(e,e.last,dt,.8)
+		return
+	if visible_target and _free_court_step(e,gap,dt,info.speed):return
 	if gap>EPS and e.chain<0 and not (e.court_id==5 and e.beached>0.):e.face=delta/gap
 	var choice:=_choose_move(e,gap)
-	if choice>=0 and (e.chain>=0 or _has_sight(e) or (e.rank==2 and e.phase==3)):
+	if choice>=0 and (e.chain>=0 or visible_target or (e.rank==2 and e.phase==3)):
+		if e.chain<0 and e.rear_time<=0. and e.court_id not in [5,9,18,19,21] and Tactics.yield_turn(c,e,Patterns.PREPARE[e.court_id][choice]):return
 		if e.court_id==5 and choice==2:e.face=-e.face
 		_cast(e,choice)
 		return

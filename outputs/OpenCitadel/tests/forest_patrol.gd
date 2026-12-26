@@ -18,7 +18,7 @@ func opening():
 				walks[e.id]=true
 			elif e.patrol_pause>0.: stops[e.id]=true
 			if e.aggro or e.pos.distance_to(hero.position)<=Combat.Stats.TYPES[e.kind].sense: clear=false
-	check(clear and d.hp==d.base.hp and d.kills==0 and not c.fighting,"出生点原地等待 15 秒不引战")
+	check(clear and d.hp==100 and d.kills==0 and not c.fighting,"出生点原地等待 15 秒不引战")
 	check(walks.has("forest_00") and walks.has("forest_01") and walks.size()>=3,"入口两侧及新增怪物播放行走动画")
 	check(stops.has("forest_00") and stops.has("forest_01"),"沿途停留")
 	check(remote.pos==remote.home and remote.clock==0. and not c.actors.has(remote.id),"远处怪物休眠")
@@ -82,10 +82,10 @@ func survey():
 		if far>.3:
 			walkers+=1
 			active_kinds[e.kind]=true
-		elif e.kind!="leaf_mantis": print("Short patrol ",e.id," ",e.kind," ",e.home," far=",far)
+		else: print("Short patrol ",e.id," ",e.kind," ",e.home," far=",far)
 	print("Patrolling ",walkers,"/",d.layout.spawns.size()," kinds=",active_kinds.size())
 	check(safe and grounded and bound,"走在干燥地面，避开安全区、地刺、悬崖与祭场边界")
-	check(active_kinds.size()==21 and walkers==d.layout.spawns.filter(func(e):return e.kind!="leaf_mantis").size(),"21 种巡逻，枯叶螳螂静伏")
+	check(active_kinds.size()==15 and walkers==d.layout.spawns.size(),"检查全部出生点和 15 种怪物")
 	var boss:Dictionary=d.enemies.morgas
 	hero.position=d.layout.boss+Z*6.
 	sim(1)

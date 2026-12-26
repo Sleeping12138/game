@@ -2,12 +2,16 @@ extends "res://forest_skills/ink.gd"
 ## Reusable, manually clocked visual instance. The caller owns all combat state.
 ## Place at the fixed cast origin facing local +Z. Configure once, then sample
 ## with caster root, recipient feet, optional external status event, and rig.
+const Stream = preload("res://forest_skills/stream.gd")
 const Stats=preload("res://data/enemies.gd")
 const Groups=[preload("res://forest_skills/grove.gd"),preload("res://forest_skills/hunt.gd"),
 	preload("res://forest_skills/elite.gd"),preload("res://forest_skills/morgas.gd"),preload("res://forest_skills/expansion.gd")]
 const Times=preload("res://data/forest_actions.gd")
 var beat:=Times.AXE_BEAT
 var id:=0
+var _cell_valid := false
+var _cell := Vector2i.ZERO
+var _delta_y := 0.
 var t:=0.
 var wind:=0.
 var lead:=0.
@@ -19,6 +23,7 @@ var source:=O
 var end:=O
 var pos:=O
 var target:=O
+var telegraphs:=true
 var hit:=false
 var muzzle:=O
 var rise:=0.
@@ -35,6 +40,8 @@ var _state=preload("res://forest_skills/status.gd").new()
 var _bone_ids:Dictionary={}
 var _inverse:Dictionary={}
 var _poses:Dictionary={}
+const Rake = preload("res://forest_skills/rake.gd")
+var rake:Rake
 var ghost:Node3D
 var omen:=""
 var rim:=Vector3.ZERO
@@ -55,11 +62,14 @@ func bind_rig(skeleton:Skeleton3D):
 # Only projected ground effects sample terrain. Muzzle and aim are absolute
 # projectile altitudes and must stay on the locked trajectory over a slope.
 func place(spec:Dictionary,world,trails):
-	_frame=Transform3D(Basis(UP,atan2(spec.face.x,spec.face.z)),spec.origin)
-	global_transform=_frame
+	var basis_frame:=Transform3D(Basis(UP,atan2(spec.face.x,spec.face.z)),spec.origin)
+	if _frame!=basis_frame or world!=_world or trails!=_trails:_bands.clear()
+	_fixed_grid=trails!=null and world!=null
+	_frame=basis_frame
+	if global_transform != _frame: global_transform = _frame
 	_world=world
 	_trails=trails
-	surface_sampler=_height
+	_cell_valid = false
 	lead=spec.lead
 	beat=spec.get("beat",Times.AXE_BEAT)
 	wind=spec.wind
@@ -77,10 +87,24 @@ func place(spec:Dictionary,world,trails):
 	source=to_local(spec.from)
 	source.y=0.
 
-func _height(x:float,z:float)->float:
-	var p:=_frame*Vector3(x,0.,z)
-	var h:float=_trails.floor_y(Vector2i(floori(p.x),floori(p.z))) if _trails else _world.ground(p)
-	return h-_frame.origin.y if h>-5. else 0.
+# The forest trail map is constant per metre cell. Adjacent points along a
+# ribbon often share a cell. Reuse only that sample; never round hill heights
+# on continuous terrain. The cache starts empty on every placement.
+func floor_at(point:Vector3) -> Vector3:
+	if not _world: return super.floor_at(point)
+	var p := _frame * Vector3(point.x, 0., point.z)
+	if _trails:
+		var cell := Vector2i(floori(p.x), floori(p.z))
+		if not _cell_valid or cell != _cell:
+			_cell = cell
+			_cell_valid = true
+			var h:float = _trails.floor_y(cell)
+			_delta_y = h - _frame.origin.y if h > -5. else 0.
+		point.y += _delta_y
+	else:
+		var h:float = _world.ground(p)
+		if h > -5.: point.y += h - _frame.origin.y
+	return point
 
 # The giant's wave has 60 stone segments. Spread the path checks over
 # wind-up. On load, immediately reconstruct every segment already due.
@@ -105,8 +129,11 @@ func configure(spec:Dictionary,skeleton:Skeleton3D=null):
 	bind_rig(skeleton)
 	var group:=0 if id<=10 or id==39 else (1 if id<=20 else (2 if id<=32 else 3))
 	_effect=Groups[4 if id>=40 else group].new()
+	if id==14 and not rake:
+		rake=Rake.new()
+		add_child(rake)
 	if id==38 and not ghost:
-		ghost=load("res://forest_skills/actors/morgas.glb").instantiate()
+		ghost=Stream.resource("morgas",2).instantiate()
 		ghost.scale=Vector3.ONE*Stats.visual_scale("morgas")
 		add_child(ghost)
 		ghost.visible=false
@@ -115,11 +142,15 @@ func configure(spec:Dictionary,skeleton:Skeleton3D=null):
 		_ghost_anim.play("walk")
 		_ghost_mat=ShaderMaterial.new()
 		_ghost_mat.shader=preload("res://forest_skills/spirit.gdshader")
+		_ghost_mat.set_shader_parameter("pigment",Stream.atlas("morgas","Albedo"))
 		for part in ghost.find_children("*","MeshInstance3D",true,false):
 			part.material_override=_ghost_mat
 			part.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 func cancel():
+	if rake: rake.reset()
+	_fixed_grid=false
+	_bands.clear()
 	erase()
 	if ghost: ghost.visible=false
 	id=0
@@ -128,7 +159,6 @@ func cancel():
 	_effect=null
 	_world=null
 	_trails=null
-	surface_sampler=Callable()
 	fault_limits.clear()
 	clipped_fault=false
 
@@ -148,7 +178,9 @@ func rest(key:String,point:Vector3)->Vector3:
 func sample(seconds:float,caster:Vector3,recipient:Vector3,did_hit:bool=false,state:Dictionary={}):
 	begin_frame()
 	if ghost: ghost.visible=false
-	if id==0 or seconds<0. or seconds>=duration: return
+	if id==0 or seconds<0. or seconds>=duration:
+		if rake: rake.reset()
+		return
 	_poses.clear()
 	t=seconds
 	u=t-wind
@@ -159,8 +191,14 @@ func sample(seconds:float,caster:Vector3,recipient:Vector3,did_hit:bool=false,st
 	if id==31:
 		end=Vector3(target.x,0.,target.z)
 	if state.has("interrupted"):
+		if rake: rake.reset()
 		_state.interrupt(self,state.interrupted)
 		finish_frame()
+		return
+	# Bow strings, arrows, the detached egg and the lifted boulder are part
+	# of the pose. They replace pieces of the rig even before the hit window.
+	if not telegraphs and u<0. and id not in [11,12,26,29]:
+		if rake: rake.reset()
 		return
 	_effect.draw(self)
 	if id==38 and end.z>=4.:

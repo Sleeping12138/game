@@ -94,7 +94,7 @@ func _under(u):
 			arc(high,r+.17,.066,m-.21,m+.21,alpha(RIM,u.guard/.19))
 
 func _weapon_fx(u):
-	if u.dead or u.mode!="action":return
+	if u.dead or u.mode!="action" or (u.rank!=2 and not u.a.on):return
 	var a=u.a
 	var k=a.k
 	var p=u.p

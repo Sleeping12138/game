@@ -1,4 +1,6 @@
 extends Node3D
+const Focus=preload("res://scripts/combat/actor_focus.gd")
+var focus:Focus
 const Tint=preload("pigment.gdshader")
 const DB=preload("roster.gd")
 const BASE="res://scripts/combat/abyss/"
@@ -16,21 +18,82 @@ var trails={}
 var route:PackedVector3Array
 var adjusted={}
 
+# Visual data only. Never snapshot the choice of a mesh or the view budget.
+const Appearance=preload("appearance.gd")
+var art:Appearance
+var use_v2:=false
+var lod_now:=-1
+var crowd:=false
+var _distant:=false
+
+func change_lod(tier:int):
+	if not use_v2 or tier==lod_now or tier<0 or tier>3:return
+	var meshes:=art.parts(info.slug,tier)
+	# A missing variant must leave all pieces, including held weapons, intact.
+	for key in pieces:
+		if not meshes.has(key) or not meshes[key][0] or not meshes[key][1]:return
+	for key in pieces:
+		var part:MeshInstance3D=pieces[key]
+		part.mesh=meshes[key][0]
+		part.skin=meshes[key][1]
+	lod_now=tier
+
+func projected_lod():
+	if not use_v2 or not is_visible_in_tree():return
+	var viewport:=get_viewport()
+	var camera:=viewport.get_camera_3d()
+	if not camera:return
+	var size:=viewport.get_visible_rect().size
+	var pixels:=size.x if camera.keep_aspect==Camera3D.KEEP_WIDTH else size.y
+	var span:=camera.size
+	if camera.projection==Camera3D.PROJECTION_PERSPECTIVE:
+		var depth:=maxf(.1,-(camera.global_transform.affine_inverse()*global_position).z)
+		span=2.*depth*tan(deg_to_rad(camera.fov)*.5)
+	var s:=model.global_basis.get_scale().abs()
+	var projected:float=pixels*Appearance.SPANS[serial]*maxf(s.x,maxf(s.y,s.z))/maxf(.02,span)
+	# Keep close-ups at full resolution. Only small ordinary actors in a crowd
+	# use the distant shader, with the same clip plane, occlusion and hit flash.
+	if crowd:projected*=lerpf(.60,1.,smoothstep(90.,190.,projected))
+	var target:=Appearance.choose_lod(projected,lod_now)
+	change_lod(focus.project(target) if focus else target)
+	var distant:=crowd and lod_now>=2
+	if distant!=_distant:
+		_distant=distant
+		mat.set_shader_parameter("distant",distant)
 
 static func asset(slug:String)->Node3D:
 	var packed:PackedScene=load(BASE+"models/"+slug+".glb")
 	return packed.instantiate()
 
+# Detached projectiles and mirror panels follow their owner's material family.
+func prop(slug:String, material:ShaderMaterial)->Node3D:
+	if use_v2:
+		var path:=Appearance.ROOT+slug+".glb"
+		if ResourceLoader.exists(path):
+			var scene:=load(path) as PackedScene
+			if scene:
+				if material!=mat:art.bind_material(material)
+				return scene.instantiate()
+	if material!=mat:material.shader=Tint
+	return asset(slug)
+
 func create(id:int,data:Dictionary):
 	serial=id
 	info=data
-	model=asset(info.slug)
+	if not art:art=Appearance.new()
+	model=art.load_rig(info.slug)
+	use_v2=model!=null
+	if use_v2:lod_now=Appearance.RIG_TIER
+	else:model=asset(info.slug)
 	add_child(model)
 	bones=model.find_children("*","Skeleton3D",true,false)[0]
 	anim=model.find_child("AnimationPlayer",true,false)
 	anim.callback_mode_process=AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
 	for k in bones.get_bone_count():index[String(bones.get_bone_name(k))]=k
-	mat.shader=Tint
+	if use_v2:
+		art.bind_material(mat)
+		mat.set_shader_parameter("finish_bias",preload("res://scripts/combat/actor_finish.gd").MINE.get(serial,Vector3.ZERO))
+	else:mat.shader=Tint
 	for m in model.find_children("*","MeshInstance3D",true,false):
 		pieces[String(m.name)]=m
 		m.material_override=mat
@@ -47,11 +110,14 @@ func play(clip:String,t:float):
 		bones.set_bone_pose_rotation(i,saved[1])
 		bones.set_bone_pose_scale(i,saved[2])
 	adjusted.clear()
+	if use_v2 and not current.is_empty():projected_lod()
 	if current!=clip:
 		current=clip
 		anim.play(clip)
 	stamp=clampf(t,0.,.99994)
-	anim.seek(stamp*anim.current_animation_length,true)
+	var seconds:float=stamp*anim.current_animation_length
+	if use_v2:mat.set_shader_parameter("clock_face",seconds)
+	anim.seek(seconds,true)
 	anim.advance(0.)
 
 func length_of(clip:String)->float:

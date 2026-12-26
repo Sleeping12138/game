@@ -1,5 +1,5 @@
 shader_type spatial;
-render_mode unshaded, cull_disabled, world_vertex_coords;
+render_mode cull_disabled, world_vertex_coords;
 
 // All foliage shares one clock. Vertex tint is authored in display space.
 // UV.x distinguishes bark, small details, maple, litter, tissue and undergrowth.
@@ -95,5 +95,14 @@ void fragment() {
 		float light = smoothstep(.33,1.28,sun) * smoothstep(2.42,3.,UV.y);
 		ink *= mix(vec3(.74,.65,.84),vec3(1.26,1.49,1.13),light);
 	}
-	ALBEDO = OUTPUT_IS_SRGB ? ink : pow(max(ink,vec3(0.)),vec3(2.2));
+	// Local bounce, lamp colors and animated heat remain visible in shadow.
+	
+	vec3 painted = OUTPUT_IS_SRGB ? ink : pow(max(ink,vec3(0.)),vec3(2.2));
+	float radiance_keep = smoothstep(.58,1.04,max(painted.r,max(painted.g,painted.b)));
+	ALBEDO=painted*.74*(1.-.51*radiance_keep);
+	EMISSION=painted*mix(.49,.89,radiance_keep);
+	ROUGHNESS=.68;
+	METALLIC=0.;
+	AO=1.;
+	SPECULAR=.26;
 }

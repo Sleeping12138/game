@@ -1,7 +1,7 @@
 extends RefCounted
 ## Visual assets for the blood court. Only the local floor instance loads
 ## the GLBs and shared textures. No nodes here participate in collision.
-const ASSETS="res://assets/environment/crimson/v001/"
+const ASSETS="res://assets/environment/crimson/v002/"
 const TRIM=preload("res://scripts/world/crimson/court.gdshader")
 var pigment:Texture2D=load(ASSETS+"pigment.png")
 var relief:Texture2D=load(ASSETS+"normal.png")
@@ -20,6 +20,7 @@ func _init():
 	material.shader=TRIM
 	material.set_shader_parameter("pigment",pigment)
 	material.set_shader_parameter("grain_normal",relief)
+	material.set_shader_parameter("radiance",load(ASSETS+"radiance.png"))
 	material.set_shader_parameter("orm",load(ASSETS+"metal.png"))
 	for i in 3:
 		var group:PackedScene=load(ASSETS+("LOD%d.glb"%i))
@@ -35,7 +36,7 @@ func _init():
 func set_quality(q:int):
 	tier=q
 	origin=Vector3.INF
-	material.set_shader_parameter("small",tier==0)
+	material.set_shader_parameter("small",tier==0 or mobile)
 	if autumn:autumn.multimesh.visible_instance_count=[10,24,42][tier]
 
 func desired(radius:float,old:int,kind:String)->int:
@@ -48,7 +49,8 @@ func desired(radius:float,old:int,kind:String)->int:
 	if radius<near*(1.08 if old==0 else .92):which=0
 	elif radius<far*(1.08 if old<2 and old>=0 else .92):which=1
 	if low and not hero:which=maxi(which,1)
-	if kind=="lily" and radius>5.:which=maxi(which,1)
+	if kind in ["lily","moss","crag"] and radius>5.:which=maxi(which,1)
+	if kind in ["moss","fern","leaves","reed"] and (low or radius>10.):return 2
 	if tier==0:which=maxi(which,1)
 	return which
 
@@ -69,7 +71,7 @@ func plant(parent:Node3D,key:String,poses:Array,at:Vector3):
 		instance.mesh=meshes[key][level]
 		instance.transform=poses[0]
 	instance.name="Court_"+key
-	instance.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	instance.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	instance.material_override=material
 	instance.extra_cull_margin=.38
 	parent.add_child(instance)
@@ -134,7 +136,7 @@ var lens:Camera3D
 
 func setup(root:Node3D):
 	out_host=root
-	for key in ["maple","veins","fern","stone","lily","leaves","reed"]:
+	for key in ["maple","veins","fern","stone","lily","leaves","reed","moss","crag"]:
 		for level in 3:
 			var group:=MultiMesh.new()
 			group.transform_format=MultiMesh.TRANSFORM_3D
@@ -142,7 +144,7 @@ func setup(root:Node3D):
 			var piece:=MultiMeshInstance3D.new()
 			piece.multimesh=group
 			piece.material_override=material
-			piece.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			piece.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_ON if level<2 else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			piece.name="Stand_"+key+"_"+str(level)
 			piece.extra_cull_margin=.42
 			root.add_child(piece)
@@ -163,11 +165,52 @@ func register_tile(node:Node3D,t:Dictionary):
 		for j in 12:
 			var pt:Vector3=Vector3.RIGHT.rotated(U,j*2.399)*(.86+fmod(j*2.83,3.04))+U*.144
 			stock.append(["leaves",Transform3D(Basis(U,float(j)).scaled_local(Vector3.ONE*(.68+.1*(j%3))),pt),-1,true,false])
+	_understory(t,stock)
 	parcels[t.id]=[weakref(node),stock]
 	# Streaming can change a tile's visibility while the player stands still.
 	# Batches belong to the floor, so invalidate them on that change as well.
 	node.visibility_changed.connect(_invalidate)
 	_invalidate()
+
+# Cosmetic placement uses integer cell hashes only, never the gameplay RNG.
+# Tiles share a one-cell border. The cliff foot always lies in a solid cell.
+func _understory(t:Dictionary,stock:Array):
+	for z in 8:
+		for x in 8:
+			var j:=11+10*z+x
+			var h:=hash(Vector3i(t.cell.x,t.cell.y,j)) & 0x7fffffff
+			var at:Vector3=t.pos+Vector3(x-3.5,t.ground[j],z-3.5)
+			if t.rock[j]==255:
+				if h%6==0:continue
+				for step:int in [1,-1,10,-10]:
+					var k:=j+step
+					if t.rock[k] or t.ground[k]>4.:continue
+					var dir:Vector3=(Vector3.RIGHT if absi(step)==1 else Vector3.BACK)*signi(step)
+					at.y=t.ground[k]-.06 if t.depth[k]<=0. else t.levels[k]-.418
+					var extent:=Vector3(.977+(h%8)*.064,.48+(h%13)*.061,1.23)
+					var basis:=Basis(U,atan2(dir.x,dir.z)).scaled_local(extent)
+					stock.append(["crag",Transform3D(basis,at+dir*.222),-1,h%3!=0,true])
+					if h%7==2 and at.length_squared()>850. and at.distance_squared_to(arena_center)>125.:
+						var bonsai:=Basis(U,(h%37)*.19).scaled_local(Vector3.ONE*(.41+.036*(h%6)))
+						stock.append(["maple",Transform3D(bonsai,at+dir*.128-U*.152),-1,h%2==0,true])
+					break
+				continue
+			if t.rock[j] or t.depth[j]>0. or t.trail[j] or at.y>4. or at.length_squared()<20.:continue
+			if at.distance_squared_to(arena_center)<44.:continue
+			var edge:bool=t.rock[j+1] or t.rock[j-1] or t.rock[j+10] or t.rock[j-10]
+			var shore:bool=maxf(maxf(t.depth[j+1],t.depth[j-1]),maxf(t.depth[j+10],t.depth[j-10]))>0.
+			var patch:=sin(at.x*1.23+sin(at.z*.96))+.79*cos(.91*at.z+.55*at.x)
+			if not edge and not shore and (patch<.28 or h%3==0):continue
+			at+=Vector3(h%29-14,0,(h>>10)%31-15)*.012
+			var rotation:=(h%725)*.00867
+			var scale:=.62+(h%19)*.032
+			var form:=Basis(U,rotation).scaled_local(Vector3.ONE*scale)
+			stock.append(["moss",Transform3D(form,at),-1,h%4==0,false])
+			if h%3!=0 and patch<.84:continue
+			var key:="fern"
+			if shore and h%2==0:key="reed"
+			elif patch>.69 and not t.has("site") and h%5<3:key="lily"
+			stock.append([key,Transform3D(form.scaled_local(Vector3.ONE*.815),at+form.x*.164),-1,h%3==0,false])
 
 func _invalidate():
 	origin=Vector3.INF
@@ -231,6 +274,14 @@ func details(node:Node3D,t:Dictionary):
 	var right:=Vector3(-.70710678,0,-.70710678)
 	if t.has("vault"):
 		for side in [-1.,1.]:
+			for j in 4:
+				var edge:Vector3=right*side*(2.74-j*.139)-back*(.3+j*.571)+U*.124
+				fixture(node,"moss",edge,yaw+j,.691)
+				fixture(node,"lily" if t.vault in ["veil","chime"] else "fern",edge,yaw-j,.611+.041*j)
+			var wing:Vector3=back*1.324+right*side*2.991+U*.115
+			fixture(node,"gallery",wing,yaw-side*1.095,.755)
+			var herb:String={"roots":"veins","chime":"stone","veil":"lily","spring":"reed"}[t.vault]
+			fixture(node,herb,right*side*2.71+back*.61+U*.137,yaw,.572 if herb=="veins" else .812)
 			fixture(node,"guardian",back*2.84+right*side*2.245+U*.124,yaw,.68)
 			fixture(node,"incense",back*2.57+right*side*1.931+U*.132,yaw,.62)
 		return
@@ -269,12 +320,14 @@ func details(node:Node3D,t:Dictionary):
 
 const Outer=preload("res://scripts/world/crimson/perimeter.gd")
 const Plan=preload("res://scripts/world/crimson/plan.gd")
+var arena_center:=Vector3.ZERO
 var flowers:={}
 var signs:={}
 var autumn:MultiMeshInstance3D
 var wind:=ShaderMaterial.new()
 
 func ornaments(land,layout:Dictionary):
+	arena_center=layout.boss
 	var bends:PackedVector2Array=layout.outer_road
 	for turn in Outer.LINKS:
 		var curve:Vector2=bends[turn]
@@ -305,7 +358,9 @@ func paving(node:Node3D,t:Dictionary):
 		fixture(node,"pool_bloom",pos-t.pos+U*.048,PI*.75,.96)
 	if signs.has(t.cell):
 		var at:Vector3=signs[t.cell]
-		fixture(node,"marker",at-t.pos,atan2(at.x,at.z),.78)
+		var angle:=atan2(at.x,at.z)
+		fixture(node,"marker",at-t.pos,angle,.78)
+		fixture(node,"leaves",at-t.pos+Vector3.RIGHT.rotated(U,angle)*.924,angle,.764)
 	if t.pos.length()>23.:return
 	var stairs:=[]
 	for z in 8:

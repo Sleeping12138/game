@@ -1,4 +1,5 @@
 extends "res://scripts/world/terraced_paint.gd"
+const OPTICS=preload("res://assets/amethyst/v002/optics.png")
 const Workings=preload("res://scripts/world/azure/workings.gd")
 const Flora=preload("res://scripts/world/azure/flora.gd")
 const Slate=preload("res://scripts/world/azure/slate.gdshader")
@@ -9,6 +10,7 @@ const Scenery=preload("atelier.gd")
 var scenery:=Scenery.new()
 var strata:=ShaderMaterial.new()
 var feedback
+var beams:={}
 var mine_center:=Vector2.INF
 var plants:=Flora.new()
 var relics:=Plan.Relics.new()
@@ -21,6 +23,9 @@ var heights:=PackedFloat32Array()
 func _init(quality:int,layout:Dictionary={},host:Node3D=null):
 	strata.shader=preload("strata.gdshader")
 	_configure(quality,Slate,Veil,preload("res://scripts/world/azure/lagoon.gdshader"))
+	stone.set_shader_parameter("optics",OPTICS)
+	water._surface.set_shader_parameter("optics",OPTICS)
+	for mat in veils:mat.set_shader_parameter("optics",OPTICS)
 	veils[0].render_priority=1
 	veils[1].render_priority=2
 	veils[3].render_priority=2
@@ -30,12 +35,37 @@ func _init(quality:int,layout:Dictionary={},host:Node3D=null):
 		feedback.mount(host,layout,self,quality)
 		drift=preload("dust.gd").new()
 		drift.mount(host,layout)
-		drift.set_quality(quality)
+		drift.set_quality(mini(1,quality) if scenery.compact else quality)
 	if not layout.is_empty():
-		if layout.has("regions"):mine_center=layout.regions.mine.center
+		if layout.has("regions"):
+			mine_center=layout.regions.mine.center
+			stone.set_shader_parameter("foundry",mine_center)
+			stone.set_shader_parameter("grove",layout.regions.grove.center)
+			stone.set_shader_parameter("quartz",layout.regions.lode.center)
+			for key in ["grove","lode","sink","mine","heart"]:
+				var center:Vector2=layout.regions[key].center
+				var at:=Vector3(center.x,0,center.y)
+				var lateral:float={"grove":-3.6,"lode":2.7,"sink":-5.8,"mine":-5.5,"heart":-5.9}[key]
+				at+=Vector3(Plan.RIGHT.x,0,Plan.RIGHT.y)*lateral+Vector3(Plan.FRONT.x,0,Plan.FRONT.y)*(5.7 if key=="heart" else 2.)
+				beams[Plan.parcel(at)]=at
 		preload("radiance.gd").new().bake(layout,stone,water._surface)
 		preload("projection.gd").new().bake(layout,stone,water._surface)
 		if host:scenery.mount(host,layout,stone,quality)
+
+# Miniature combat courses supply their own tiles, sight masks and tracks.
+# Share the art pipeline without constructing a campaign, NPCs or boss.
+func mount_training(host:Node3D,tiles:Array,seed_value:int):
+	var layout:={"spawn":Vector3.ZERO,"tiles":tiles,"terrain":{"world_seed":seed_value}}
+	var field:=stone
+	if field.shader!=Slate:
+		field=ShaderMaterial.new()
+		field.shader=Slate
+	preload("radiance.gd").new().bake(layout,field,water._surface)
+	preload("projection.gd").new().bake(layout,field,water._surface)
+	scenery.mount(host,layout,field,2)
+	drift=preload("dust.gd").new()
+	drift.mount(host,layout)
+	drift.set_quality(1 if scenery.compact else 2)
 
 # Match the visible water column to the rock cutaway when orbiting.
 # Its foot, foam, splash and collision never move.
@@ -53,9 +83,13 @@ func follow_cutaway(player:Vector3,offset:Vector3):
 
 func set_quality(tier:int):
 	super(tier)
+	# The water still samples the same CPU wave. Limit the screen-space
+	# reflection footprint on a phone, even on the high detail preset.
+	if scenery.compact:water.set_quality(mini(tier,1))
+	for m in veils:m.set_shader_parameter("quality",tier)
 	scenery.set_quality(tier)
 	strata.set_shader_parameter("quality",tier)
-	if drift:drift.set_quality(tier)
+	if drift:drift.set_quality(mini(1,tier) if scenery.compact else tier)
 	if feedback:feedback.tier=tier
 
 func scatter(seconds:float,point:Vector3,tint:Color,kind:String):
@@ -119,8 +153,10 @@ func _drop(node:Node3D,t:Dictionary,f:Dictionary):
 
 func _shaft(node:Node3D,base:Vector3):
 	var right:=Vector3(Plan.RIGHT.x,0,Plan.RIGHT.y)
-	_sheet(node,base-Vector3.UP*1.3,right*4.8,Vector3.UP*13.+right*6.,2)
-	_sheet(node,base+right*1.3-Vector3.UP*1.3,right*.9,Vector3.UP*11.+right*5.,2)
+	var tilt:=sin(node.position.x*.29+node.position.z*.17)
+	var axis:=Vector3.UP*14.+right*(6.7+tilt*2.76)
+	_sheet(node,base-Vector3.UP*1.3,right*(6.8-tilt*1.55),axis,2)
+	if tilt>-.3:_sheet(node,base+right*1.52-Vector3.UP*1.3,right*1.13,axis*.857,2)
 
 func build(node:Node3D,t:Dictionary,mode:int):
 	var body:StaticBody3D
@@ -142,13 +178,18 @@ func build(node:Node3D,t:Dictionary,mode:int):
 				body.add_child(hit)
 	if mode==Castle.Build.COLLISION:return
 	Terraces.new().paint(node,t,stone,true)
-	preload("strata.gd").new().build(node,t,strata)
+	preload("strata.gd").new().build(node,t,strata,scenery.banks)
 	water.build(node,t,null)
 	plants.build(node,t,Scenery.BATCHED if scenery.root else [])
 	Workings.build(node,t)
 	for f in t.falls:_drop(node,t,f)
 	if t.cell==Vector2i.ZERO:_shaft(node,Vector3(-1.8,.15,1.25))
-	elif t.seed%12==2 and t.pos.length()>24. and t.ground[55]<4.:
+	elif beams.has(t.cell):
+		var base:Vector3=beams[t.cell]-t.pos
+		var j:=clampi(floori(base.x)+5,1,8)+10*clampi(floori(base.z)+5,1,8)
+		base.y=maxf(0.,t.ground[j])
+		_shaft(node,base)
+	elif t.seed%15==2 and t.pos.length()>24. and t.ground[55]<4.:
 		# Keep the lanterns as the dominant light in the abandoned workings.
-		if Vector2(t.pos.x,t.pos.z).distance_squared_to(mine_center)>144.:
+		if Vector2(t.pos.x,t.pos.z).distance_squared_to(mine_center)>196. and t.pos.distance_squared_to(scenery.banks.heart)>225.:
 			_shaft(node,Vector3.UP*t.ground[55])

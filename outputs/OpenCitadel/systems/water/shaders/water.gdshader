@@ -5,6 +5,11 @@ render_mode unshaded, blend_mix, cull_disabled, depth_draw_opaque, shadows_disab
 #include "res://shaders/environment/grass_clouds.gdshaderinc"
 
 uniform bool moonwood=false;
+uniform vec3 collars[18];
+uniform int stones;
+uniform vec2 ford=vec2(-999.);
+uniform bool reduced=false;
+
 uniform vec3 shallow_color : source_color;
 uniform vec3 middle_color : source_color;
 uniform vec3 deep_color : source_color;
@@ -217,20 +222,87 @@ void fragment() {
 			else if (fv>.12) { color=mix(color,foam_color,.45); alpha=max(alpha,.65); }
 		}
 		if(moonwood){
-			vec2 cut=floor(p*vec2(6.,8.))/vec2(6.,8.);
-			float vein=vn(cut*.42+current*t*.17);
-			float silt=vn(cut*vec2(2.,4.)-wind*t*1.4);
-			float fleck=smoothstep(.69,.91,silt*.68+ripple*.38);
-			vec3 blue=mix(vec3(.11,.55,.61),vec3(.039,.21,.34),smoothstep(.19,1.98,d));
-			float tiles=floor((.5*vein+.5*silt)*6.)/6.;
-			vec3 water=blue*(.72+tiles*.65);
-			color=mix(color*vec3(.72,1.03,1.14),water,.43);
-			color+=vec3(.024,.19,.235)*smoothstep(.42,.86,vein)*(.44+tiles);
-			if(near_detail){
-				float lace=1.-smoothstep(.02,.094,abs(COLOR.r-(.093+.063*sin(t*2.3+wp.x*3.7+wp.z*2.43))));
-				float spray=.44*lace*step(.23,ripple)+.49*fleck+.21*smoothstep(.47,.83,foam);
-				color=mix(color,vec3(.55,.94,1.),clamp(spray,0.,.79));
-				alpha=max(alpha,spray);
+			// Depth and mooring coordinates come from the running world, not from screen UVs.
+			vec2 loc = wp.xz;
+			vec2 delta_ford=loc-ford;
+			float apron=1.-smoothstep(5.,12.,length(delta_ford));
+			bool fine=near_detail && !reduced;
+			if(!fine){
+				// Mobile and far water retain the physical ripples and a moving caustic.
+				vec2 beduv=loc*3.36+slope*.53+t*vec2(-.41,.12);
+				vec2 rays=abs(sin(beduv+sin(beduv.yx*.72+t*.53)));
+				float caustic=(1.-smoothstep(.01,.19,min(rays.x,rays.y)))*smoothstep(.17,.73,ripple);
+				float glow=cloud_field(floor(loc*4.)*.084);
+				float shade=(1.-smoothstep(1.39,1.95,abs(delta_ford.x)))*(1.-smoothstep(4.7,5.2,abs(delta_ford.y)));
+				vec3 bed=mix(vec3(.014,.13,.226),vec3(.052,.39,.411),glow*(1.-smoothstep(.08,1.56,d)*.58));
+				color=mix(color,bed+vec3(.143,.29,.34)*caustic*(glow+.11),.68)*(1.-.51*shade);
+				alpha=max(alpha,.91);
+			}else{
+			vec2 skew = vec2(.86*loc.x-.52*loc.y,.52*loc.x+.86*loc.y);
+			float weave = vn(skew*1.36+vec2(-t*.18,0.));
+			vec2 wobble = vec2(weave-.5,ripple-.5);
+			vec2 river = loc + wobble*.104 + slope*.32;
+			vec2 tile = floor(river*vec2(2.43,2.97));
+			float bed = h21(tile);
+			float facets = .52*bed+.25*h21(floor(river*vec2(4.52,3.4)))+.23*h21(floor(river*vec2(2.5,6.7)));
+			float seam = vn(river*.80+vec2(-.11,.044)*t);
+			float fleck = floor((.5*weave+.5*ripple)*5.5)/5.5;
+			float swash = .34*seam+.48*facets+.18*fleck-.47;
+			float transparency = 1.-smoothstep(.17,1.35,d+.17*swash);
+			float shaft = length((delta_ford-vec2(3.56,-1.57)+wobble*.34)*vec2(.516,.308));
+			float cap = 1.-smoothstep(.09,1.37,shaft-swash*.96);
+			float lightwell=vn(skew*.284+phase);
+			cap=mix(smoothstep(.6,.91,lightwell+.36*swash),cap,apron);
+			float curve=delta_ford.y-(-.64-.22*delta_ford.x+1.04*sin(.79*delta_ford.x+2.625)+.48*seam);
+			curve=mix(4.26*sin(skew.y*.51+1.46*lightwell+.58*seam),curve,apron);
+			float ribbon = 1.-smoothstep(.22,2.54,abs(curve)+swash*1.21);
+			float rain = max(smoothstep(.28,.82,seam+.3*swash)*.22,cap);
+			vec3 bottom=mix(vec3(.013,.145,.247),vec3(.031,.246,.314),transparency);
+			bottom+=vec3(.006,.094,.156)*ribbon;
+			bottom=mix(bottom,mix(vec3(.087,.533,.612),vec3(.218,.553,.483),smoothstep(.30,.81,facets+seam*.28)),rain);
+			bottom+=swash*vec3(.099,.221,.258)*(1.+cap*.5);
+			// Broken lines of caustic light with dark troughs between them.
+			vec2 q=river+vec2(-.205,.032)*t;
+			q+=.139*sin(q.yx*vec2(4.7,5.1)+t*.84)+.062*cos(q.yx*vec2(2.,6.)-t*.9);
+			vec2 grid=floor(q*29.)/29.;
+			vec2 w=grid*vec2(3.25,2.97);
+			vec2 wave=abs(sin(w+1.63*sin(w.yx*vec2(.63,.55)+vec2(.62,.37)*t)));
+			float gleam=(1.-smoothstep(.015,.219,min(wave.x,wave.y)))*(.4+.6*weave);
+			float shard=(1.-smoothstep(.036,.544,wave.x+wave.y));
+			float etched=gleam*.193+shard*.80;
+			float glass=clamp(etched*(.042+.89*cap+.77*ribbon+.19*transparency)*smoothstep(.32,.72,seam+.53*swash+.13*fleck),0.,1.);
+			bottom+=vec3(.42,.767,.91)*glass;
+			float sheen=1.-smoothstep(.11,1.59,abs(curve+swash*1.36));
+			bottom+=vec3(.022,.106,.142)*sheen*(.24+fleck);
+			float flash=smoothstep(.275,.45,glass+shard*.09+.112*weave);
+			bottom+=vec3(.53,.76,.875)*flash*(.28+.33*cap);
+			float cool=smoothstep(4.6,9.2,-delta_ford.x)*(1.-smoothstep(1.2,4.6,abs(delta_ford.y-2.)))*apron;
+			bottom+=vec3(.005,.116,.169)*cool*seam;
+			float drift=vn(floor(skew*vec2(11.,16.))/vec2(11.,16.)*vec2(6.,2.3)+vec2(.5,-.05)*t);
+			bottom+=vec3(.083,.158,.19)*smoothstep(.76,.929,drift)*smoothstep(.24,.77,weave);
+			// Deck shadow. Banks, pillars and rocks interrupt the current.
+			float shade=1.-smoothstep(1.39,2.06,abs(delta_ford.x+.04+.09*weave));
+			shade*=1.-smoothstep(4.69,5.15,abs(delta_ford.y));
+			float fringe=smoothstep(.012,.23,COLOR.r);
+			bottom*=mix(.67,1.,fringe)*(1.-.66*shade);
+			float lace=(1.-smoothstep(.014,.063,abs(COLOR.r-(.087+.054*sin(t*1.42+loc.x*3.7+loc.y*2.43)))))*smoothstep(.28,.61,weave);
+			float creases=0.;
+			if(near_detail) {
+				for(int j=0;j<18;j++) {
+					if(j>=stones) break;
+					vec2 delta=loc-collars[j].xy;
+					if(dot(delta,delta)>2.6)continue;
+					float edge=length(delta+vec2(.042*weave,.033*ripple))*1.02-collars[j].z;
+					bottom*=.70+.30*smoothstep(.005,.16,edge);
+					float v1=1.-smoothstep(.01,.068,abs(edge-.061+.038*weave));
+					float v2=1.-smoothstep(.014,.055,abs(edge-.17+.054*sin(t*2.+float(j))));
+					float v3=1.-smoothstep(.01,.075,abs(edge-.32+.063*weave));
+					creases=max(creases,(.63*v1+.26*v2+.123*v3)*(.14+weave*1.33));
+				}
+			}
+			color=mix(color, bottom,.776+.065*apron);
+			color=mix(color, vec3(.36,.806,.949),clamp(.53*lace+creases+.24*foam,0.,.79));
+			alpha=max(alpha,.942);
 			}
 		}
 		color = mix(color,foam_color,ring);

@@ -4,6 +4,7 @@ uniform float purity = 0.0;
 uniform float elapsed;
 uniform sampler2D wash : filter_linear, repeat_disable;
 uniform int style;
+uniform vec3 center;
 uniform bool detailed=true;
 float speck(vec2 p) {
 	vec3 v=fract(p.xyx*vec3(.1031,.1030,.0973));
@@ -15,6 +16,15 @@ varying float spray_light;
 void vertex() {
 	stream=(MODEL_MATRIX*vec4(VERTEX,1.)).xz;
 	spray_light=0.;
+	if(style==7){
+		float k=float(INSTANCE_ID);
+		float t=elapsed*.31+k*8.6;
+		vec3 q=vec3(mod(k*17.257+cos(t)-center.x,26.)-13.,
+			1.25+sin(t)*.57+mod(k*9.25,2.7),
+			mod(k*10.97+sin(t*.8)-center.z,26.)-13.);
+		VERTEX=VERTEX*(.11+.13*smoothstep(.08,.95,sin(t*3.4)))+transpose(mat3(MODEL_MATRIX))*q;
+		stream=(center+q).xz;
+	}
 	if(style==4) {
 		vec2 at=MODEL_MATRIX[3].xz;
 		float seed=speck(at*19.);
@@ -46,14 +56,14 @@ void fragment() {
 		float gleam=(1.-smoothstep(.03,.63,tip))*smoothstep(.49,.92,foam);
 		float lip=1.-smoothstep(.02,.18,uv.y+.052*band);
 		float foot=smoothstep(.79,.99,uv.y+.12*foam);
-		color=mix(vec3(.354,.008,.083),vec3(.9,.066,.135),band*.78+foam*.29);
+		color=mix(vec3(.247,.018,.079),vec3(.721,.061,.138),band*.78+foam*.29);
 		float thread=.5+.5*sin(17.2*drop+25.7*x+5.1*band);
-		color+=vec3(.26,.064,.047)*thread*thread;
-		color+=vec3(.61,.21,.176)*(gleam+.85*lip+.65*foot);
+		color+=vec3(.174,.061,.047)*thread*thread;
+		color+=vec3(.59,.274,.213)*(gleam+.85*lip+.65*foot);
 		color+=vec3(.50,.57,.45)*foam*(foot+lip);
 		float spray=speck(floor(vec2(uv.x,drop)*33.));
 		color+=vec3(.7,.46,.42)*foot*smoothstep(.77,.94,spray);
-		a=(1.-smoothstep(.39,.5,abs(uv.x-.5)))*(.75+.25*band);
+		a=(1.-smoothstep(.39,.5,abs(uv.x-.5)))*(.65+.32*band);
 	} else if(style==1) {
 		vec2 local=(uv-vec2(.5,.375))*vec2(2.,1.91);
 		float r=length(local);
@@ -64,7 +74,7 @@ void fragment() {
 		float fringe=(1.-smoothstep(.49,1.,r))*smoothstep(.0,.09,uv.y);
 		float splash=1.-smoothstep(.09,.5,r-.13*froth);
 		a=fringe*(.09+.94*splash+rim*(.24+.84*fleck));
-		color=mix(vec3(.81,.024,.112),vec3(1.,.52,.48),splash*froth+.37*rim);
+		color=mix(vec3(.611,.049,.119),vec3(1.,.52,.48),splash*froth+.37*rim);
 		color+=vec3(.16,.3,.24)*splash*step(.75,froth);
 	} else if(style==7) {
 		vec3 hue=texture(wash,stream/vec2(textureSize(wash,0))+.5).rgb;
@@ -81,18 +91,20 @@ void fragment() {
 		float w=sin(stream.x*.97+stream.y*.39-t*.48)+.58*sin(stream.x*2.64+t*.71);
 		float h=.22+.069*w;
 		float density=(1.-smoothstep(0.,.38,abs(uv.y-h)))*smoothstep(.01,.24,uv.y);
-		a=(detailed?.243:.0)*density*(1.-smoothstep(.16,.5,abs(uv.x-.5)))*(.75+.21*w);
-		color=mix(vec3(.93,.36,.46),vec3(.32,.79,.83),max(purity,1.-smoothstep(-12.,-8.,stream.y)));
+		a=(detailed?.224:.0)*density*(1.-smoothstep(.16,.5,abs(uv.x-.5)))*(.75+.21*w);
+		color=mix(vec3(.729,.427,.547),vec3(.32,.79,.83),max(purity,1.-smoothstep(-12.,-8.,stream.y)));
 	} else if(style==2) {
 		float x=uv.x+.008*sin(.43*t);
-		float ray=.62*sin(x*28.-t*.15)+.38*cos(x*49.+t*.13);
+		float ray=.54*sin(x*27.-t*.15)+.36*cos(x*52.+t*.13);
+		if(detailed)ray+=.164*cos(x*159.-t*.283+sin(4.32*x))+.097*sin(x*273.+t*.5);
+		float gap=smoothstep(-.36,.89,ray);
 		float core=1.-smoothstep(.0,.5,abs(x-.5));
-		color=mix(vec3(.59,.004,.073),vec3(1.,.097,.124),core*(.79+.21*ray));
-		float branch=smoothstep(-.52,.91,ray)*.17;
+		color=mix(vec3(.532,.031,.083),vec3(.994,.105,.157),core*(.79+.21*ray));
+		float branch=gap*.214;
 		color+=vec3(.06,.047,.057)*branch;
-		a=(.39+branch)*core*core*(.81+.23*ray)*smoothstep(.0,.21,uv.y)*(1.-smoothstep(.79,1.,uv.y));
+		a=(.275+branch)*core*core*(.79+.277*ray)*smoothstep(.0,.21,uv.y)*(1.-smoothstep(.79,1.,uv.y));
 	} else if(style==4) {
-		color=mix(vec3(.88,.03,.12),vec3(1.,.67,.61),spray_light);
+		color=mix(vec3(.71,.065,.148),vec3(1.,.67,.61),spray_light);
 		a=1.-smoothstep(.25,.5,length(uv-.5));
 	} else {
 		color=style==5 ? vec3(.24,.83,.94) : vec3(1.,.68,.26);

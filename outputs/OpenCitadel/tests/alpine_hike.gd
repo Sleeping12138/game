@@ -18,22 +18,10 @@ func hike(dest:Vector3):
 		printerr("no trail ",dest)
 		faults+=1
 		return
-	# Path.route compresses straight runs. At 5 m/s a single run can
-	# exceed the 620-frame input timeout. Keep all original turns.
-	var waypoints:=PackedVector3Array()
-	var previous:=p
-	var longest:=0.
-	for point in path:
-		var span:float=((point-previous)*Vector3(1,0,1)).length()
-		longest=maxf(longest,span)
-		var count:=maxi(1,ceili(span/35.))
-		for i in range(1,count+1):
-			waypoints.append(previous.lerp(point,float(i)/count))
-		previous=point
 	var last:Vector3=app.aim
-	print("turns=",path.size()," longest=",longest," m inputs=",waypoints.size()," ",p," -> ",dest)
+	print("turns=",path.size()," ",p," -> ",dest)
 	app.pad.touch(0,"move",Vector2.ZERO)
-	for pt in waypoints:
+	for pt in path:
 		for frame in 620:
 			p=app.player.position
 			var v:Vector3=(pt-p)*Vector3(1,0,1)
@@ -44,7 +32,7 @@ func hike(dest:Vector3):
 				faults+=1
 				app.pad.release(0)
 				return
-			app.pad.drag(0,app.pad.view_xy(v)*70.)
+			app.pad.drag(0,Vector2(v.dot(app.pad.RIGHT),-v.dot(app.pad.FORWARD))*70.)
 			await physics_frame
 			sample+=1
 			covered+=p.distance_to(app.player.position)
@@ -61,10 +49,6 @@ func check():
 	root.add_child(app)
 	await physics_frame
 	app.start(354)
-	# Isolate the walking and camera check from enemy attacks as in
-	# TEST_REPORT terrain case 10. Keep terrain, props and hazards live.
-	for enemy in app.run.d.enemies.values():
-		enemy.dead=true
 	for j in 15:await physics_frame
 	var layer:Dictionary=app.run.d.layout
 	await hike(layer.lookout)

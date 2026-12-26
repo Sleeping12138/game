@@ -70,7 +70,7 @@ func _shelf(p:Vector3,normal:Vector3):
 		_facet(q,U*.119,normal*.087,q+along*(.211 if i%2 else -.189)-U*.164,Color("5ac3a4"),key)
 		root=q
 
-func build(node:Node3D,t:Dictionary,material:ShaderMaterial):
+func build(node:Node3D,t:Dictionary,material:ShaderMaterial,banks):
 	rng.seed=t.seed^0x47bd1
 	for z in 8:
 		for x in 8:
@@ -83,7 +83,7 @@ func build(node:Node3D,t:Dictionary,material:ShaderMaterial):
 				var j:int=i+STEP[k]
 				if t.rock[j]:
 					rim=true
-					if t.ground[j]-maxf(0.,base.y)>5.92:_shelf(base,AXES[k])
+					if t.ground[j]-maxf(0.,base.y)>5.92 and not banks.at_fall(t.pos+base+AXES[k]*.5):_shelf(base,AXES[k])
 				elif t.depth[j]>.0:damp=true
 			if t.depth[i]>.0 or rng.randf()>(.54 if rim else .28 if damp else .037):continue
 			var tint:=Color("31837d") if damp else Color("39597a")

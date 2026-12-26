@@ -42,9 +42,14 @@ func build(node:Node3D,t:Dictionary,material:Material):
 				var axis:Vector3=AXIS[k]
 				var side:=axis.cross(UP)
 				var p:=center+axis*.4
-				_cast(p,axis*.139,side*.492,.113,false)
-				if (floori(world.x)+floori(world.z))%3==0:
-					_cast(p,axis*.165,side*.108,.185,true)
+				var stamp:=absi(floori(world.x)*113+floori(world.z)*13)
+				var plaza:bool=world.length()<14.6 and t.trail[i]!=255
+				var ridge:=.172+.043*sin(float(stamp)) if plaza else .113
+				_cast(p,axis*(.179 if plaza else .139),side*.493,ridge,false)
+				if stamp%3==0:
+					_cast(p,axis*(.226 if plaza else .165),side*(.137 if plaza else .108),ridge+.107,true)
+				elif plaza and stamp%2==0:
+					_cast(p+side*.32,axis*.199,side*.077,ridge+.052,true)
 	if verts.is_empty():return
 	var buffers:=[]
 	buffers.resize(Mesh.ARRAY_MAX)

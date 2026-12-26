@@ -38,5 +38,13 @@ func update_strip(e:Dictionary):
 		fraction=ratio
 		bar.material_override.set_shader_parameter("fraction",ratio)
 
-func blade_reaction(_enemy:Dictionary,_dir:Vector3,_action:int):
+const StrikeResponse=preload("res://scripts/combat/strike_response.gd")
+var response:=StrikeResponse.new()
+
+func blade_reaction(e:Dictionary,dir:Vector3,action:int):
+	response.start(dir,action,e.rank)
 	hurt=maxf(.14,hurt)
+
+func ink(level:float,flare:float,tone:Color,night:float,opacity:float,cut:float,hot:=0.):
+	response.apply(mat,level,mode in ["action","pose"] or dead)
+	super.ink(StrikeResponse.flash(level,rank),flare,tone,night,opacity,cut,hot)

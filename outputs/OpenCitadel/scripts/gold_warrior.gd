@@ -150,6 +150,13 @@ func _turn(label:String,angles:Vector3,animated:=true):
 	var q:Quaternion=bones.get_bone_pose_rotation(i) if animated else rest[i]
 	bones.set_bone_pose_rotation(i,(q * axes[i].inverse() * Quaternion.from_euler(angles) * axes[i]).normalized())
 
+# Grounded pivot over the freshly sampled idle/walk bones. The signed sine
+# peaks at side-on and falls back to zero as the feet catch up.
+func lead_turn(amount:float):
+	if absf(amount)<.001:return
+	_turn("Chest",Vector3(0.,.15*amount,0.))
+	_turn("Head",Vector3(0.,.22*amount,0.))
+
 func _aim_weapon(yaw:float,pitch:float,weight:float):
 	var h:int=index["Hand.R"]
 	var p:int=bones.get_bone_parent(h)

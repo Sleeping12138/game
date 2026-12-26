@@ -106,13 +106,19 @@ func _shape():
 	return cells
 
 func _features(cells):
-	# A broad, flat 3x3 clearing around the exit. Players may approach from any side.
+	# Keep the seeded seat whenever the entire outer ring has land.
 	var far=[]
 	var minimum:=8.3*sqrt(area_factor)
 	for c in cells:
 		if Vector2(c).length()>=minimum and _free(c,1): far.append(c)
 	if far.is_empty():return false
 	var boss=_pick(far)
+	if not _free(boss,2):
+		for c in far:
+			if _free(c,2):
+				boss=c
+				break
+		if not _free(boss,2):return false
 	_place(boss,"boss")
 	_reserve(boss,2)
 	# Low ruins, each climbed from four sides. Optional, never the only way through.

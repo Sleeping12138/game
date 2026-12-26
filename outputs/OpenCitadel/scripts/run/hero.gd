@@ -16,7 +16,8 @@ const GROWTH = Def.GROWTH
 const PASSIVES = Def.PASSIVES
 const QUALITY = Def.QUALITY
 const SLOTS = Def.SLOTS
-const EQUIPMENT = Def.EQUIPMENT
+static var EQUIPMENT := Def.EQUIPMENT
+const WEAPON_LABELS = {"atk":"攻击", "haste":"攻速"}
 
 var d: Dictionary = {}
 var message: String = ""
@@ -475,13 +476,21 @@ func make_gear(id: String, quality: int = -1) -> Dictionary:
 		item.affixes[key] = Def.AFFIX_BASE[key] * _pick(Def.AFFIX_SCALE)
 	return item
 
+func _gear_base(item: Dictionary, preview_upgrade: bool = false) -> Dictionary:
+	var data: Dictionary = EQUIPMENT[item.id]
+	var level := mini(Def.FORGE_COSTS.size(), item.level + int(preview_upgrade))
+	var values: Dictionary = data.base.duplicate()
+	for key in values:
+		values[key] *= 1.0 + level * Def.FORGE_STEP
+	# 强化不改变武器的质量分布。固定攻速修正与随机词条分开显示。
+	if data.slot == "weapon" and data.swing_haste != 0.0:
+		values.haste = data.swing_haste
+	return values
+
 func item_stats(item: Dictionary, preview_upgrade: bool = false) -> Dictionary:
 	if item.get("kind") != "gear":
 		return {}
-	var level := mini(Def.FORGE_COSTS.size(), item.level + int(preview_upgrade))
-	var values: Dictionary = EQUIPMENT[item.id].base.duplicate()
-	for key in values:
-		values[key] *= 1.0 + level * Def.FORGE_STEP
+	var values := _gear_base(item, preview_upgrade)
 	for key in item.affixes:
 		values[key] = values.get(key, 0.0) + item.affixes[key]
 	return values
@@ -512,11 +521,11 @@ func name_of(item: Dictionary) -> String:
 			return title + (" ×%d" % amount if amount > 1 else "")
 	return tr("空")
 
-func _format_stats(values: Dictionary) -> String:
+func _format_stats(values: Dictionary, labels: Dictionary = {}) -> String:
 	var text: PackedStringArray = []
 	for key in values:
 		var sign_text := "+" if values[key] >= 0.0 else ""
-		text.append(tr(STATS[key]) + sign_text + fmt_add(key, values[key]))
+		text.append(tr(labels.get(key, STATS[key])) + sign_text + fmt_add(key, values[key]))
 	return "   ".join(text)
 
 func describe(item: Dictionary) -> String:
@@ -528,13 +537,11 @@ func describe(item: Dictionary) -> String:
 				ForestLoot.PRICES[item.quality], item.count * ForestLoot.PRICES[item.quality]]
 		"gear":
 			var data: Dictionary = EQUIPMENT[id]
-			var attrs: Dictionary = data.base.duplicate()
-			for key in attrs:
-				attrs[key] *= 1.0 + item.level * Def.FORGE_STEP
+			var attrs := _gear_base(item)
 			var title := "%s · %s · %s" % [tr(QUALITY[item.quality]), tr(SLOTS[data.slot]), tr("通用") if data.hero == "*" else tr("战士")]
-			if data.has("reach"):
-				title += tr("   攻距 %s 米") % fmt("reach", data.reach)
-			var lines := [title, _format_stats(attrs)]
+			if data.slot == "weapon":
+				title += tr("  攻距 %s 米  %.2f kg") % [fmt("reach", data.reach), data.mass_kg]
+			var lines := [title, _format_stats(attrs, WEAPON_LABELS if data.slot == "weapon" else {})]
 			if not item.affixes.is_empty():
 				lines.append(tr("词条   ") + _format_stats(item.affixes))
 			# The manual breaks fit the 308 px bag panel. Wider comparison

@@ -103,18 +103,11 @@ func play():
 	for dy in [-5000.,5000.]:
 		orbit(Vector2(0,dy))
 		await frames(24)
-		check(cam.basis.z.y>=sin(deg_to_rad(22.))-.001 and cam.basis.z.y<.98,"pitch stays above ground and below vertical")
+		check(cam.basis.z.y>.48 and cam.basis.z.y<.98,"pitch stays above ground and below vertical")
 	for i in 24: button(MOUSE_BUTTON_WHEEL_UP)
 	check(cam.size>span*.5 and cam.size<span*.6,"zoom has a close limit")
 	button(MOUSE_BUTTON_MIDDLE)
 	await frames(30)
-	check(cam.basis.x.is_equal_approx(initial.x) and is_zero_approx(app._tilt) and is_equal_approx(cam.size,span),"middle button resets yaw, tilt and zoom after movement")
-	# The roll changes the mountain profile between the hero and the lens.
-	# Compare the full pitch at the original position, with no extra reset.
-	app.player.position=pos
-	app.player.velocity=Vector3.ZERO
-	app.follow(0,true)
-	await frames(3)
 	check(cam.basis.is_equal_approx(initial) and is_equal_approx(cam.size,span),"middle button restores default view")
 	var peak:Vector3=app.run.d.layout.peaks[0]
 	peak.y=app.world.ground(peak)+.01

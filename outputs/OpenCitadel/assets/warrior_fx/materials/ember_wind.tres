@@ -1,0 +1,10 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://assets/warrior_fx/shaders/ember_wind.gdshader" id="1"]
+[ext_resource type="Texture2D" path="res://assets/warrior_fx/textures/turbulence.png" id="turbulence"]
+[ext_resource type="Texture2D" path="res://assets/warrior_fx/textures/wind.png" id="wind"]
+
+[resource]
+shader = ExtResource("1")
+shader_parameter/turbulence = ExtResource("turbulence")
+shader_parameter/wind = ExtResource("wind")

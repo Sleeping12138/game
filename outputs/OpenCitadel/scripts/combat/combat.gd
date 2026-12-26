@@ -8,15 +8,50 @@ const Arts=preload("res://scripts/warrior_skills/arts.gd")
 var arts:Arts
 var cc=preload("res://scripts/combat/warrior_control.gd").new()
 var prepared=false
+var swimming:=false
 
 func _exit_tree():
 	if arts:arts.detach()
 
+# A stroke owns the whole tick, even the step that takes us back onto land.
+# Clear once per crossing. Cooldowns, damage from enemies and water movement
+# still run through the normal simulation.
+func enter_water():
+	if swimming:return
+	swimming=true
+	if arts:
+		arts.clear()
+		# The outgoing skill pose would otherwise override the first stroke.
+		arts.rig.recover(0.,false)
+	if warrior:
+		warrior.cancel()
+		warrior.s.used=false
+		warrior.hit_stop=0.
+		state.next=warrior.s.recovery
+	state.erase("arts")
+	state.art_invincible=false
+	state.charge_guard=false
+	state.dash=0.
+	state.spin=0.
+	state.shout=0.
+	state.swing=-1.
+	swing=-1.
+	d.ult=0.
+
 # Skills and V3 have exclusive movement ownership for any one physics tick.
-func prepare_skill(dt:float,slot:int,ult:bool,direction:Vector3,attack:bool,rolling:=false)->bool:
+func prepare_skill(dt:float,slot:int,ult:bool,direction:Vector3,attack:bool,rolling:=false,slots:Array=[])->bool:
 	if not arts:return false
 	prepared=true
-	return arts.input_step(dt,slot,ult,direction,attack,rolling)
+	if player.in_water():
+		enter_water()
+		arts.held_slot=-1
+		arts.resources(dt)
+		return false
+	swimming=false
+	if warrior.s.has("rebound"):
+		arts.resources(dt)
+		return false
+	return arts.input_step(dt,slot,ult,direction,attack,rolling,slots)
 
 const Forage=preload("res://scripts/world/azure/forage.gd")
 var regalia=preload("res://scripts/combat/crimson/regalia.gd").new()
@@ -32,8 +67,10 @@ var dropped_weapon:DroppedWeapon
 const Stats = preload("res://data/enemies.gd")
 const Forest=preload("res://scripts/combat/forest.gd")
 const ForestDisplay=preload("res://forest_skills/display.gd")
+const Tactics=preload("res://scripts/combat/tactics.gd")
 const Model=preload("res://forest_skills/model.gd")
 var rules=Forest.new()
+var homeward=preload("res://scripts/combat/homeward.gd").new()
 var forest_view:ForestDisplay
 const AbyssActor=preload("res://scripts/combat/abyss_actor.gd")
 const AbyssRuntime=preload("res://scripts/combat/abyss_runtime.gd")
@@ -58,12 +95,15 @@ const WarriorV3=preload("res://scripts/warrior_v3/controller.gd")
 var warrior:WarriorV3
 var swing = -1.0
 var fighting = false
+const ActorFocus=preload("res://scripts/combat/actor_focus.gd")
 var aggro_count := 0
 var _pool := {}
 const MAX_IDLE_PER_KIND = 3
 var fx = Effects.new()
+var accents = preload("res://scripts/combat/attack_fx/encounter.gd").new()
 var actors := {}
 var near := []
+var dense_near := false
 var trails:TrailNav
 var _props := []
 var _sheet: Dictionary
@@ -91,6 +131,8 @@ func setup(session, map, hero:CharacterBody3D) -> void:
 	elif d.layout.has("terrain"):
 		trails = TrailNav.new(world,d)
 	add_child(fx)
+	accents.setup(d.floor==1)
+	add_child(accents)
 	if d.combat.is_empty():
 		d.combat = {
 			"next":0.0,"period":1.0,"swing":-1.0,"hit":{},"charged":false,
@@ -167,6 +209,8 @@ func _mount(e:Dictionary) -> void:
 	var actor:Dictionary
 	if not abyss and _pool.has(e.kind) and not _pool[e.kind].is_empty():
 		actor = _pool[e.kind].pop_back()
+		actor.model.turn_motion.reset()
+		if actor.has("focus"):actor.focus.reuse()
 		actor.body.position = e.pos
 		actor.shape.position.y = actor.shape.shape.height*.5+.025
 		actor.body.process_mode = Node.PROCESS_MODE_INHERIT
@@ -188,37 +232,56 @@ func _mount(e:Dictionary) -> void:
 		body.position = e.pos
 		add_child(body)
 		actor = {"body":body,"model":model,"shape":shape}
+	actor.mounted_at=e.clock
 	actors[e.id] = actor
 	if abyss:
 		abyss.mount(e,actor.model)
 		actor.model.mount_strip(actor.body)
+	if (abyss or ember or procession) and not actor.has("focus"):
+		var unit=actor.model
+		var owner=unit if abyss else (unit.tiers if ember else unit.detail)
+		owner.focus=ActorFocus.new()
+		owner.focus.attach(actor.body,unit.figure if procession else unit.model,t.r*Stats.visual_scale(e.kind))
+		if ember and unit.other:
+			owner.focus.casters.append_array(unit.other.find_children("*","MeshInstance3D",true,false))
+		actor.focus=owner.focus
 	rules.sync_air_shape(e)
 	_present(e)
 
-func _wake() -> void:
+func _wake(dt:float=0.0) -> void:
+	homeward.probes=0
 	near.clear()
-	var hero_pos = player.global_position
+	var hero_pos := player.global_position
 	var leash:=Nightmare.LEASH+2. if d.get("nightmare",false) else 24.
-	for id in d.enemies:
-		var e = d.enemies[id]
+	var leash_sq:=leash*leash
+	var mobs:Dictionary=d.enemies
+	var close_count:=0
+	for id in mobs:
+		var e:Dictionary=mobs[id]
 		if e.dead:
 			continue
 		if e.has("mist"):
 			if d.locked or not _inside_mist(d.layout.mists[e.mist]): continue
 			e.erase("mist")
 			fx.burst(e.pos+UP*.45,Color("c6ef67"),14)
-		var dist = e.pos.distance_squared_to(hero_pos)
-		if dist>leash*leash and e.aggro and e.rank!=2:
+		var at:Vector3=e.pos
+		var dist:=at.distance_squared_to(hero_pos)
+		if dist>leash_sq and e.aggro and e.rank!=2:
 			if ember:ember.disengage(e)
 			elif abyss:abyss.disengage(e)
 			else:rules.disengage(e)
 		if dist>WAKE_RADIUS*WAKE_RADIUS and not e.aggro and not (d.locked and e.rank==2):
 			if actors.has(e.id):
 				_retire(e.id)
+			# Keep walking in the save record without retaining a remote rig.
+			if dt>0. and e.has("homeward"):homeward.step(self,e,dt)
 			continue
 		near.append(e)
+		if dist<8.4*8.4:close_count+=1
 		if not actors.has(e.id):
 			_mount(e)
+	# Reuse the wake pass. Separate thresholds keep the presentation budget stable.
+	dense_near=close_count>=(7 if dense_near else 9)
 
 func _inside_mist(center:Vector3)->bool:
 	var p:=player.global_position
@@ -270,6 +333,7 @@ func _retire(id:String) -> void:
 		return
 	var actor = actors[id]
 	if procession and d.enemies[id].dead:
+		if actor.has("focus"):actor.focus.stamp.hide()
 		actors.erase(id)
 		rules.fade(actor)
 		return
@@ -298,15 +362,22 @@ func _retire(id:String) -> void:
 	else:
 		actor.body.queue_free()
 
+const NO_REBOUND:Dictionary={}
+func rebound_pose(e:Dictionary)->Dictionary:
+	if warrior and warrior.s.has("rebound") and warrior.s.rebound.enemy==e.id:
+		return warrior.s.rebound.pose
+	return NO_REBOUND
+
 func _present(e:Dictionary) -> void:
 	var a = actors[e.id]
 	a.body.global_position=e.pos
 	a.body.visible = world.visible_at(e.pos) and not (procession and d.locked and e.rank!=2)
+	if a.body.visible and a.has("focus"):a.focus.update(self,e,a.body)
 	if ember:
 		rules.sync_air_shape(e)
 		if a.body.visible:
 			a.model.skin.set_shader_parameter("lava_light",world.ember_warmth(e.pos))
-			a.model.present(e,player.global_position)
+			a.model.present(e,player.global_position,Tactics.gaze(e,a.mounted_at),rebound_pose(e))
 		return
 	if abyss:
 		rules.sync_air_shape(e)
@@ -318,12 +389,17 @@ func _present(e:Dictionary) -> void:
 	var model = a.model
 	var t = Stats.stats(e.kind)
 	if procession:model.paint.set_shader_parameter("warrior_foot",player.global_position)
-	model.set_hp(e.hp/e.max_hp,t.rank==1)
-	model.pose(e.face,e.clock,e.lift,e.stride,e.wind,e.strike,e.flash*6,e,rules.active(e))
+	# An aggroed forest mob can still have full HP. Do not detach and
+	# reattach its billboard in set_hp and pose on every physics step.
+	model.set_hp(e.hp/e.max_hp,t.rank==1 or (forest_view!=null and e.aggro))
+	var pose:=rebound_pose(e)
+	var rebounding:=not pose.is_empty()
+	if not rebounding:pose=rules.active(e)
+	model.pose(Tactics.gaze(e,a.mounted_at),e.clock,e.lift,e.stride,e.wind,e.strike,e.flash*6,e,pose)
 	cc.pose(e,model)
 	if e.weaken>0:
 		fx.arc(e.pos+UP*(e.lift+.15),t.r*Stats.visual_scale(e.kind)+.12,.06,Effects.SPELL)
-	if e.stun>0:
+	if e.stun>0 and not rebounding:
 		fx.arc(e.pos+UP*(e.lift+Stats.visual_top(e.kind,t.h)+.23),.38,.08,Effects.GOLD,e.face.rotated(UP,e.clock*10),2.35)
 
 func _abyss_begin(dt:float):
@@ -358,7 +434,8 @@ func tick(dt:float, attack_held:bool, skill:int=-1, ult:bool=false) -> void:
 	HitReaction.advance(state,dt)
 	if trails: trails.begin_step()
 	fx.begin()
-	_wake()
+	accents.start_tick(dt,run.settings)
+	_wake(dt)
 	fighting = false
 	aggro_count = 0
 	_hero_hit = false
@@ -376,6 +453,7 @@ func tick(dt:float, attack_held:bool, skill:int=-1, ult:bool=false) -> void:
 	var remaining:float=d.get("roll_cd",0.)
 	var rolling:=Motion.phase(remaining,Motion.cooldown(d))>=0.
 	var knocked_down:bool=HitReaction.locked(state) or (procession and rules.controlled("stun"))
+	var physical_attack:=attack_held
 	if rolling or knocked_down:
 		# Cancel the swing, preserving its original cooldown and previous hits.
 		state.swing=-1.
@@ -400,6 +478,10 @@ func tick(dt:float, attack_held:bool, skill:int=-1, ult:bool=false) -> void:
 	var casting:bool=arts!=null and arts.id!=0
 	if not abyss and not rolling and not dashing and not _hero_safe and (not casting or arts.id not in [1,7,8,9,12,14]):
 		_separate_bodies(dt)
+	# Walking, falling and knockback can cross the waterline after input.
+	if warrior and not swimming and player.in_water():
+		enter_water()
+		casting=false
 	if casting:
 		warrior.hit_stop=0.
 		warrior.ignore_hold=attack_held
@@ -408,7 +490,8 @@ func tick(dt:float, attack_held:bool, skill:int=-1, ult:bool=false) -> void:
 		rules.restrict_player()
 		_hero_safe=world.is_safe(player.position)
 	elif warrior:
-		warrior.step(dt,attack_held,rolling or knocked_down or dashing or run.disarmed())
+		# A held key across a dodge is not a new press when control returns.
+		warrior.step(dt,physical_attack,swimming or rolling or knocked_down or dashing or run.disarmed())
 		arts.rig.recover(dt,not warrior.s.action and not knocked_down and not rolling)
 	else:
 		_swing(dt,attack_held and not run.disarmed())
@@ -459,13 +542,18 @@ func tick(dt:float, attack_held:bool, skill:int=-1, ult:bool=false) -> void:
 		if d.hp<=0.:arts.clear()
 		else:arts.fx.tick(dt,arts)
 	regalia.draw(self)
+	accents.finish_tick()
 	fx.end(dt)
 
+# Synchronous main-thread ray tests share only the request object. Keep
+# every ray, including the second ray against a moving enemy or a broken prop.
+var _sight_ray:=PhysicsRayQueryParameters3D.create(Vector3.ZERO,Vector3.UP,1)
 func clear_line(a:Vector3, b:Vector3) -> bool:
 	if a.is_equal_approx(b):
 		return true
-	var query = PhysicsRayQueryParameters3D.create(a,b,1)
-	return get_world_3d().direct_space_state.intersect_ray(query).is_empty()
+	_sight_ray.from=a
+	_sight_ray.to=b
+	return get_world_3d().direct_space_state.intersect_ray(_sight_ray).is_empty()
 
 func melee_line(a:Vector3,b:Vector3) -> bool:
 	return clear_line(a,b) and (not trails or trails.within_reach(a,b))
@@ -830,7 +918,8 @@ func _damage_enemy(e:Dictionary, amount:float, crit:bool=false, provoked:bool=fa
 		if warrior and warrior.s.action==5 and warrior.s.slam_step>1:
 			var view=get_viewport().get_camera_3d()
 			if view:label_at+=view.global_basis.x*(.72 if warrior.s.slam_step==2 else -.72)
-		if cut:
+		var melee:bool=cut>0 or (warrior!=null and warrior.s.action in [5,6] and kind==DamageKind.DIRECT)
+		if melee:
 			# Reserve a short column on the outer side of the target. Keep the
 			# launch path and health bar clear. The blade contact emits its own sparks.
 			var cam:=get_viewport().get_camera_3d()
@@ -851,8 +940,8 @@ func _damage_enemy(e:Dictionary, amount:float, crit:bool=false, provoked:bool=fa
 				label_at-=right*side*.89+view.global_basis.y*.12
 			fx.damage(label_at,amount,bonus,false,true,e.id)
 		else:
-			fx.damage(label_at,amount,Effects.GOLD if crit else Color.WHITE,crit,cut>0)
-		if not cut and bonus.a==0.:fx.burst(contact_at+UP*(e.lift+h*.5),Effects.GOLD if crit else Effects.FIRE)
+			fx.damage(label_at,amount,Effects.GOLD if crit else Color.WHITE,crit,melee)
+		if not melee and bonus.a==0.:fx.burst(contact_at+UP*(e.lift+h*.5),Effects.GOLD if crit else Effects.FIRE)
 	if ember and ember.after_hit(e,before):return
 	if e.hp<=0:
 		_die(e,kind!=DamageKind.DIRECT)
@@ -862,6 +951,7 @@ func _die(e:Dictionary,secondary:=false) -> void:
 		return
 	e.dead = true
 	e.hp = 0.0
+	homeward.clear(e)
 	e.aggro = false
 	rules.on_death(e)
 	if abyss:abyss.on_death(e)
@@ -913,7 +1003,7 @@ func _plant_weapon(at:Vector3) -> void:
 	dropped_weapon.plant(player,at)
 
 func can_recover_weapon() -> bool:
-	if not dropped_weapon or d.hp<=0. or HitReaction.locked(state): return false
+	if not dropped_weapon or d.hp<=0. or HitReaction.locked(state) or (warrior and player.in_water()): return false
 	var at:Vector3 = state.dropped_weapon
 	var here := player.global_position
 	return here.distance_squared_to(at)<=DroppedWeapon.PICKUP_RADIUS**2 and melee_line(here+UP*.8,at+UP*.8)
@@ -957,7 +1047,7 @@ func hurt(amount:float, direction:Vector3, source:String, force_down:bool=false)
 	state.cause = source
 	state.knock = Vector3.ZERO if armored or procession else direction.normalized()*minf(5,amount*.34)
 	var at = player.global_position+UP
-	fx.damage(at+UP,dealt,Effects.FIRE)
+	fx.received(at+UP,dealt)
 	fx.burst(at,Effects.FIRE)
 	feedback.emit("hurt")
 

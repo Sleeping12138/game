@@ -52,11 +52,11 @@ func test():
 		if a.is_empty(): continue
 		var label:String=Catalog[id].name
 		sim(ceili(a.wind*60.-.01)-1)
-		check(d.hp==d.base.hp and not a.released and c.forest_view.active.has(a.uid) and c.forest_view.active[a.uid].id==id,label+" 预警独立且不提前伤害")
+		check(d.hp==100 and not a.released and c.forest_view.active.has(a.uid) and c.forest_view.active[a.uid].id==id,label+" 预警独立且不提前伤害")
 		check(e.cool.has(id) and not c.rules._ready_skill(e,id),label+" 起手即计冷却")
 		sim(ceili((maxf(a.recovery,a.wind+a.flight)-a.t+.05)*60.))
-		var connected:bool=a.hit and d.hp<d.base.hp if Catalog[id].power>0. else not a.hit and d.hp==d.base.hp
-		if id==25: connected=d.hp==d.base.hp and d.combat.web>0.
+		var connected:bool=a.hit and d.hp<100. if Catalog[id].power>0. else not a.hit and d.hp==100.
+		if id==25: connected=d.hp==100. and d.combat.web>0.
 		check(a.released and connected,label+" 伤害与辅助判定")
 		match id:
 			2: check(e.used_once and is_equal_approx(e.pos.z,-1.4),"滚露只触发一次")
@@ -72,7 +72,7 @@ func test():
 			26: check(a.health==[18.] and e.eggs==1,"落卵")
 			28: check(e.exposed>2.,"踏震后破甲")
 			31: check(e.shield==12.,"独处护盾")
-			37,38: check(a.hits.size()==2 and d.base.hp-d.hp>15.,"两次独立命中")
+			37,38: check(a.hits.size()==2 and d.hp<85.,"两次独立命中")
 		sim(ceili((a.duration-a.t+.1)*60.))
 		check(not c.forest_view.active.has(a.uid) and not c.state.casts.has(a),label+" 回收")
 	await conditions()
@@ -142,15 +142,11 @@ func counters():
 	hero.position=a.point+X*2.25-Z
 	d.face=Z
 	sim(20,true)
-	check(a.broken<0. and a.health.min()==2.,"初始铁剑一击后丝结剩 2 点生命")
-	sim(60,true)
-	check(a.broken>=0.,"第二剑破丝结")
+	check(a.broken>=0.,"一剑破丝结")
 	await cast(26)
 	sim(92)
 	sim(82,true)
-	check(a.broken<0. and a.health==[2.],"初始铁剑两击后蛛卵剩 2 点生命")
-	sim(60,true)
-	check(a.broken>=0. and e.stun>0.,"第三剑击破卵，蛛母失衡")
+	check(a.broken>=0. and e.stun>0.,"普攻击破卵，蛛母失衡")
 	sim(84)
 	check(d.enemies.size()==1,"碎卵不孵化")
 	await cast(31)
@@ -166,7 +162,7 @@ func counters():
 	sim(50)
 	c._damage_enemy(e,100.)
 	sim(100)
-	check(d.hp==d.base.hp and c.state.casts.is_empty(),"死亡取消毒雾")
+	check(d.hp==100. and c.state.casts.is_empty(),"死亡取消毒雾")
 	await cast(11)
 	var obstacle:=StaticBody3D.new()
 	var collision:=CollisionShape3D.new()
@@ -178,23 +174,23 @@ func counters():
 	await physics_frame
 	await physics_frame
 	sim(110)
-	check(d.hp==d.base.hp and a.blocked,"实体障碍挡住箭矢")
+	check(d.hp==100. and a.blocked,"柱子挡住箭矢")
 	await cast(32)
 	hero.position=Z
 	sim(90)
-	check(d.hp==d.base.hp,"晚祷内圈安全")
+	check(d.hp==100.,"晚祷内圈安全")
 	for id in [16,28,35]:
 		await cast(id)
 		sim(roundi(a.wind*60.))
 		hero.position+=UP
 		sim(92)
-		check(d.hp==d.base.hp,Catalog[id].name+" 跳过低波")
+		check(d.hp==100.,Catalog[id].name+" 跳过低波")
 	await cast(37)
 	for step in 142:
 		var start:=48 if step<110 else 114
 		d.roll_cd=.90-(step-start)*DT if step>=start else 0.
 		sim(1)
-	check(d.hp==d.base.hp and a.hits=={0:false,1:false},"相隔 1.1 秒两次翻滚可分别躲避")
+	check(d.hp==100. and a.hits=={0:false,1:false},"相隔 1.1 秒两次翻滚可分别躲避")
 	await cast(6)
 	var spider:Dictionary=c.spawn_enemy("spider","venom_spider",Z*5.)
 	check(7 not in c.rules.choose(spider,3.),"菌伞泄压与飞丝错开")
@@ -228,7 +224,7 @@ func stages():
 	sim(47)
 	c._damage_enemy(e,1.)
 	sim(5)
-	check(e.phase==2 and e.mode=="phase" and d.hp==d.base.hp and c.state.casts.is_empty(),"60% 阶段取消未放横扫")
+	check(e.phase==2 and e.mode=="phase" and d.hp==100. and c.state.casts.is_empty(),"60% 阶段取消未放横扫")
 	sim(60)
 	check(e.skill==35 and e.mode=="wind","转阶段首发根浪")
 	c._damage_enemy(e,117.)

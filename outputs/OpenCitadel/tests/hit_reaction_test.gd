@@ -51,7 +51,6 @@ func window():
 
 func mixed_sources():
 	await fixture()
-	r._combat.seed=4 # The first roll keeps the weapon for the frame-106 counter.
 	hurt_events=0
 	c.feedback.connect(func(k):
 		if k=="hurt": hurt_events+=1
@@ -127,7 +126,6 @@ func simultaneous_contacts():
 
 func interrupted_actions():
 	await fixture()
-	r._combat.seed=4 # Exercise recovery while still armed.
 	d.skills=[{"id":"dash","level":1,"cd":0.},{"id":"wave","level":1,"cd":0.}]
 	d.energy=100
 	sim(1,true,0)

@@ -1,5 +1,5 @@
 shader_type spatial;
-render_mode unshaded, cull_disabled;
+render_mode cull_disabled;
 
 uniform float elapsed = 0.;
 uniform vec3 hero = vec3(0., -1000., 0.);
@@ -55,5 +55,14 @@ void fragment() {
 		tint += sheen * (.49*rim+.28*shoulder+.15*vein+.13*flare);
 		tint += (violet ? vec3(.43,.11,.46) : vec3(.16,.27,.55)) * (1.-smoothstep(.0,.55,UV.y));
 	}
-	ALBEDO = OUTPUT_IS_SRGB ? tint : pow(tint, vec3(2.2));
+	// Local bounce, lamp colors and animated heat remain visible in shadow.
+	
+	vec3 painted = OUTPUT_IS_SRGB ? tint : pow(tint, vec3(2.2));
+	float radiance_keep = smoothstep(.58,1.04,max(painted.r,max(painted.g,painted.b)));
+	ALBEDO=painted*.74*(1.-.51*radiance_keep);
+	EMISSION=painted*mix(.49,.89,radiance_keep);
+	ROUGHNESS=.68;
+	METALLIC=0.;
+	AO=1.;
+	SPECULAR=.26;
 }

@@ -1,5 +1,5 @@
 shader_type spatial;
-render_mode unshaded, cull_disabled;
+render_mode cull_disabled;
 
 // Local-space flecks are anchored to the carving while the camera orbits.
 varying vec3 point;
@@ -129,5 +129,14 @@ void fragment() {
 		ink += vec3(.09,.012,.026)*bed;
 		ink += vec3(.24,.021,.026)*(1.-smoothstep(.28,1.29,distance(point,vec3(1.7,1.42,2.44))));
 	}
-	ALBEDO = OUTPUT_IS_SRGB ? ink : pow(ink,vec3(2.2));
+	// Local bounce, lamp colors and animated heat remain visible in shadow.
+	
+	vec3 painted = OUTPUT_IS_SRGB ? ink : pow(ink,vec3(2.2));
+	float radiance_keep = smoothstep(.58,1.04,max(painted.r,max(painted.g,painted.b)));
+	ALBEDO=painted*.74*(1.-.51*radiance_keep);
+	EMISSION=painted*mix(.49,.89,radiance_keep);
+	ROUGHNESS=.68;
+	METALLIC=0.;
+	AO=1.;
+	SPECULAR=.26;
 }

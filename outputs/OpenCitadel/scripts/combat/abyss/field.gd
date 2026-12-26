@@ -3,7 +3,6 @@ extends RefCounted
 ## Events may survive recovery, never their owner or a boss transition.
 const Z=preload("footprint.gd")
 const DB=preload("roster.gd")
-const Rig=preload("rig.gd")
 const UP=Vector3.UP
 var c
 var list=[]
@@ -11,6 +10,7 @@ var buds=[]
 var history=[]
 var slow=1.
 var sequence=0
+var released:Callable
 
 func _init(test):
 	c=test
@@ -61,10 +61,9 @@ func _effect_point(z)->Vector3:
 
 func mount_projectile(z):
 	if z.has("mesh"):
-		z.prop=Rig.asset(z.mesh)
-		c.add_child(z.prop)
 		var mat=ShaderMaterial.new()
-		mat.shader=Rig.Tint
+		z.prop=z.unit.prop(z.mesh,mat)
+		c.add_child(z.prop)
 		mat.set_shader_parameter("aura",.48)
 		for m in z.prop.find_children("*","MeshInstance3D",true,false):
 			m.material_override=mat
@@ -110,6 +109,7 @@ func _impact(z):
 		z.prop.queue_free()
 		z.prop=null
 	z.on=true
+	if released.is_valid():released.call(z)
 	var p=_effect_point(z)
 	if z.tag in ["ore","slime","boulder","droplet","stone","collapse","breaker","jab","claw","pick","stamp","fist","leap","crush","spike","bud","flare","echo","wave","burst","pop","drill","quake"]:
 		c.fx.pop(p,z.family,z.scale,z.tag,z.shape.r)

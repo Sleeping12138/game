@@ -30,9 +30,9 @@ var tone := GOLD
 var last_flash := -1.
 var flare_age := 1.
 var grounded_cut := false
-var flare_at := Vector3.ZERO
-var flare_id := 0
-const FLARE_LIFE := .082
+const Contact=preload("contact_stroke.gd")
+const FLARE_LIFE := .098
+var flares:=[]
 var particles := []
 var rubble := []
 
@@ -75,6 +75,7 @@ func cut() -> void:
 	times.clear()
 	particles.clear()
 	flare_age=1.
+	flares.clear()
 	rubble.clear()
 	last_flash = -1.
 	dirt.visible_instance_count = 0
@@ -89,7 +90,7 @@ func update(dt:float, state:Dictionary, spec, points:PackedVector3Array, impact:
 		var at:Vector3=combat.player.global_position
 		var face:Vector3=combat.player.face
 		if points.size()>=4:_sample(dt,state,spec,points,at,face)
-		if impact and id==4:_dust(at+face*.77*(1.5 if combat.d.ult>0. else 1.))
+		if impact and id==4:_dust(at+face*1.46*(1.5 if combat.d.ult>0. else 1.))
 	_render(dt)
 
 func _sample(dt:float, state:Dictionary, spec, points:PackedVector3Array, at:Vector3, face:Vector3) -> void:
@@ -110,7 +111,7 @@ func _sample(dt:float, state:Dictionary, spec, points:PackedVector3Array, at:Vec
 		prev_angle = angle
 		prev_center = center
 	anchor = center if wheel else Vector3.ZERO
-	# Follow the over-the-head finish with light only. The sweep still ends at .56.
+	# Keep the final descending stroke visible through its follow-through.
 	var visual_end:float=.657 if state.action==4 else spec.active.y
 	if state.phase>=spec.active.x and state.phase<=visual_end:
 		if history.is_empty():
@@ -156,23 +157,50 @@ func _spark(p:Vector3,v:Vector3,duration:float,width:float,color:Color,gravity:=
 	if particles.size()<MAX_SPARKS[tier]:
 		particles.append([p,v,duration,duration,width,color,gravity])
 
+func deflect(at:Vector3) -> void:
+	var camera:=get_viewport().get_camera_3d()
+	var surface:=at+(camera.global_basis.z if camera else Vector3.BACK)*.52
+	for i in 5:
+		var direction:Vector3=(_random_dir()+UP*.6-combat.player.face*.9).normalized()
+		_spark(surface+direction*.14,direction*4.4,.112,.026,Color("9dd9ff"),10.)
+
+# Two crossing highlights at one world-space anchor. The cool half remains
+# recognizable at low quality without additional lights or emitters.
+func clash(at:Vector3) -> void:
+	tier=Quality.read(combat.run.settings)
+	var face:Vector3=combat.player.face
+	flares.append([at,face,1,.92,0.,false,Color("8bdeff")])
+	flares.append([at,face,2,.74,0.,false,Color("ffc36b")])
+	var camera:=get_viewport().get_camera_3d()
+	var view:=camera.global_basis if camera else Basis.IDENTITY
+	var center:=at+view.z*.56
+	var count:=10+4*tier
+	for i in count:
+		var angle:=TAU*(i+rng.randf_range(-.28,.28))/count
+		var dir:Vector3=(view.x*cos(angle)+view.y*sin(angle)+UP*.22).normalized()
+		var tint:=Color("a4e5ff") if i%3==0 else (GOLD if i%2==0 else CORE)
+		_spark(center+dir*.18,dir*rng.randf_range(4.6,8.1),rng.randf_range(.12,.25),.031,tint,13.)
+
 func contact(world_point:Vector3,spec,id:=0,leading:=true) -> void:
-	if id in [1,2,3,4]:
-		var camera:=get_viewport().get_camera_3d()
-		var eye:=camera.global_basis.z if camera else Vector3.BACK
+	if id>0:
+		# Small parallel cuts on secondary bodies, with a single full accent.
+		# Store the world point, not the screen position, through an orbit.
 		var face:Vector3=combat.player.face
-		var lateral:=UP.cross(face)
-		var stroke_dir:Vector3=[UP, lateral-UP*.72, -lateral-UP*.72, face, UP+face*.21][id]
-		var surface:=world_point+eye*.54-face*(.24 if id==4 else .12)
 		if leading:
 			flare_age=0.
-			flare_at=surface
-			flare_id=id
-		# Fan away from the contact in the direction in which the edge travels.
-		for i in (8+4*tier if leading else 4):
-			var d:Vector3=(stroke_dir.normalized()*(1. if i%4 else -.48)+_random_dir()*.92).normalized()
-			var v:=d*rng.randf_range(2.8,6.4)*(1.28 if id==4 else 1.07)
-			_spark(surface+d*.116,v,rng.randf_range(.105,.245),.018 if i%3 else .026,CORE if i%3 else GOLD,9.)
+			tier=Quality.read(combat.run.settings)
+		var reach:float=[0.,.78,.84,.83,1.02,.96,.73][id]
+		if flares.size()<[3,5,8][tier]:
+			flares.append([world_point,face,id,reach*(1. if leading else .68),0.,leading,spec.tint])
+		var camera:=get_viewport().get_camera_3d()
+		var view:=camera.global_basis if camera else Basis.IDENTITY
+		var xy:=Contact.Response.axis(view,face,id)
+		var direction:=view.x*xy.x+view.y*xy.y
+		var surface:=world_point+view.z*.53
+		for i in (6+3*tier if leading else 3):
+			var d:Vector3=(direction*(1. if i%4 else -.72)+_random_dir()*.84).normalized()
+			var v:=d*rng.randf_range(4.1,8.6)*reach
+			_spark(surface+d*.19,v,rng.randf_range(.085,.19),.023 if i%3 else .035,CORE if i%3 else GOLD,9.)
 		return
 	var power := 1.25 if spec and spec.effect=="slam" else 1.
 	for i in 7+tier*4:
@@ -207,13 +235,13 @@ func _trail(eye:Vector3) -> void:
 		var b := anchor+history[i]
 		var left := (history[i]-history[maxi(0,i-2)]).cross(eye).normalized()
 		var right := (history[mini(history.size()-1,i+1)]-history[i-1]).cross(eye).normalized()
-		var exponent := .43 if wheel else 1.
+		var exponent := .43 if wheel else .79
 		var fade := pow(clampf(1.-(clock-times[i])/life,0.,1.),exponent)
 		var prev_fade := pow(clampf(1.-(clock-times[i-1])/life,0.,1.),exponent)
 		if grounded_cut:
-			var ramp:=smoothstep(0.,4.+tier,i)
-			fade*=.15+.85*ramp
-			prev_fade*=.15+.85*ramp
+			# Time, rather than number of samples, controls the leading taper.
+			fade*=.31+.69*smoothstep(0.,.038,times[i]-times[0])
+			prev_fade*=.31+.69*smoothstep(0.,.038,times[i-1]-times[0])
 		var x := left*stroke*(.52+.48*prev_fade)
 		var y := right*stroke*(.52+.48*fade)
 		# Reuse the authored sweep and fade for all three relics. Capture the
@@ -236,31 +264,29 @@ func _trail(eye:Vector3) -> void:
 				_strip(a+x*.25,b+y*.25,x*.065,y*.065,Color("fff2ca",fade))
 				_strip(a-x*.52,b-y*.52,x*.035,y*.035,Color("ff7792",fade*.78))
 				continue
-		_strip(a,b,x,y,Color(FLAME,fade*.13))
-		_strip(a,b,x*.32,y*.32,Color(GOLD,fade*.49))
-		_strip(a,b,x*.10,y*.10,Color(CORE,fade))
+		# A thin hot edge with a warm inward falloff. Taper the chord at
+		# both ends, so the returning blade leaves no closed glowing loop.
+		var tail_a:=smoothstep(0.,.046,times[i-1]-times[0])
+		var tail_b:=smoothstep(0.,.046,times[i]-times[0])
+		var head_a:=smoothstep(0.,.032,times[-1]-times[i-1])
+		var head_b:=smoothstep(0.,.032,times[-1]-times[i])
+		x*=.22+tail_a*(.38+head_a*.78)
+		y*=.22+tail_b*(.38+head_b*.78)
+		_strip(a,b,x*1.12,y*1.12,Color(FLAME,fade*.18))
+		_strip(a,b,x*.66,y*.66,Color(GOLD,fade*.54))
+		_strip(a+x*.16,b+y*.16,x*.228,y*.228,Color("fffbd5",fade))
 		if tier>0:
-			var flame := .5+.35*sin(times[i]*108.)+.13*sin(times[i]*345.)
-			_strip(a+x*.46,b+y*.46,x*flame,y*flame,Color(FLAME,fade*.12))
-			_strip(a-x*.44,b-y*.44,left*.015,right*.015,Color(tone,fade*absf(sin(times[i]*23.))))
-		if tier==Quality.HIGH:
-			_strip(a+x*.55,b+y*.55,left*.011,right*.011,Color(tone,fade*.58))
+			_strip(a-x*.83,b-y*.83,x*.069,y*.069,Color(tone,fade*.95))
+			_strip(a+x*.71,b+y*.71,x*.056,y*.056,Color(CORE,fade*.69))
 
-func _flare(eye:Vector3) -> void:
-	var right:=UP.cross(eye).normalized()
-	var up:=eye.cross(right)
-	var angle:float=[0.,-.82,.82,.12,1.43][flare_id]
-	var axis:=right*cos(angle)+up*sin(angle)
-	var cross_axis:=eye.cross(axis)
-	var strength:=1.-flare_age/FLARE_LIFE
-	var length:float=[0.,.44,.50,.56,.77][flare_id]*(.4+.60*strength)
-	for i in 4:
-		var hit_axis:Vector3=[axis,-axis,cross_axis,-cross_axis][i]
-		var width:=eye.cross(hit_axis)*strength*(.065 if i<2 else .035)
-		var ray:=hit_axis*length*(1. if i==0 else .68 if i==1 else .46)
-		_strip(flare_at,flare_at+ray,width*2.3,Vector3.ZERO,Color(FLAME,.37*strength))
-		_strip(flare_at,flare_at+ray*.92,width,Vector3.ZERO,Color(GOLD,.95*strength))
-		_strip(flare_at,flare_at+ray*.79,width*.53,Vector3.ZERO,Color(CORE,strength))
+func _contacts(view:Basis,dt:float) -> void:
+	for i in range(flares.size()-1,-1,-1):
+		var f:Array=flares[i]
+		var at:Vector3=f[0]+view.z*.58
+		Contact.draw(ribbon,view,at,f[1],f[2],f[6],f[3],f[4]/FLARE_LIFE,tier>0 and f[5])
+		f[4]+=dt
+		if f[4]>=FLARE_LIFE:flares.remove_at(i)
+	flare_age+=dt
 
 func _render(dt:float) -> void:
 	while not times.is_empty() and clock-times[0]>life:
@@ -277,14 +303,12 @@ func _render(dt:float) -> void:
 		var r:Array = rubble[i]
 		dirt.set_instance_transform(i,Transform3D(Basis(Vector3.RIGHT,r[2]*15.),r[0]))
 	if ribbon.get_surface_count(): ribbon.clear_surfaces()
-	if history.size()<2 and particles.is_empty() and flare_age>=FLARE_LIFE: return
+	if history.size()<2 and particles.is_empty() and flares.is_empty(): return
 	var camera := get_viewport().get_camera_3d()
 	var eye := camera.global_basis.z if camera else Vector3.BACK
 	ribbon.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
 	_trail(eye)
-	if flare_age<FLARE_LIFE:
-		_flare(eye)
-		flare_age+=dt
+	if not flares.is_empty():_contacts(camera.global_basis if camera else Basis.IDENTITY,dt)
 	for i in range(particles.size()-1,-1,-1):
 		var s:Array = particles[i]
 		s[2] -= dt

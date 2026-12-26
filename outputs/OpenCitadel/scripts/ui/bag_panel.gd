@@ -331,10 +331,12 @@ func _details():
 			return
 		var label={"gear":"穿戴","book":"技能升级","potion":"饮用"}[it.kind]
 		var cmd={"gear":"equip","book":"learn","potion":"drink"}[it.kind]
-		_control(_rect(545,246,185,43),label,cmd,true)
+		var wet:bool=cmd=="drink" and h.app.player.in_water()
+		_control(_rect(545,246,185,43),"上岸后饮用" if wet else label,cmd,true,not wet)
 
 func _shortcuts():
 	var skills=h.d.skills
+	var wet:bool=h.app.player.in_water()
 	for i in 6:
 		var key=["s1","s2","s3","s4","hp","mp"][i]
 		var r=_rect(30+i*58+(10 if i>=4 else 0),520,58,64)
@@ -352,21 +354,22 @@ func _shortcuts():
 			elif over: tip="在武功大师处学习后解锁"
 		else:
 			var count=h.run.potion_count(key)
-			_icon(key,center,40,Color.WHITE if count else Color("ffffff55"))
+			_icon(key,center,40,Color.WHITE if count and not wet else Color("ffffff55"))
 			var cd:float=h.d.get("potion_cd",0.) if key=="hp" else 0.
 			if cd>0.:
 				h.draw_circle(center,18,Color("100e19d8"))
 				h.tx(center.x-21,center.y,"%.1f"%(ceilf(cd*10.)*.1),16,LIGHT,42,true)
 			h.tx(r.end.x-18,r.end.y-12,count,17,DARK)
 			h.tx(r.end.x-19,r.end.y-14,count,17,LIGHT)
-			if count: h.actions.append([r,key])
-			if over: tip=h.run.Def.POTIONS[key].title+(" · 冷却中" if cd>0. else (" · 点击饮用" if count else " · 暂无"))
+			if count and not wet: h.actions.append([r,key])
+			if over: tip=h.run.Def.POTIONS[key].title+(" · 上岸后饮用" if wet else (" · 冷却中" if cd>0. else (" · 点击饮用" if count else " · 暂无")))
 		if label.length()>4: label=label.left(3)+"…"
 		var w=maxf(19,h.font.get_string_size(label,0,-1,13).x+6)
 		_fill(Rect2(r.position+Vector2(3,3),Vector2(w,19)),SLATE)
 		h.tx(r.position.x+3,r.position.y+12,label,13,LIGHT,w,true)
 	_text(405,536,"点击查看   ·   拖动换位或穿戴",18,INK)
 	var hint="点击药水饮用，点击角色查看属性" if h.pad.mobile else "右键快速使用   ·   "+h.pad.key_title("bag")+" 关闭背包"
+	if wet:hint="上岸后可饮用药水"
 	_text(405,568,hint,16,Color("535867"),339)
 
 func _header():

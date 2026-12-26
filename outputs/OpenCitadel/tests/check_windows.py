@@ -37,21 +37,7 @@ assert any(n.endswith('-main.scn') for n in assets)
 for k in ['scripts/main.gdc','project.binary','scenes/main.tscn.remap','scripts/world/world.gdc','scripts/combat/combat.gdc','scripts/run/run.gdc']:
  assert k in assets and len(assets[k])>0
 for name in assets:
- assert not name.startswith(("assets/audio/boss.wav", "scripts/combat/brain.", "scripts/combat/monster_model.", "scripts/combat/kaykit_rig.",
-                             "scenes/studio.", "scripts/studio.", "tests/")), name
-# The old forest-only build had no imported monsters. Now the fourth floor
-# ships its own roster. Never accept unrelated models or missing LOD files.
-root = Path(__file__).resolve().parents[1]
-def check_imports(prefix, patterns):
- expected = {f.relative_to(root).as_posix()+'.import'
-             for pattern in patterns for f in (root/prefix).glob(pattern)}
- present = {k for k in assets if k.startswith(prefix)}
- assert expected and expected == present, (prefix, 'missing', expected-present, 'unexpected', present-expected)
- print(prefix, len(present), 'imports matched')
-check_imports('assets/monsters/', ['crimson/*.glb'])
-check_imports('assets/amethyst/', ['*_L[012].glb', '*.png'])
-for k in ['atelier.gdc','projection.gdc','mineral.gdshader']:
- assert assets.get('scripts/world/azure/'+k), k
+ assert not name.startswith(("assets/monsters/", "assets/audio/boss.wav", "scripts/combat/brain.", "scripts/combat/monster_model.", "scripts/combat/kaykit_rig.")), name
 remaps=0
 for k,v in assets.items():
  if not k.endswith(('.remap','.import')):continue

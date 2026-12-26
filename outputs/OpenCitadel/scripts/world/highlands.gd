@@ -97,6 +97,17 @@ func prepare(layout:Dictionary,options:Dictionary):
 					if t.kind=="bridge":
 						var lateral:=absf(x-3.5) if t.axis.y else absf(z-3.5)
 						if lateral>1.:blocked[i]=1
+	# Fit the slopes to the new seal before computing climbable routes.
+	# The outer row is reserved for the wide navigation capsule.
+	var pad:=preload("res://scripts/world/boss_arena.gd").FOREST_PAD
+	var shrine:=at(layer.boss)
+	for z in range(-pad,pad):
+		for x in range(-pad,pad):
+			var i:=shrine+x+N*z
+			if not editable[i]:continue
+			apron[i]=1
+			plain[i]=1
+			wet[i]=0
 	# Keep the exit clearing free of trees and route repairs.
 	for z in range(-8,8):
 		for x in range(-8,8): blocked[at(layer.boss)+x+N*z]=1

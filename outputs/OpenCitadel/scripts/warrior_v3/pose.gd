@@ -2,6 +2,7 @@ extends RefCounted
 ## V009 was baked on the field Skeleton3D. Track 0 stores hips translation,
 ## track i stores the local rotation of bone i. The rig root stays unkeyed.
 const LIB=preload("res://assets/warrior/Combat.res")
+const GROUND:AnimationLibrary=preload("res://assets/warrior/GroundCombo.res")
 const WALK:AnimationLibrary=preload("res://assets/warrior/KayKit.res")
 const PIVOT=Vector3(0,.9,0)
 const WINDUP={"DiagonalR":.25,"Thrust":.28,"Launcher":.19}
@@ -9,6 +10,7 @@ var rig:Skeleton3D
 var walk:Animation=WALK.get_animation(&"Walking_B")
 var leg_tracks:Dictionary[int,int]={}
 var cycle:=0.
+var step_weight:=0.
 var clip:="Guard"
 var phase:=0.
 var src:Array[Quaternion]=[]
@@ -92,6 +94,10 @@ static func wheel_transform(angle:float)->Transform3D:
 func _begin(label:String):
 	windup=0.
 	transition=.039 if label=="Wheel" else .077
+	# Engage the guard hand immediately, before the committed weapon path.
+	# The sprint-specific shoulder route below still owns its full transition.
+	if clip=="Guard" and label=="DiagonalL":transition=.052
+	if GROUND.has_animation(label):transition=.043
 	var late_return=clip=="DiagonalL" and label=="DiagonalR" and phase>.80
 	if clip=="DiagonalL" and label=="DiagonalR" and not late_return:
 		transition=.032
@@ -106,10 +112,14 @@ func _begin(label:String):
 	for i in src.size():src[i]=rig.get_bone_pose_rotation(i)
 	hip=rig.get_bone_pose_position(1)
 
+# The visible pose and the sub-tick blade sweep must read the same tracks.
+func _motion()->Animation:
+	return GROUND.get_animation(clip) if GROUND.has_animation(clip) else LIB.get_animation(clip)
+
 # Sample just the weapon chain between physics ticks without moving the
 # live skeleton or advancing its blend, effects or animation clock.
 func weapon_frame_at(t:float)->Transform3D:
-	var anim:Animation=LIB.get_animation(clip)
+	var anim:Animation=_motion()
 	var frame:=Transform3D.IDENTITY
 	var bone:=weapon_index
 	while bone>0:
@@ -122,11 +132,13 @@ func sample(dt:float,state:Dictionary,speed:float,weapon:MeshInstance3D):
 	var label:String=state.clip
 	if label!=clip:_begin(label)
 	phase=clampf(state.phase,0.,1.)
-	var a:Animation=LIB.get_animation(clip)
-	# Only the legs follow a walking charge. The upper body always follows
-	# the single-hand grip, including transitions into the next strike.
-	var weight=clampf(speed*.4,0.,1.) if clip in ["Charge","ChargeLoop"] else 0.
-	cycle=fposmod(cycle+dt*7.8*weight/TAU,1.)
+	var a:Animation=_motion()
+	# Keep the sword and upper body on their original tracks. The character
+	# controller restores horizontal velocity only after the live blade.
+	var recovery:bool=state.get("action",0) in [1,2,3,4,5] and phase>.63
+	step_weight=clampf(speed*.20,0.,1.) if recovery else 0.
+	var weight=clampf(speed*.4,0.,1.) if clip in ["Charge","ChargeLoop"] else step_weight
+	cycle=fposmod(cycle+dt*(14. if recovery else 7.8)*weight/TAU,1.)
 	var w=cycle*walk.length
 	# A restored game can already be in the active window.
 	var rate:float=state.get("speed",1.) if state.get("action",0) in [1,2,3,4,5] else 1.

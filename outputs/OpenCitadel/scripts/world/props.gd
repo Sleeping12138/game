@@ -69,9 +69,10 @@ static func build(node: Node3D, o: Dictionary, biome: String = "", moon=null):
 		"altar","angel","tablet","letter":
 			var hue = TEAL if o.kind=="angel" else "#fd4268"
 			if o.kind=="angel": _sanctuary(b)
-			b.add("oct",U*.18,Vector3(1.6,.36,1.6),IRON)
-			b.add("oct",U*.52,Vector3(1.23,.38,1.23),Castle.TRIM)
-			b.add("oct",U*.77,Vector3(1.45,.16,1.45),BRASS)
+			if moon==null:
+				b.add("oct",U*.18,Vector3(1.6,.36,1.6),IRON)
+				b.add("oct",U*.52,Vector3(1.23,.38,1.23),Castle.TRIM)
+				b.add("oct",U*.77,Vector3(1.45,.16,1.45),BRASS)
 			node.rotation.y = -.7854
 			if o.kind=="tablet":
 				b.box(U*1.47,Vector3(1.1,1.29,.39),Castle.WALL[2])
@@ -106,8 +107,9 @@ static func build(node: Node3D, o: Dictionary, biome: String = "", moon=null):
 			node.add_child(body)
 		"master":
 			# A non-blocking floor seal, with the staff and feet at the same height.
-			b.add("oct", U*.012, Vector3(1.94,.024,1.94), BRASS)
-			b.add("oct", U*.026, Vector3(1.84,.012,1.84), IRON)
+			if moon==null:
+				b.add("oct", U*.012, Vector3(1.94,.024,1.94), BRASS)
+				b.add("oct", U*.026, Vector3(1.84,.012,1.84), IRON)
 			var master := WarriorMaster.new(biome)
 			master.position = U*.032
 			node.add_child(master)
@@ -125,13 +127,13 @@ static func build(node: Node3D, o: Dictionary, biome: String = "", moon=null):
 			trader.finish()
 		"portal":
 			node.rotation.y = -.7854
-			b.add("oct",U*.16,Vector3(3.35,.31,3.35),IRON)
+			if moon==null:b.add("oct",U*.16,Vector3(3.35,.31,3.35),IRON)
 			var core = _part(node,"Core")
 			core.root.position = U*1.78
 			for i in 12:
 				var theta = i*TAU/12
 				var axis = U.rotated(Z,theta)
-				b.box(U*1.78+axis*1.59,Vector3(.78,.35,.45),Castle.WALL[2],Z*theta)
+				if moon==null:b.box(U*1.78+axis*1.59,Vector3(.78,.35,.45),Castle.WALL[2],Z*theta)
 				core.add("*box",axis*1.26,Vector3(.68,.11,.12),TEAL,Z*theta)
 				core.add("*box",axis*.93,Vector3(.12,.12,.11),WHITE,Z*theta)
 			core.finish()
@@ -242,8 +244,9 @@ static func boundary(node:Node3D, half:float):
 		var tangent:=X.rotated(U,angle)
 		var midpoint:=normal*half
 		b.add("*box",midpoint+U*.079,Vector3(half*2.,.055,.104),"#ffe79b",U*angle)
-		for k in range(-5,5):
-			var root:=midpoint+tangent*(k+.5)*half/5.
+		var marks:=roundi(half/1.74)
+		for k in range(-marks,marks):
+			var root:=midpoint+tangent*(k+.5)*half/marks
 			for side in [-1.,1.]:
 				var tip:Vector3=root+tangent*side*.097+U*.197
 				b.add("*box",tip,Vector3(.088,.334,.082),"#98efb4",Vector3(0.,angle,-side*.76))

@@ -12,6 +12,8 @@ const UP=Vector3.UP
 const EPS=.00001
 var rig
 var dir_input=Vector3.ZERO
+var _aims:={}
+var attack_aim:=Vector3.ZERO
 var p
 var c
 var d
@@ -25,6 +27,7 @@ var stage=0
 var queue=0
 var buffered=0.
 var queued_dir=Vector3.ZERO
+var ground_tap:=false
 var ctx={}
 var wave=0
 var wave_clock=0.
@@ -56,7 +59,7 @@ var sword=[]
 var targets=[]
 var mark=0
 var peak=0.
-const Strokes=preload("strokes.gd")
+const Strokes=preload("battle_strokes.gd")
 const Pose=preload("swordplay.gd")
 const Stepper=preload("res://scripts/world/stepper.gd")
 # Persist gameplay, never nodes, key holds, particles, mesh instances or enemy copies.
@@ -73,6 +76,7 @@ func _init(owner):
 	fx=Strokes.new()
 	c.add_child(fx)
 	fx.terrain=c.world
+	fx.attach(self)
 	c.run.saving.connect(snapshot)
 func detach():
 	if c.run.saving.is_connected(snapshot):c.run.saving.disconnect(snapshot)
@@ -163,21 +167,40 @@ func resources(dt):
 func reject(reason):
 	c.run.message=reason
 	return false
-func allowed(sid):
+func cooldown_left(sid):
+	if sid==B.U or sid==B.BASIC or follow_up(sid):return 0.
+	var learned=c.run._skill(B.IDS[sid])
+	if not learned:return INF
+	var cap=c.run.skill_cap(learned)
+	if cap>1 and learned.get("charges",cap)>0:return 0.
+	return learned.cd if cap==1 or learned.cd>EPS else INF
+
+func allowed(sid,grace=0.):
 	if c.world.is_safe(p.position):return "请先离开安全区"
-	if Motion.phase(p.roll_cooldown,p.roll_period)>=0. or Hit.locked(c.state):return "先完成当前动作"
+	if Hit.locked(c.state):return "先完成当前动作"
 	if c.run.needs_weapon(B.IDS[sid]):return "请先拾回武器"
 	if sid==16:return "怒气不足" if d.energy<B.ULT.cost else ""
 	var learned=c.run._skill(B.IDS[sid])
 	if not learned:return "此槽尚未学习技能"
 	if sid==2 and d.blood>0.:return "血嗜生效中"
 	if follow_up(sid):return ""
-	var cap=c.run.skill_cap(learned)
-	if (learned.get("charges",cap)<=0 if cap>1 else learned.cd>EPS):return "技能冷却中"
+	if cooldown_left(sid)>grace+EPS:return "技能冷却中"
 	if d.mp+EPS<B.COST[sid]:return "魔法不足"
 	return ""
 # One uncommitted follow-up, intentionally absent from KEYS and save data.
+# A wheel without a single turn never reaches its damage window. Hold
+# that tap for the actual contact, only as long as this short descent.
+func land_basic(flight:float):
+	clear_queue()
+	queue=B.BASIC
+	# Physics may report contact one tick after reaching the floor. Input
+	# is sampled on the following tick. Bound the grace by both ticks.
+	buffered=minf(.36,flight+2./Engine.physics_ticks_per_second+EPS)
+	queued_dir=dir_input if dir_input.length_squared()>.04 else attack_aim
+	ground_tap=true
+
 func clear_queue():
+	ground_tap=false
 	queue=0
 	buffered=0.
 	queued_dir=Vector3.ZERO
@@ -186,7 +209,9 @@ func clear_queue():
 # belong to the current action until that point. Use simulation time, not wall time.
 func link_delay(sid):
 	if id:
-		if id==16 or (id==15 and pending):return INF
+		# Nothing interrupts the storm. Queue only for the end of its clock.
+		if id==16:return INF if sid==B.U else duration-t
+		if id==15 and pending:return INF
 		if id==1 and (sid==B.BASIC or sid in B.AIR):return B.SPIN_LINK-t
 		if id==3:
 			if route(3,2,3) and sid!=8 and duration>B.DURATION[3]:return duration-t
@@ -198,41 +223,88 @@ func link_delay(sid):
 	var old=c.warrior.s
 	if old.charging or c.warrior.heavy>=0.:return INF
 	if not old.action:
-		if c.warrior.held:return INF
-		return old.landing if sid==B.BASIC else 0.
+		# Reserve the last part of a dodge without cutting its movement or
+		# evasion short. The roll button's cooldown is a separate clock.
+		var delay=maxf(old.landing,old.recovery) if sid==B.BASIC else 0.
+		var roll=Motion.phase(p.roll_cooldown,p.roll_period)
+		if roll>=0.:delay=maxf(delay,(1.-roll)*Motion.DURATION)
+		return delay
 	if old.action==6:return INF
 	var gate=1.
 	if old.action<=4:gate=maxf(.68,c.warrior.spec.active.y+.02)
-	elif sid==9:
-		# Keep the heavy strike's authored window and all three tremors.
+	elif sid==9 or sid==B.BASIC:
+		# Both follow-ups can be requested on impact. Blink still has
+		# the faster hand-off. Neither may erase the last tremor.
 		if old.phase+EPS<c.warrior.spec.chain.x:return INF
-		gate=c.warrior.spec.chain.y
+		gate=c.warrior.spec.chain.y if sid==9 else c.warrior.spec.basic_link
+		gate=maxf(gate,c.warrior.spec.shock_phases.y)
 	return (gate-old.phase)*c.state.period
 
-func input_step(dt,slot,ult,dir,attack,rolling=false):
+# Only input checks use the shared continuous tread. Skill movement and
+# impact timing still use their authored landing probes.
+func grounded_for_input():
+	if id:return on_land()
+	return p.on_tread(p.get_physics_process_delta_time()) or (p.velocity.y==0. and on_land())
+
+func track_buttons(pad,halted,suppress_aim=false):
+	held_slot=-1
+	_aims.clear()
+	attack_aim=Vector3.ZERO
+	if halted:return
+	if not suppress_aim:
+		attack_aim=pad.press_aim("attack")
+		if pad.presses.has("ult"):_aims[B.U]=pad.press_aim("ult")
+	for i in mini(d.skills.size(),pad.SKILL_KEYS.size()):
+		var action=pad.SKILL_KEYS[i]
+		if d.skills[i].id=="arc" and pad.active(action):held_slot=i
+		if not suppress_aim and pad.presses.has(action):
+			_aims[B.IDS.find(d.skills[i].id)]=pad.press_aim(action)
+
+func jump_with_cast(dt,double):
+	# Gravity slam owns its own leap. The other airborne skills let
+	# ground_move() apply gravity and horizontal movement once this tick.
+	if id in B.AIR and id!=8 and p.try_jump(dt,double,false):airborne=true
+
+func choose_skill(slot,ult,slots):
+	# Try legal commands first. An empty slot, an unavailable ultimate or
+	# a cooling skill must never hide another usable button in the chord.
+	var choices=[]
+	if ult:choices.append(B.U)
+	if slot>=0:
+		for index in (slots if slots else [slot]):
+			if index<d.skills.size():choices.append(B.IDS.find(d.skills[index].id))
+	if not choices:return reject("此槽尚未学习技能，请找武功大师")
+	if choices.size()>1:
+		for sid in choices:
+			if request(sid,true,_aims.get(sid,Vector3.ZERO),false):return true
+	for sid in choices:
+		if request(sid,true,_aims.get(sid,Vector3.ZERO)):return true
+	return false
+
+func input_step(dt,slot,ult,dir,attack,rolling=false,slots=[]):
 	resources(dt)
 	dir_input=dir
-	if rolling and not id and p.is_on_floor() and not p.in_water() and p.roll_cooldown<=0. and c.state.dash<=0.:
+	if rolling and not id and p.roll_ready(dt) and not p.in_water() and c.state.dash<=0.:
 		clear_queue()
 		rig.prepare_base()
 		return false
-	# A fresh legal command takes priority over an older buffered command.
-	if ult:request(B.U)
-	elif slot>=0:
-		if slot>=d.skills.size():reject("此槽尚未学习技能，请找武功大师")
-		else:request(B.IDS.find(d.skills[slot].id))
-	elif attack:
-		if id or c.warrior.s.action==5 or c.warrior.s.landing>0.:request(B.BASIC)
+	var chosen=(ult or slot>=0) and choose_skill(slot,ult,slots)
+	if not chosen and attack:
+		var old=c.warrior.s
+		if id or old.action in [5,6] or old.landing>0. or old.recovery>0. or Motion.phase(p.roll_cooldown,p.roll_period)>=0.:
+			request(B.BASIC,true,attack_aim)
 		else:clear_queue()
-	if queue and link_delay(queue)<=EPS:
-		var next=queue
-		var aim=queued_dir
-		clear_queue()
-		request(next,false,aim)
+	if queue and link_delay(queue)<=EPS and cooldown_left(queue)<=EPS:
+		if (queue==B.BASIC and not ground_tap) or queue in B.AIR or follow_up(queue) or grounded_for_input():
+			var next=queue
+			var aim=queued_dir
+			clear_queue()
+			request(next,false,aim)
 	rig.prepare_base(not id and (attack or c.warrior.pressed))
 	return id!=0
 
-func request(sid,fresh=true,aim=Vector3.ZERO):
+func request(sid,fresh=true,aim=Vector3.ZERO,allow_wait=true):
+	if p.in_water():return false
 	var basic=sid==B.BASIC
 	if (not basic and (sid<1 or sid>16)) or d.hp<=0.:return false
 	if id==15 and sid==15:
@@ -243,29 +315,35 @@ func request(sid,fresh=true,aim=Vector3.ZERO):
 		pending=2 if left<=perfect_window()+EPS else 1
 		c.run.message=("完美接剑" if pending==2 else "衔接已输入")
 		return true
-	if basic:
-		if c.run.disarmed() or Hit.locked(c.state) or c.warrior.s.used:return false
-	else:
-		var why=allowed(sid)
-		if why!="":return reject(why)
 	var old=c.warrior.s
+	var grace=Motion.INPUT_BUFFER if fresh and allow_wait else 0.
+	var wheel=old.action==6
+	if basic:
+		if c.run.disarmed() or Hit.locked(c.state) or (old.used and not wheel):return false
+	else:
+		var why=allowed(sid,grace)
+		if why!="":return reject(why)
 	var again=follow_up(sid)
 	var ground_only=not basic and sid not in B.AIR and not (again and sid==14)
+	var landing=wheel or (ground_only and not grounded_for_input())
+	if landing and (grace<=0. or p.velocity.y>=0.):
+		return false if basic else reject("这一招需要落地")
 	var left=link_delay(sid)
-	if left>EPS:
-		var heavy_link=old.action==5 and sid==9 and left<INF
-		if not fresh or (left>B.BUFFER+EPS and not heavy_link):
+	var waiting=landing or cooldown_left(sid)>EPS
+	if left>EPS or waiting:
+		var heavy_link=old.action==5 and (sid==9 or basic) and left<INF
+		var window=c.warrior.spec.buffer if old.action in [1,2,3,4] else B.BUFFER
+		if not fresh or (not wheel and left>window+EPS and not heavy_link):
 			return false if basic else reject("动作尚未结束")
-		if ground_only and not on_land():return reject("这一招需要落地")
-		if old.action:
+		if old.action and not wheel:
 			# Do not let a pending normal attack consume a later skill input.
 			c.warrior.cancel_input()
 			c.warrior.ignore_hold=true
+		ground_tap=false
 		queue=sid
-		queued_dir=dir_input
-		buffered=left+.07
+		queued_dir=dir_input if dir_input.length_squared()>.04 else aim
+		buffered=grace+EPS if waiting else left+.07
 		return true
-	if ground_only and not on_land():return reject("这一招需要落地")
 	# Check cost and cooldown again at execution, before ending the previous move.
 	if not basic and not again:
 		if sid==B.U:
@@ -274,14 +352,13 @@ func request(sid,fresh=true,aim=Vector3.ZERO):
 		else:
 			var slot=d.skills.find(c.run._skill(B.IDS[sid]))
 			if not c.run.cast(slot):return false
-	var linked=id!=0 or old.action!=0 or not fresh
 	var heavy_linked=old.action==5
 	if id:end()
 	if old.action:c.warrior.finish()
 	clear_queue()
 	# Face the newest explicit direction only at a hand-off, never mid-swing.
 	var intent=flat(dir_input) if dir_input.length_squared()>.04 else flat(aim)
-	if (linked or sid==9) and intent.length_squared()>.02:p.face=intent.normalized()
+	if intent.length_squared()>.02:p.face=intent.normalized()
 	if basic:
 		c.warrior.pressed=true
 		return true
@@ -353,7 +430,7 @@ func request(sid,fresh=true,aim=Vector3.ZERO):
 	if id==8 and airborne:p.velocity.y=0.
 	if id==1 or id==14:p.velocity.y=0.
 	rig.start(id)
-	play(B.SOUNDS[id])
+	play("blade_air" if B.SOUNDS[id]=="swing" else B.SOUNDS[id])
 	fx.begin(id,ctx.get("branch",-1))
 	extra.start(self)
 	if id in [9,12]:fx.paths.queue_beat(self,0)
@@ -555,7 +632,7 @@ func motion(prev,dt,dir):
 			var f=t if back==0. else t-back+.59
 			if back==0.:
 				move_forward(way*smoothstep(.10,.59,t))
-				if route(7,0,3):wall_impact()
+				if route(7,0,3) and not p.in_water():wall_impact()
 				if blocked or t>=.59-EPS:
 					back=t
 					way=traveled
@@ -603,12 +680,21 @@ func step(dt):
 	p.roll_cooldown=maxf(0.,p.roll_cooldown-dt)
 	var before=p.position
 	motion(prev,dt,dir)
+	# A dash, plunge or moving storm can submerge between the input check
+	# and the first damage pulse of this very frame.
+	if p.in_water():
+		c.enter_water()
+		d.face=p.face
+		d.roll_cd=p.roll_cooldown
+		p.pose(dt,false,-1.,false)
+		return
 	extra.step(self,prev,dt)
 	c.state.art_invincible=(id==11 and not p.body.visible) or route(12,0)
 	d.face=p.face
 	d.roll_cd=p.roll_cooldown
 	previous=sword
-	p.pose(dt,dir.length()>.1 and id in [10,16],-1.,false,true)
+	var until_hit:float=milestones[0]-t if stage==0 and not milestones.is_empty() else INF
+	p.pose(dt,dir.length()>.1 and id in [10,16],-1.,false,true,until_hit)
 	rig.sample(self,dt)
 	var frame=p.blade_frame()
 	sword=[frame.origin,frame.origin+frame.basis.y*p.avatar.blade_reach]
@@ -709,7 +795,9 @@ func pulse(n,power):
 	var rise=id==4 and n>1
 	if rise:fx.evt("arc",p.position+UP*.8,axis,3.,4,.18,0)
 	else:fx.burst(id,n,p.position,axis if id!=16 else p.face,heavy)
-	if not (id in [7,9] and n<3):play("swing",.8 if heavy else 1.+(n%3)*.09)
+	if not (id in [7,9] and n<3):
+		# Flurry starts with an air cue 55 ms before the first cut.
+		if id!=3 or n>1:play("blade_air",.81 if heavy else 1.+(n%3)*.09)
 	if id in [7,9] and n<3:return
 	if id==5:c.run.roar_buff()
 	if route(7,1) and n==3 and not ctx.again:dash_time=1.2
@@ -770,19 +858,25 @@ func apply(instance,n,e,power,primary=true):
 	if primary:extra.hit(self,instance,n,e,power)
 	if first:
 		var fin=(instance.id==16 and power>=5.) or (instance.id in [7,8,15] and n==3) or instance.id in [5,14] or (instance.id==15 and n==5) or (instance.id==7 and n==4)
-		play("impact%d"%(4 if fin else (1+(n%3))),.84 if fin else 1.)
+		var pitch:float=.84 if fin else [1.,1.11,.94,1.045][int(n)%4]
+		play("impact%d"%(4 if fin else (1+(n%3))),pitch)
 		if fin:shock(.132)
 		elif instance.id!=16:shock(.019)
+	# Use the struck part even on a killing blow or an off-centre envoy.
+	var cut:=4 if instance.id in [1,4,14] else 3 if instance.id==9 else int(n)%2+1
+	var face:Vector3=flat(part.pos-p.position).normalized()
+	if face.is_zero_approx():face=p.face
+	var spot:Vector3=part.pos+UP*(part.lift+clampf(c.Stats.stats(e.kind).h*.53,.31,1.18))
+	fx.hit(spot,instance.id,instance.get("branch",-1),cut,face,first)
 	if e.dead:return true
 	if c.actors.has(e.id):
 		if instance.id!=16 or power>=5.:
-			c.actors[e.id].model.blade_reaction(e,p.face,4 if instance.id in [1,4,14] else (n%2+1))
+			c.actors[e.id].model.blade_reaction(e,face,cut)
 		var stagger=6.
 		if instance.id==15 and n==chain_limit() and n>=3:stagger=100. if perfect==n-1 else 46.
 		if instance.id==4 and route(4,2,3) and not c.cc.mobile(e):stagger=46.
 		e.poise=maxf(0.,e.poise-stagger)
 		if e.poise==0.:e.guard_break=1.
-	fx.hit(e.pos+UP*(e.lift+.75),instance.id,instance.get("branch",-1))
 	return true
 func react(e,n,v,heavy):
 	e=e.get("court_owner",e)

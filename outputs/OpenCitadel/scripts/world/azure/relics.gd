@@ -281,45 +281,6 @@ func _ore(base:Vector3,tip:Vector3,r:float,m:=GEM,f:=0.):
 		_quad(base+a*.74,base+b*.74,shoulder+b,shoulder+a,dye,m,f)
 		_tri(shoulder+a,shoulder+b,tip,dye.lerp(Color("ddedff"),.73 if i%2 else .35),m,f)
 
-func _cart():
-	var p:=_rail(CART)
-	_spot(p,2.01)
-	for side:float in [-1.,1.]:
-		var axle:=p+AXIS*side*.64+U*.4
-		_pipe(axle-LATERAL*.79,axle+LATERAL*.79,.079,"2b2534")
-		for k:float in [-1.,1.]:
-			var q:=axle+LATERAL*GAUGE*k
-			var v:=LATERAL*k
-			_pipe(q-v*.073,q+v*.061,.29,"2c2734",1.,10)
-			_pipe(q+v*.061,q+v*.08,.224,"81533d",1.,10)
-			_pipe(q+v*.08,q+v*.088,.181,"352732",1.,10)
-			_pipe(q+v*.081,q+v*.14,.09,BRASS)
-	_box(p+U*.655,Vector3(2.07,.174,1.26),"70483d",TRACK,TIMBER)
-	for row in 4:
-		var f:=row/3.
-		_box(p+U*(.826+.177*row),Vector3(1.85+.36*f,.168,1.16+.20*f),["54404a","5c4651","655363","736573"][row],TRACK)
-	for y in [.78,1.48]:
-		var size:=Vector3(2.02,.12,1.24) if y<1. else Vector3(2.33,.125,1.48)
-		_box(p+U*y,size,"353348",TRACK)
-		_box(p+U*(y+.055),size*Vector3(1.012,.2,1.01),"bd9270",TRACK)
-	for s:float in [-1.,1.]:
-		for k:float in [-1.,1.]:
-			var corner:=p+AXIS*.84*k+LATERAL*.58*s
-			var top:=p+AXIS*.93*k+LATERAL*.695*s
-			_beam(corner+U*.79,top+U*1.46,.11,.097,"aa6e4b")
-			for t in [.23,.77]:
-				_box(corner.lerp(top,t)+U*(.79+.67*t)+LATERAL*s*.059,Vector3.ONE*.079,"edba72",TRACK)
-	_box(p+U*1.554,Vector3(2.12,.02,1.29),"251f33",TRACK)
-	for j in 24:
-		var point:=p+U*1.5+AXIS*_rng.randf_range(-.9,.9)+LATERAL*_rng.randf_range(-.41,.41)
-		_box(point,Vector3(.46,.49,.34),"494461",Basis.from_euler(Vector3(j*.15,j*.62,.3)))
-	for j in 14:
-		var a:=j/13.-.5
-		var point:=p+U*1.5+AXIS*(a*1.63)+LATERAL*.33*cos(j*3.)
-		var top:=point+U*(.74+.42*sin(j*1.62))+AXIS*(a*.67)
-		_ore(point,top,.163+.068*cos(j*2.))
-	_spot(p+U*1.99,1.34,Color("7951ff87"),2.)
-
 func _crate(p:Vector3):
 	_spot(p,1.32)
 	for i in 5:
@@ -363,12 +324,29 @@ func _stockpile():
 		var q:=p-X*.48+Z*(.31+.6*sin(i*1.5))+X*(.47*cos(i*2.5))
 		_ore(q,q+U*(.23+absf(sin(i*.825))*.63)+X*.26*cos(i),.15)
 
+# Two catenary approximations tie the headframe to the winch. Kept above
+# the traversable space and part of the same opaque mine surface.
+func _ropes():
+	for i in 2:
+		var a:=WINCH+U*3.16-X*(.45-.71*i)
+		var b:=_rail(3.48+3.13*i,-1.6)+U*3.94
+		var start:=a
+		for j in range(1,13):
+			var f:=j/12.
+			var end:=a.lerp(b,f)-U*(.49+.36*i)*4.*f*(1.-f)
+			_pipe(start,end,.038 if not i else .029,"97704d" if i else "594144",1.,5,TIMBER)
+			if i==1 and j in [4,9]:_lantern(end-U*.64,end)
+			start=end
+
 func _mine():
 	_amber=PackedVector3Array([_rail(GATES[0],.23)+U*2.8,_rail(GATES[1],-1.14)+U*2.8,
 		WINCH+U*2.27+X*.44,BRAKE+U*1.53+X*.55])
 	_tracks()
 	_timbers()
-	_cart()
+	_ropes()
+	# Blender wagon in atelier.gd uses this original anchor and footprint.
+	_spot(_rail(CART),2.01)
+	_spot(_rail(CART)+U*1.99,1.34,Color("7951ff87"),2.)
 	_stockpile()
 
 func _unit(angle:float) -> Vector3:

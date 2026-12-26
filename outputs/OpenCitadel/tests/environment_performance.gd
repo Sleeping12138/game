@@ -25,12 +25,11 @@ func run_test():
 	app.save_folder = "user://environment_perf_" + str(Time.get_ticks_usec())
 	root.add_child(app)
 	await physics_frame
-	print("GPU ", RenderingServer.get_video_adapter_name(), " display ", root.get_texture().get_size())
+	print("GPU ", RenderingServer.get_video_adapter_name(), " display ", root.get_texture().get_size(), " internal ", app.viewport.size)
 	for q in [2, 1, 0]:
 		app.run.settings.environment_quality = q
 		app.start(354)
 		for i in 60: await physics_frame
-		print("3D size ",app.viewport.size," MSAA ",app.viewport.msaa_3d)
 		deck = 0
 		wet = 0
 		calls = 0

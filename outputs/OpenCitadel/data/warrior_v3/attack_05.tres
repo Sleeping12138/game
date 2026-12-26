@@ -23,4 +23,5 @@ next = 0
 cancel_jump = false
 multiplier = 1.4
 lock_turn = 0.10
+unlock_move = 0.70
 shock_phases = Vector2(0.51,0.64)

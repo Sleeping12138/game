@@ -18,7 +18,7 @@ var _n := PackedVector3Array()
 var _c := PackedColorArray()
 var _i := PackedInt32Array()
 
-func build(parent:Node3D, tier:int) -> void:
+func build(parent:Node3D, tier:int) -> ShaderMaterial:
 	var physics := Masonry.new(parent)
 	physics.solid(Vector3(0,3.10,9.02),Vector3(4.5,6.44,.92))
 	_deck()
@@ -49,6 +49,7 @@ func build(parent:Node3D, tier:int) -> void:
 	_n = PackedVector3Array()
 	_c = PackedColorArray()
 	_i = PackedInt32Array()
+	return ink
 
 # Polygons are convex. The normal hint points outwards regardless of mirroring.
 func _face(p:PackedVector3Array, hint:Vector3, tone:Color, polish:float):
@@ -202,22 +203,37 @@ func _ring(p:Vector3,a:Vector3,b:Vector3,rx:float,ry:float,wire:float,color:Colo
 
 func _votive_wall():
 	for s:float in [-1.,1.]:
-		for j in 3:
+		# Recessed retaining courses leave the projecting mask and two
+		# suspension anchors as the only large gold forms on the portal.
+		for j in 5:
+			if s>0. and j==0:continue
 			var x:=s*(4.41+1.86*j)
-			var h:=5.18-.31*j
-			_block(x,3.45,1.76,h,9.86,.32,Color("342635"),.13,.16)
-			_block(x,3.45,1.36,h-.38,9.71,.19,Color("231b2c"),.075,.25)
-			for k in [-1.,1.]:
-				_block(x+k*.733,3.45,.075,h-.31,9.57,.15,BRASS,.013,.49)
-			var core:=Vector2(x,3.62-.14*j)
-			for i in 3:
-				var offset:=Vector2((i-1)*.37,0.)
-				var tip:=core+offset+Vector2(.17*s,.91-.25*absf(i-1))
-				var foot:=core+offset*.57-Vector2(.1*s,1.1)
-				var mid:=tip.lerp(foot,.46)
-				_cut([foot,mid-Vector2(.174,0),tip,mid+Vector2(.174,0)],9.54,.161,BRASS if i!=1 else Color("cc8945"),.035,.52)
-			_block(x,3.41+h*.51,1.95,.29,9.54,.77,IRON,.045,.18)
-			for k in 3:_pin(x+(k-1)*.43,1.83+j*.14,9.49,.085,CORE)
+			if x< -9.6:continue
+			var h:=3.98+.63*cos(j*2.+s)
+			for row in range(5):
+				_block(x,h*(row+.5)/5.,1.84,h/5.-.021,9.77,.67,STONE*(.41+.18*cos(j+row*1.9)),.058,.08)
+			_block(x,h,1.93,.23,9.58,.82,IRON,.064,.21)
+			_block(x,h*.55,.32,h*.88,9.57,.54,DARK,.042,.1)
+			_block(x,h*.55,.109,h*.77,9.531,.18,Color("ae451b"),.018,.95)
+			for y in [.22,.81]:_block(x,h*y,.43,.156,9.494,.49,IRON,.038,.38)
+		if s>0.:
+			# Recessed iron windows below the first chimneys.
+			for j in 4:
+				var x:=7.57+.793*j
+				_block(x,2.33,.58,4.68,8.997,.48,DARK,.035,.15)
+				_block(x,2.39,.179,3.73,8.953,.128,Color("fa4308"),.027,.98)
+				for y in [.55,1.77,3.89]:
+					_block(x,y,.57,.12,8.864,.35,IRON,.021,.31)
+			_block(8.76,4.66,3.56,.31,8.894,.61,STONE*.74,.04,.39)
+		# Fitted stone hood, projecting crown and iron clevis sockets.
+		_cut([Vector2(2.02*s,4.48),Vector2(2.8*s,5.79),Vector2(3.72*s,4.74),
+			Vector2(3.73*s,4.25),Vector2(2.18*s,4.08)],7.984,1.58,STONE,.095,.24)
+		_cut([Vector2(2.39*s,4.41),Vector2(2.805*s,5.436),Vector2(3.473*s,4.63),
+			Vector2(3.39*s,4.43)],7.912,.18,IRON,.068,.31)
+		_cut([Vector2(2.653*s,4.607),Vector2(2.861*s,5.102),Vector2(3.229*s,4.656)],
+			7.876,.12,CORE,.037,1.)
+		_pin(2.8*s,3.59,7.888,.368,IRON)
+		_ring(Vector3(2.8*s,3.59,7.832),X,Y,.317,.323,.057,BRASS,14,5)
 		# Worn brass straps and a broken length of chain under the gate.
 		for y in [1.24,2.36]:
 			_block(s*1.13,y,1.77,.147,8.44,.11,IRON,.026,.45)

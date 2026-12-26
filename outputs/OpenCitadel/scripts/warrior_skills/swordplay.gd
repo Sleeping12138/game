@@ -259,9 +259,6 @@ func sample(s,dt):
 		for i in range(1,sk.get_bone_count()):
 			var old=entry[i] if entering else keep[i]
 			sk.set_bone_pose(i,old.interpolate_with(sk.get_bone_pose(i),blend))
-	# Skill tracks overwrite the swimming hip lift. Raise only the rendered rig.
-	if p.swim and p.swim.in_water:
-		p.rig.position.y+=maxf(0.,p.swim.water.calc_water_height(p.position)-p.position.y-p.swim.MAX_STRIKE_DEPTH)
 	# Capture the actual last single-hand pose. No re-grip on an expired press.
 	if s.id==15 and s.chain in [2,3,4] and s.pending and s.t>=s.duration-.00001:
 		for i in sk.get_bone_count():entry[i]=sk.get_bone_pose(i)

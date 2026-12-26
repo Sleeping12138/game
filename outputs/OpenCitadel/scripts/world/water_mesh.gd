@@ -23,6 +23,7 @@ var _wading := false
 
 # World installs its visual water manager before streaming the first tile.
 # Without it, the original surface remains available for preview comparisons.
+var moon
 var renderer:
 	set(value):
 		renderer = value
@@ -155,6 +156,9 @@ func build(root: Node3D,t: Dictionary,b):
 						break
 	if candidate.is_finite():
 		var body := Buoy.new(candidate,t.pos+candidate,rng.randf_range(-.7,.7))
+		if moon and t.has("surface"):
+			moon.track(body,"drift",body.anchor,false)
+			body.name="Driftwood"
 		root.add_child(body)
 		_floats.append(body)
 		_check_at = -1.
@@ -238,6 +242,7 @@ func _bank(b,rng: RandomNumberGenerator,p: Vector3,dir: Vector3, origin: Vector3
 			var v := p + tangent*rng.randf_range(-.32,.32) + dir*rng.randf_range(-.28,.03)
 			var radius := rng.randf_range(.13,.45)
 			var rot := Vector3(.08,rng.randf_range(-.8,.8),.11)
+			if moon and is_instance_valid(renderer):continue
 			if is_instance_valid(renderer): renderer.register_rock(v+origin,radius*.48)
 			b.box(v,Vector3(radius,radius*.63,radius*.84),"#536173",rot)
 			b.box(v+UP*radius*.32,Vector3(radius*.85,radius*.14,radius*.7),"#86958b",rot)
@@ -245,6 +250,7 @@ func _bank(b,rng: RandomNumberGenerator,p: Vector3,dir: Vector3, origin: Vector3
 		for i in range(rng.randi_range(4,7)):
 			var v := p + tangent*rng.randf_range(-.34,.34) + dir*rng.randf_range(-.1,.12)
 			var height := rng.randf_range(.3,.76)
+			if moon and is_instance_valid(renderer):continue
 			b.box(v+UP*(height*.42),Vector3(.055,height,.057),"#899d58")
 			if i%3==0:
 				b.box(v+UP*height,Vector3(.082,.19,.086),"#d69c4d")

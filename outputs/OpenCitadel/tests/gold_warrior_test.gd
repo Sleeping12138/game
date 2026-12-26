@@ -147,7 +147,7 @@ func play():
 	app.run.d.energy = 100
 	tap(KEY_SPACE)
 	await frames(9)
-	check(app.run.d.ult > 4.9 and app.combat.arts.id==16 and app.run.d.energy == 0 and p.body.scale.is_equal_approx(Vector3.ONE), "Space, storm keeps original hero scale")
+	check(app.run.d.ult > 9. and app.run.d.energy == 0 and p.body.scale.is_equal_approx(Vector3.ONE * 1.5), "Space, visual x1.5")
 	collision()
 	grip()
 	tap(KEY_ESCAPE)
@@ -165,7 +165,7 @@ func play():
 	grip()
 	check(app.page() == "pause" and app.run.d.run_id == state.run_id and app.run.d.gear == state.gear
 		and app.run.d.pos == state.pos and app.run.d.ult == state.ult, "restored player, gear, position and timer")
-	check(app.player.body.scale.is_equal_approx(Vector3.ONE) and app.player.weapon.get_node("Paint").mesh == meshes.get("axe"), "restored visual and axe")
+	check(app.player.body.scale.is_equal_approx(Vector3.ONE * 1.5) and app.player.weapon.get_node("Paint").mesh == meshes.get("axe"), "restored visual and axe")
 	app.back()
 	await frames(620)
 	check(app.run.d.ult == 0 and app.player.body.scale.is_equal_approx(Vector3.ONE), "normal size after ultimate ends")

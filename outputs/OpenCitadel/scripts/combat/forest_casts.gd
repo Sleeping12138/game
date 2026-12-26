@@ -30,16 +30,23 @@ func _room_for(e:Dictionary,to:Vector3)->bool:
 	return not body.test_move(pose,-Y*.035)
 
 func can_walk(e:Dictionary,p:Vector3)->bool:
-	if not dry(p) or absf(e.pos.y-p.y)>max_step+.012: return false
+	return can_walk_from(e,e.pos,p)
+
+# Retreat planning tests hypothetical steps with the same capsule as a live stride.
+func can_walk_from(e:Dictionary,origin:Vector3,p:Vector3)->bool:
+	if not dry(p) or absf(origin.y-p.y)>max_step+.012: return false
 	if e.has("abyss_id") and not c.abyss.world.open(p,Stats.stats(e.kind).r*.89):return false
 	if e.rank==2 or (e.owner=="morgas" and d.get("nightmare",false)):
 		if not in_bounds(p,.58): return false
 	elif d.layout.has("boss") and not d.boss_dead and in_bounds(p): return false
-	var raise:=maxf(0.,p.y-e.pos.y)
+	if not c.actors.has(e.id):
+		if c.trails:return c.trails.direct(origin,p,Stats.stats(e.kind).r>.55)
+		return c.clear_line(origin+Y*.65,p+Y*.65)
+	var raise:=maxf(0.,p.y-origin.y)
 	var body:CharacterBody3D=c.actors[e.id].body
 	var tx:=body.global_transform
-	tx.origin=e.pos+Y*(raise+.035)
-	var offset:=flat(p-e.pos)
+	tx.origin=origin+Y*(raise+.035)
+	var offset:=flat(p-origin)
 	if body.test_move(tx,offset):
 		# A capsule touches the next tread before its centre reaches the edge.
 		tx.origin.y+=max_step-raise
@@ -243,7 +250,8 @@ func launch(e:Dictionary,id:int,focus:Vector3)->bool:
 	e.stride=0.
 	s.sequence=a.uid
 	s.casts.append(a)
-	c.feedback.emit("wind/%d"%(34 if id==38 else id))
+	Tactics.commit(e,hero.global_position,a.wind)
+	if e.rank==2: c.feedback.emit("wind/%d"%(34 if id==38 else id))
 	return true
 
 func _release(e:Dictionary,a:Dictionary):

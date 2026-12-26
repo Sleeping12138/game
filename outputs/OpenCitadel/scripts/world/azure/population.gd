@@ -247,17 +247,24 @@ func _replace_ore():
 func _outside(p:Vector3,loot:=false)->Vector3:
 	var best:=INF
 	var nearest:=pos(start)
-	for z in range(-16,17):
-		for x in range(-16,17):
+	var inner:=ceili(ARENA+1.)
+	var outer:=inner+3
+	for z in range(-outer,outer+1):
+		for x in range(-outer,outer+1):
 			var r:=x*x+z*z
-			if r<144 or r>169:continue
+			if r<inner*inner or r>outer*outer:continue
 			var i:=heart+x+z*W
-			if not route[i] or bare[i]:continue
+			if not route[i] or (bare[i] and r>inner*inner):continue
 			var ok:=true
 			for d:int in AROUND:
 				if not route[i+d]:ok=false
 			if not ok:continue
 			var q:=pos(i)
+			for seat in seats:
+				if seat.kind!="abyss_23" and q.distance_squared_to(seat.pos)<144.:
+					ok=false
+					break
+			if not ok:continue
 			var cost:=q.distance_squared_to(p)+.08*q.distance_to(pos(start))
 			if cost<best:
 				best=cost
@@ -270,14 +277,14 @@ func _restore(layout:Dictionary,objects:Dictionary,arrival:Vector3,safe:Vector3)
 	for key in ["abyss_arrival","abyss_safe"]:
 		var at:=arrival if key=="abyss_arrival" else safe
 		if not at.is_finite() or maxf(absf(at.x),absf(at.z))>=Plan.HALF-3:continue
-		if Vector2(at.x-layout.boss.x,at.z-layout.boss.z).length()<11.5:
+		if Vector2(at.x-layout.boss.x,at.z-layout.boss.z).length()<ARENA+1.2:
 			layout[key]=_outside(at)
 		elif at.y<h[cell(at)]-.04 and not rock[cell(at)]:
 			layout[key]=Vector3(at.x,h[cell(at)],at.z)
 	for o in objects.values():
 		if o.kind!="loot" or o.get("used",false):continue
 		var i:=cell(o.pos)
-		if Vector2(o.pos.x-layout.boss.x,o.pos.z-layout.boss.z).length()<11.5:
+		if Vector2(o.pos.x-layout.boss.x,o.pos.z-layout.boss.z).length()<ARENA+1.2:
 			o.pos=_outside(o.pos,true)
 		elif i>=0 and i<h.size() and not rock[i] and water[i]<=0.:
 			o.pos.y=h[i]

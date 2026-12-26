@@ -39,6 +39,9 @@ func bake(layout:Dictionary,stone:ShaderMaterial,water:ShaderMaterial):
 				"mine":
 					for ob in Plan.shapes(item):_dot(ob[0],ob[1]*2.,0.,0.,.86)
 					continue
+				"coral","tube","fern","star","stone":
+					_dot(item.pos,s*(.69 if item.kind=="coral" else .51),0.,0.,.73)
+					continue
 				_:continue
 			var r:=1.26*s
 			if item.kind=="mushroom":r*=.71
@@ -50,5 +53,6 @@ func bake(layout:Dictionary,stone:ShaderMaterial,water:ShaderMaterial):
 	var atlas:=ImageTexture.create_from_image(stamp)
 	for mat in [stone,water]:
 		mat.set_shader_parameter("reflection_map",atlas)
-	stone.set_shader_parameter("mineral_relief",load("res://assets/amethyst/normal.png"))
-	stone.set_shader_parameter("mineral_color",load("res://assets/amethyst/albedo.png"))
+	stone.set_shader_parameter("mineral_relief",load("res://assets/amethyst/v002/normal.png"))
+	water.set_shader_parameter("floor_detail",load("res://assets/amethyst/v002/albedo.png"))
+	stone.set_shader_parameter("mineral_color",load("res://assets/amethyst/v002/albedo.png"))

@@ -40,7 +40,7 @@ func populate(p:Plan,layout:Dictionary)->bool:
 	if spawns.size()!=Roster.ROWS.size()+Outer.PATROL.size():return false
 	layout.spawns=spawns
 	layout.procession=1
-	layout.arena_radius=8.6
+	layout.arena_radius=preload("res://scripts/world/boss_arena.gd").CRIMSON
 	layout.crimson_exit=_portal_site()
 	return layout.crimson_exit.is_finite()
 
@@ -78,7 +78,7 @@ func _find(id:int,focus:Vector2,outside:=false)->Vector3:
 				if outside!=bool(plan.outer.mask[i]):continue
 				if plan.blocked[i] or plan.solid[i] or plan.road[i]==255:continue
 				var q:=Plan.point(i)
-				if q.length()<(6.6 if wet else 9.) or q.distance_to(plan.summit)<13.:continue
+				if q.length()<(6.6 if wet else 9.) or q.distance_to(plan.summit)<preload("res://scripts/world/boss_arena.gd").CRIMSON+2.:continue
 				var y:float=plan.height[i]
 				if wet:
 					if plan.water[i]<=0. or plan.water[i]>1.3:continue

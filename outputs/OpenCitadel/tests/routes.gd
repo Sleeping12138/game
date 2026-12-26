@@ -27,7 +27,6 @@ var temp: String
 var skill_count = 0
 var ult_count = 0
 var jumps = 0
-var sprint_branch:=false
 var frames = 0
 var hits = {}
 var faults := 0
@@ -90,19 +89,10 @@ func snapshot():
 func step(v:Vector3=V, attack:bool=false, jump:bool=false, skill:int=-1, ult:bool=false):
 	await physics_frame
 	frames += 1
-	if sprint_branch and v.length_squared()>.001 and pad.active("move"):
-		pad.advance(DT)
-		pad.presses.clear()
-		for finger in [1,2,3,4]: pad.release(finger)
-		pad.drag(0,pad.view_xy(v)*70.)
-	else:
-		pad.clear()
-		if v.length_squared()>.001:
-			pad.touch(0,"move",Vector2.ZERO)
-			pad.drag(0,pad.view_xy(v)*70.)
-			if sprint_branch:
-				pad.drag(0,Vector2.ZERO)
-				pad.drag(0,pad.view_xy(v)*70.)
+	pad.clear()
+	if v.length_squared()>.001:
+		pad.touch(0,"move",Vector2.ZERO)
+		pad.drag(0,Vector2(v.dot(pad.RIGHT),-v.dot(pad.FORWARD))*70)
 	if attack: pad.touch(1,"attack",Vector2.ZERO)
 	if jump:
 		pad.touch(2,"jump",Vector2.ZERO)
@@ -111,44 +101,26 @@ func step(v:Vector3=V, attack:bool=false, jump:bool=false, skill:int=-1, ult:boo
 	if ult: pad.touch(4,"ult",Vector2.ZERO)
 	run.tick(DT)
 	var delta = pad.move()
-	var slot = -1
-	for i in Run.Def.MAX_SKILLS:
-		if pad.presses.has("s"+str(i+1)): slot=i
-	var previous = combat.arts.serial
-	var casting = combat.prepare_skill(DT,slot,pad.presses.has("ult"),delta,pad.presses.has("attack"))
-	if combat.arts.serial != previous:
-		if combat.arts.id==combat.Arts.B.U: ult_count += 1
-		else: skill_count += 1
-	if not casting:
-		if sprint_branch:
-			combat.warrior.drive(DT,pad,run.stats().speed,run.double_jump(),true)
-		else:
-			player.move_step(DT,delta,pad.presses.has("jump"),run.stats().speed,run.double_jump())
+	player.move_step(DT,delta,pad.presses.has("jump"),run.stats().speed,run.double_jump())
 	world.tick(DT,player)
 	d.pos = player.position
 	d.face = player.face
+	var slot = -1
+	for i in 3:
+		if pad.presses.has("s"+str(i+1)): slot=i
 	combat.tick(DT,pad.active("attack"),slot,pad.presses.has("ult"))
 	d.pos = player.position
-	if not combat.warrior:player.pose(DT,delta.length_squared()>.01,combat.swing,d.ult>0)
+	player.pose(DT,delta.length_squared()>.01,combat.swing,d.ult>0)
 	while d.pending>0 and d.hp>0:
 		check(run.choose("atk"),"升级选择")
 		note("升级至 %d，选攻击" % d.level)
 
 func walk(dest:Vector3, radius:float=.17, hold:bool=false, limit:int=1600) -> bool:
-	var mark: Vector3 = player.position
-	var stuck := 0
 	for i in limit:
 		var diff = combat.flat(dest-player.position)
 		if diff.length()<=radius and absf(player.position.y-dest.y)<1.65: return true
 		if d.hp<=0: return false
-		# A walkable grid corner may still catch the capsule on the uphill return.
-		var hop: bool = sprint_branch and player.is_on_floor() and stuck >= 8
-		await step(diff.normalized(),hold,hop)
-		if hop or combat.flat(mark-player.position).length() > .12:
-			mark=player.position
-			stuck=0
-		else:
-			stuck+=1
+		await step(diff.normalized(),hold)
 	return false
 
 func near(id:String) -> bool:
@@ -259,17 +231,11 @@ func direct():
 
 func branch():
 	print("--- 随机地图宝箱、技能与祭坛 ---")
-	# Run past the patrol watching the chest using the normal double-push.
-	sprint_branch=true
 	temp += "_branch"
 	await start(BRANCH_SEED)
 	check(await journey(d.objects.oath_1.pos),"抵达宝箱")
 	check(near("oath_1") and run.open_chest("oath_1"),"开宝箱")
-	# With no known move the original upgrade-book roll pays out as coins.
-	check(d.gold>=run.SKILLS.wave.price and d.skills.is_empty(),"空技能池的书折为金币")
-	check(await journey(d.objects.master.pos),"返回出发点拜师")
-	var budget:int=d.gold
-	check(near("master") and run.study("wave") and d.gold==budget-run.SKILLS.wave.price,"大师传授裂地斩")
+	await pickup("wave")
 	check(not d.skills.is_empty() and d.skills[0].level==1,"学习裂地斩")
 	snapshot()
 	var before = d.pos
@@ -277,15 +243,7 @@ func branch():
 	await start(BRANCH_SEED,true)
 	check(before==d.pos and d.gold==coins and d.objects.oath_1.used and not d.skills.is_empty() and d.skills[0].id=="wave","实景恢复")
 	await step(V,false,false,0)
-	check(skill_count==1 and combat.arts.id==6 and d.skills[0].cd>0,"实景释放裂地斩")
-	for i in 66: await step()
-	check(combat.arts.id==0, "裂地斩收势")
-	# The lesson costs 80 coins. Break the roadside barrel to fund the offering.
-	var barrel: Dictionary = d.objects.barrel_48
-	check(await journey(barrel.pos),"抵达路边木桶")
-	await step(combat.flat(barrel.pos-player.position).normalized(),true)
-	for i in 30: await step()
-	check(barrel.used and d.gold>coins,"普攻击碎木桶获得献祭费")
+	check(skill_count==1 and d.skills[0].cd>0,"实景释放裂地斩")
 	check(await journey(d.objects.altar.pos),"抵达祭坛")
 	if near("altar"):
 		run.offer("altar")

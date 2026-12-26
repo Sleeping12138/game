@@ -1,5 +1,6 @@
 extends RefCounted
 ## The save holds all mutable records. Scene references never enter the snapshot.
+const Tactics=preload("res://scripts/combat/tactics.gd")
 const CaveGear=preload("res://scripts/combat/cave_effects.gd")
 const Stats=preload("res://data/enemies.gd")
 const Timing=preload("res://data/forest_actions.gd")
@@ -12,7 +13,7 @@ const Y=Vector3.UP
 const Z=Vector3.BACK
 const ZERO=Vector3.ZERO
 const EPS=.00001
-const EDGE=8.8
+const EDGE=preload("res://scripts/world/boss_arena.gd").FOREST
 const STEP=.18
 const FLIERS=["giant_hornet","cursed_raven"]
 # Per-type overrides for the fourth cut. Generics share the lab values.
@@ -144,6 +145,7 @@ func despawn_young(e:Dictionary):
 		if baby.owner==e.id and not baby.dead:
 			baby.erase("v3_air")
 			c.cc.release(baby)
+			c.homeward.clear(baby)
 			baby.dead=true
 			baby.aggro=false
 			remove_casts(baby)
@@ -154,6 +156,7 @@ func spore_cloud(at:Vector3):
 	s.spores.append({"center":ground(at),"left":3.5})
 
 func on_death(e:Dictionary):
+	Tactics.reset(e)
 	c.cc.release(e)
 	e.erase("v3_air")
 	remove_casts(e)
@@ -183,6 +186,8 @@ func _land_enemy(e:Dictionary):
 	sync_air_shape(e)
 
 func disengage(e:Dictionary):
+	Tactics.reset(e)
+	var flight:=active(e)
 	_land_enemy(e)
 	c.cc.release(e,true)
 	remove_casts(e)
@@ -202,8 +207,14 @@ func disengage(e:Dictionary):
 	e.wind=0.
 	e.strike=0.
 	e.recoil=ZERO
-	e.pos=e.home
-	if c.actors.has(e.id): c.actors[e.id].body.position=e.home
+	c.homeward.begin(e)
+	# These attacks move the body itself above the navigation surface.
+	# A cancelled leap must land before normal step-height checks resume.
+	if e.has("homeward") and flight.get("id",0) in [1,4,17,20,51]:
+		var below:=ground(e.pos)
+		if not dry(below):below=ground(flight.origin)
+		if dry(below) and not below.is_equal_approx(e.pos):
+			e.homeward_landing=below
 	if c.trails: c.trails.forget(e.id)
 
 func close_field():
@@ -265,7 +276,7 @@ func _conditions(dt:float):
 				var dealt:float=CaveGear.incoming(c, 2., "poison")
 				if dealt>0.:
 					s.cause="poison"
-					c.fx.damage(hero.global_position+Y*1.75,dealt,Color("c3ed60"))
+					c.fx.received(hero.global_position+Y*1.75,dealt,Color("c3ed60"))
 					c.feedback.emit("hurt")
 		if s.poison==0 or s.poison_age>=6.-EPS:
 			s.poison=0
@@ -324,6 +335,7 @@ func hit_hero(a:Dictionary,e:Dictionary,slot:=0):
 	if not nightmare_hit(e,action,raw,axis): return
 	a.hits[slot]=true
 	a.hit=true
+	if action!=14:c.accents.landed(c.accents.forest_key(action),hero.global_position,axis)
 	if d.get("nightmare",false) and not d.locked: s.next_field_hit=d.elapsed+.20
 	if not armored and action==37 and slot==1 and e.phase==1 and d.get("nightmare",false):
 		s.knock=axis.normalized()*5.
@@ -341,6 +353,7 @@ func hit_hero(a:Dictionary,e:Dictionary,slot:=0):
 		s.marked_at=ground(hero.global_position)
 
 func interrupt(e:Dictionary,seconds:float):
+	Tactics.reset(e)
 	var a:=active(e)
 	if not a.is_empty() and not (a.released and a.id in [25,26,31,49]):
 		a.broken=0.

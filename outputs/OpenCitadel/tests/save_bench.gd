@@ -31,7 +31,7 @@ func _initialize() -> void:
 	var reader: Array[float] = []
 	var success := true
 	for i in range(-5,samples):
-		r.d.hp=r.d.base.hp-20 + i%10
+		r.d.hp=80 + i%10
 		r.d.elapsed += 0.5
 		var start = Time.get_ticks_usec()
 		success = r.save() and success

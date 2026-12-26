@@ -2,7 +2,7 @@
 
 Godot 4.8 stable · GL Compatibility · 布局 v7
 
-![幽暗森林，种子 1436887809 的林间空地](../../Docs/Screenshots/OpenCitadel-forest-clearing.webp)
+[母版和复测步骤](../../Art/environment/moonwood/v002/README.md)
 
 [早期过河实录](../../Docs/Screenshots/WaterGame/water-in-game.mp4) · [接入与验收记录](systems/water/GAME_INTEGRATION.md) · [独立预览与参数](preview/water/README.md)
 
@@ -18,9 +18,12 @@ Godot 4.8 stable · GL Compatibility · 布局 v7
 | 近处草簇比例 | 37% | 67% | 100% |
 | 开始降低草密度的距离 | 8 m | 12 m | 16 m |
 | 草地风动步数 / 秒 | 8 | 12 | 16 |
-| 树木近景半径 | 6.5 m | 10 m | 15 m |
+| 单株近景半径 | 5 m | 7 m | 11 m |
+| 单株中景外缘 | 11 m | 15 m | 21.5 m |
+| 林群近景半径 | 3.8 m | 5.7 m | 8.9 m |
+| 林群中景外缘 | 10 m | 13.2 m | 18.8 m |
 | 近景单株额外嫩梢簇数 | 6 | 12 | 20 |
-| 单株近景三角形数 | 256 | 274 | 298 |
+| 单株近景三角面，含嫩梢 | 2,958 | 2,976 | 3,000 |
 | 活跃浮木上限 | 1 | 3 | 5 |
 | 单件采样点 | 1 | 4 | 4 |
 | 16 米局部水面模拟 | 关闭 | 64²，15 Hz | 96²，30 Hz |
@@ -30,9 +33,9 @@ Godot 4.8 stable · GL Compatibility · 布局 v7
 
 ## 幽暗森林光照
 
-正式森林和水体样地共用 [view.gd 的森林光照](scripts/view.gd)。「月色林地」使用主光 #A8D4FA，能量 0.387。环境光 #819ADB，能量 0.218。背景为 #3C576D。高档开启正交实时阴影，不透明度 0.72。标题画面保留原有暖光。
+第一层的 [view.gd](scripts/view.gd) 以月色林地的基础光照为起点。山地正式场景使用主光 #A4E3FF，能量 0.426，环境光 #769DC9，能量 0.19。高档开启正交实时阴影，不透明度 0.82。背景为 #3C576D。标题保留原有暖光。光斑随世界位置和时钟变化，铁匠炉、桥头火盆和商灯提供近景暖光。
 
-正式山地的透视镜头距离 60 米，深度雾为 #4A748A，密度 0.78，范围为 62.6 到 92 米。独立水体样地使用 #365670，密度 0.42，镜头距离 28.72 米，雾区为 29 到 51 米。改变视角时雾区相对于取景中心保持一致。[调整前的木桥](../../Docs/Screenshots/WaterGame/river.png) · [月色林地原视角](../../Docs/Screenshots/WaterGame/moonlit-bridge.png) · [高树新视角](../../Docs/Screenshots/OpenCitadel-canopy-bridge.jpg)
+正式山地的透视镜头距离 60 米，深度雾为 #134461，密度 0.904，范围为 60.59 到 82.91 米。独立水体样地使用 #365670，密度 0.42，镜头距离 28.72 米，雾区为 29 到 51 米。改变视角时雾区相对于取景中心保持一致。[调整前的木桥](../../Docs/Screenshots/WaterGame/river.png) · [月色林地原视角](../../Docs/Screenshots/WaterGame/moonlit-bridge.png) · 高树新视角
 
 ## 单独运行与调试
 
@@ -61,7 +64,8 @@ godot --path . scenes/tests/environment/environment.tscn
 - **林下植被**　[understory.gd](scripts/world/understory.gd) 按地块种子和实际地表高度铺设蕨类、菌菇、树根、岸边植被、碎石路和倒木。桥头、交互点和战斗空地预留空间。装饰不生成碰撞，草地留空范围只存在于渲染层。
 - **草地**　[grass.tres](assets/environment/grass/grass.tres) 中 `height` 默认 0.41，`tint` 控制整体颜色，`moss / heath / ash / ruin` 分别为各地貌颜色。`wind_speed` 默认 1，`wind_strength` 默认 0.55，`foot_radius` 默认 1.12。`quantised` 开启阶梯动画。`grass.density` 在 0 到 1 之间缩放整体数量。生产默认值、每地块 306 个候选点及分档参数见 [grass.gd](scripts/environment/grass.gd)。`grass.set_debug(0…3)` 同步地表调试模式。
 - **云影**　[grass_clouds.gdshaderinc](shaders/environment/grass_clouds.gdshaderinc) 的 `cloud_light` 用同一世界 XZ、存档时钟和地图相位，8 步每秒，亮度范围 0.76 至 1。地面、草叶和水面共享此投影，中高档云杉也接收云影。低档减少一层风噪声并关闭树上的云影。树下保留合批暗色底影，高档还会投射单株和成片云杉的实时阴影。
-- **树木**　[单株场景](scenes/environment/tree.tscn) 可直接实例化，独立使用时会自行驱动风。原野单株和成片树林共用 [近景云杉](assets/environment/trees/spruce.glb)、[远景云杉](assets/environment/trees/spruce_far.glb) 和 [128 × 128 图集](assets/environment/trees/spruce.png)。树干位于图集右下角，另外三格是沿中线下折的针叶枝片。树冠使用双面绘制和 0.45 透明度裁剪。两档原始网格高 4.5 米，加载时抬升为 8.94205 米。保留原种植比例，高度参数仍乘以 `PLANTING_SCALE`（1.55），不改变树位和碰撞。[主体材质](assets/environment/trees/tree.tres) 调 `tint / gain / sky_fill`，[针叶材质](assets/environment/trees/tree_sprigs.tres) 调 `jade / honey / sway_angle`。两材质同时改 `wind_speed / wind_strength`。风摆 12 步每秒，三档光照阈值在 [tree_style.gdshaderinc](shaders/environment/tree_style.gdshaderinc)。[trees.gd](scripts/environment/trees.gd) 管距离，[tree_instance.gd](scripts/environment/tree_instance.gd) 在枝条中线上放置嫩梢。云杉源文件与生成脚本位于本机 `Art/environment/trees/v002/`。旧版山松与 GLB 导入流程见 [stylized-dungeon-trees](../../.agents/skills/stylized-dungeon-trees/SKILL.md)。
+- **树木**　[单株场景](scenes/environment/tree.tscn) 与 [林群](scripts/environment/trees.gd) 共用 [近](moon/spruce_near.glb)、[中](moon/spruce_mid.glb)、[远](moon/spruce_far.glb) 三档和 [林地材质](moon/wood.tres)。三档主体各为 2,940、1,072、214 个三角面，单株近景由 [tree_instance.gd](scripts/environment/tree_instance.gd) 增加嫩梢。原树种植比例 1.55，保持原有位置与树干碰撞。密林收窄枝展，主要地标周围在种植时调整树高。上表列出桌面入档阈值，退出档位略有余量。移动端树木与小物最高使用中档预算，林群直接使用中远两档，独立松树保留近景枝梢。树与柱均保持实体外观。
+- **岸线与建筑**　[场景资源调度](moon/bank.gd) 复用渡口 v002 的八套模型。高档近岸水面最多接收 18 个桥柱或岸石波纹中心，移动与中低档最多 10 个。木桥踏面、商人、铁匠、武师和鹿神战区继续引用实际游戏坐标。原木排的浮力组件在第一层承载漂枝。模型细目见 分档清单。
 - **水面**　v7 原野读取 [dark_forest_water.tres](systems/water/presets/dark_forest_water.tres)，可改颜色、透明度、波浪、流动、泡沫、反射、冲击和模拟预算。「月色林地」反射强度为 0.45。水色和泡沫色已写入预设，近处水面与远景共用同一套水色。原野从游戏设置读取画质，使用每格真实静水位。建议在正式地图保持 Height Offset 为 0，偏移只影响外观。缺少分层河床的早期存档和独立预览 F1 原水体仍用 [water_material.tres](assets/environment/water/water_material.tres)。
 - **浮力**　[water_mesh.gd](scripts/world/water_mesh.gd) 提供 `calc_water_height(world_position)` 与 `active_buoys()`。查询要求已确认水域、同一基础水位和世界整数米网格。木桥下默认水位 −0.52 米，河段和湖泊有独立高度。CPU 按新水面顶点和三角形插值求常规波高，局部 GPU 涟漪和喷溅不回写浮力或判定。[water_buoy.gd](scripts/environment/water_buoy.gd) 以浸没量、重力、阻尼和力矩驱动木排上下起伏与俯仰、横摇。水平位置固定，无碰撞，角色可直接穿过。低档改为单点升沉。木排位姿不写入存档，加载时按当前水位初始化。
 

@@ -1,5 +1,5 @@
 shader_type spatial;
-render_mode unshaded, cull_disabled;
+render_mode cull_disabled;
 
 uniform vec3 player;
 uniform float elapsed;
@@ -65,5 +65,14 @@ void fragment(){
 	}else{
 		ink*=.95+.10*sin(elapsed*7.+UV.y)+.055*sin(19.*elapsed+local.z*3.);
 	}
-	ALBEDO=OUTPUT_IS_SRGB?ink:pow(ink,vec3(2.2));
+	// Local bounce, lamp colors and animated heat remain visible in shadow.
+	
+	vec3 painted = OUTPUT_IS_SRGB?ink:pow(ink,vec3(2.2));
+	float radiance_keep = smoothstep(.58,1.04,max(painted.r,max(painted.g,painted.b)));
+	ALBEDO=painted*.74*(1.-.51*radiance_keep);
+	EMISSION=painted*mix(.49,.89,radiance_keep);
+	ROUGHNESS=.68;
+	METALLIC=0.;
+	AO=1.;
+	SPECULAR=.26;
 }

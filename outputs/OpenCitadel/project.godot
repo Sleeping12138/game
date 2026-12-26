@@ -36,3 +36,12 @@ renderer/rendering_method.mobile="gl_compatibility"
 textures/default_filters/use_nearest_mipmap_filter=false
 environment/defaults/default_clear_color=Color(0.035,0.046,0.08,1)
 textures/vram_compression/import_etc2_astc=true
+
+[editor_plugins]
+
+enabled=PackedStringArray("res://addons/sparkle_lite/plugin.cfg", "res://addons/maneki_vfx/plugin.cfg", "res://addons/effekseer/plugin.cfg")
+
+[autoload]
+
+SparkleLitePresets="*res://addons/sparkle_lite/presets/feedback_presets_autoload_lite.gd"
+ManekiVfx="*res://addons/maneki_vfx/maneki_vfx.gd"

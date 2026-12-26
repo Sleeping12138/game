@@ -74,13 +74,19 @@ var _flames: Array = []
 func trial():
 	Castle.trial(self)
 
+static func prepare_azure_combat(state:Dictionary)->bool:
+	return _mine(state,true)
+
 static func prepare_azure(state:Dictionary)->bool:
+	return _mine(state,state.has("forest_clear"))
+
+static func _mine(state:Dictionary,encounters:bool)->bool:
 	var plan:=CavernPlan.new()
 	var layout:=plan.generate(state.seed+65537)
 	if layout.is_empty(): return false
 	# Build and validate the whole destination before committing a descent.
 	# The map-only preview has its own save directory and no forest_clear.
-	if state.has("forest_clear") and not CavernPopulation.populate(layout,state.seed+65537,state.get("nightmare",false),plan.objects):
+	if encounters and not CavernPopulation.populate(layout,state.seed+65537,state.get("nightmare",false),plan.objects):
 		return false
 	state.layout=layout
 	state.objects=plan.objects
@@ -119,8 +125,10 @@ static func combat_ready(floor_no:int)->bool:
 		scripts=["res://scripts/combat/ember/runtime.gd"]
 	elif floor_no==4:
 		scripts=["res://scripts/combat/crimson/rules.gd","res://scripts/combat/crimson/actor.gd"]
+		var detail=load("res://scripts/combat/crimson/court_detail.gd")
+		if not detail or not detail.can_instantiate():return false
 		for row in preload("res://scripts/combat/crimson/roster.gd").ROWS.values():
-			if not ResourceLoader.exists("res://assets/monsters/crimson/%s.glb"%row.model):return false
+			if not detail.available(row.model):return false
 	for path in scripts:
 		if not ResourceLoader.exists(path):return false
 		var runtime:=load(path) as Script
@@ -198,9 +206,10 @@ func is_terraced()->bool:
 func is_azure()->bool:
 	return d.get("layout",{}).get("biome","")=="azure"
 
-func setup(state, camera: Camera3D = null, observer: CharacterBody3D = null):
+func setup(state, camera: Camera3D = null, observer: CharacterBody3D = null, draft: Dictionary = {}):
 	run = state
 	d = state.d
+	preload("res://scripts/world/boss_arena.gd").upgrade(d)
 	if d.get("floor",1)==2 and d.layout.is_empty():
 		if not prepare_azure(d): return
 	if d.get("floor",1)==4 and d.layout.is_empty():
@@ -223,9 +232,13 @@ func setup(state, camera: Camera3D = null, observer: CharacterBody3D = null):
 		if not upgrade_azure(d):return
 		_landscape=CavernPaint.new(Quality.read(run.settings),d.layout,self)
 	elif d.layout.is_empty():
-		var plan = Plan.new()
-		d.layout = plan.generate(d.seed+(d.get("floor",1)-1)*65537,null,d.get("nightmare",false),d.get("floor",1)==1)
-		d.objects = plan.objects
+		if draft.is_empty():
+			var plan = Plan.new()
+			d.layout = plan.generate(d.seed+(d.get("floor",1)-1)*65537,null,d.get("nightmare",false),d.get("floor",1)==1)
+			d.objects = plan.objects
+		else:
+			d.layout = draft.layout
+			d.objects = draft.objects
 		d.pos = d.layout.spawn
 		d.safe_pos = d.pos
 		d.face = Vector3(-1,0,1).normalized()
@@ -252,6 +265,24 @@ func setup(state, camera: Camera3D = null, observer: CharacterBody3D = null):
 		Plan.Statues.restore(d)
 		_landscape=preload("res://scripts/world/field_paint.gd").new(d.layout.tiles[0].phase,Quality.read(run.settings))
 		_landscape.shrine=d.layout.boss
+		_landscape.plane.material.set_shader_parameter("shrine",Vector2(d.layout.boss.x,d.layout.boss.z))
+		_landscape.plane.material.set_shader_parameter("shrine_scale",preload("res://scripts/world/boss_arena.gd").SCALE)
+		_landscape.trees.landmarks.append(d.layout.spawn)
+		_landscape.trees.landmarks.append(d.layout.spawn+Vector3(-2.7,0,-1.35))
+		_landscape.trees.landmarks.append(d.layout.boss)
+		for landmark in d.objects.values():
+			if landmark.kind in ["forge","shop","master","altar","angel"]:_landscape.trees.landmarks.append(landmark.pos)
+		for site in ["basin","trailhead"]:
+			if d.layout.has(site):_landscape.trees.landmarks.append(d.layout[site])
+		for crossing in d.layout.tiles:
+			if crossing.kind in ["high","platform","bridge","hidden"]:
+				_landscape.trees.landmarks.append(crossing.pos)
+		for tile in d.layout.tiles:
+			if tile.has("deck"):
+				var anchor=tile.deck.get_center()
+				_landscape.trees.landmarks.append(Vector3(anchor.x,0,anchor.y))
+				_landscape.plane.material.set_shader_parameter("ford",anchor)
+				break
 		if d.layout.has("terrain"):
 			_landscape.understory.prepare(d.layout,d.objects)
 			for garden in _landscape.understory.gardens.values():
@@ -275,6 +306,9 @@ func setup(state, camera: Camera3D = null, observer: CharacterBody3D = null):
 		water_renderer.setup(d.layout.tiles,camera,ForestWater,PackedVector3Array(),_tier)
 		water_renderer.surface.set_shader_parameter("moonwood",true)
 		_landscape.water.renderer=water_renderer
+		_landscape.moon.stream=water_renderer
+		water_renderer.surface.set_shader_parameter("reduced",_landscape.moon.mobile)
+		water_renderer.surface.render_priority=-4
 		water_renderer.track(observer)
 		var soil: ShaderMaterial = _landscape.plane.material
 		soil.set_shader_parameter("distant_shallow",ForestWater.shallow_color)
@@ -438,6 +472,8 @@ func _build(node,t,mode,stage=false):
 		_landscape.build(node,t,mode)
 		if water_renderer and mode!=Castle.Build.COLLISION: _exclude_ground(node)
 		return Callable()
+	if t.kind=="platform" and _landscape and not is_terraced() and d.floor==1 and mode!=Castle.Build.COLLISION:
+		_landscape.jump_carving(node,t)
 	return Castle.build(node,t,mode,stage)
 
 func _paint(t: Dictionary, stage := false):

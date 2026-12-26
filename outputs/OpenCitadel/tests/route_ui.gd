@@ -22,7 +22,7 @@ func step(v:Vector3=V, attack:bool=false, jump:bool=false, skill:int=-1, ult:boo
 	pad.clear()
 	if v.length_squared()>.001:
 		pad.touch(0,"move",Vector2.ZERO)
-		pad.drag(0,pad.view_xy(v)*70)
+		pad.drag(0,Vector2(v.dot(pad.RIGHT),-v.dot(pad.FORWARD))*70)
 	if attack: pad.touch(1,"attack",Vector2.ZERO)
 	if jump:
 		pad.touch(2,"jump",Vector2.ZERO)
@@ -60,10 +60,9 @@ func test():
 	await capture("portal")
 	await process_frame
 	app.action("portal")
-	check(app.page()=="" and app.live and run.can_continue() and run.d.floor==2,"换层后可续玩")
-	check(run.profile.history.is_empty() and run.d.kills==1 and run.d.forest_clear.kills==1,"只击败鹿神，换层不提前结算")
-	check(run.d.layout.get("biome")=="azure" and run.d.enemies.has("abyss_boss") and not run.d.enemies.has("morgas"),"进入紫晶矿渊")
-	await capture("azure")
+	check(app.page()=="result" and app.outcome=="portal" and not app.live and not run.can_continue(),"结算界面禁用续玩")
+	check(run.profile.history[0].boss_dead and run.profile.history[0].kills==1,"战绩记录仅击败鹿神")
+	await capture("won")
 	await process_frame
 	await process_frame
 	print("App route: ",frames," physics steps, ",snappedf(d.elapsed,.01)," seconds, hits ",hits," ult ",ult_count," HP ",roundi(d.hp)," failures ",faults)

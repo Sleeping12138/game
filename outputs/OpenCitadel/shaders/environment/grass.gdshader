@@ -80,6 +80,7 @@ void vertex() {
 	float light_level = cloud_light(origin.xz, elapsed, phase);
 	pigment = leaf * tint.rgb * mix(0.83, 1.1, seed) * light_level;
 	pigment *= mix(vec3(.67,.78,.96),vec3(1.11,1.05,.85),smoothstep(.12,.92,UV.y+seed*.17));
+	pigment*=vec3(.69,.739,.82);
 	pigment *= .85 + .22 * UV.x;
 	pigment *= mix(.77,1.16,smoothstep(.4,.74,cloud_field(floor(origin.xz*5.)*.074)));
 	inspection = vec3(gust, crush, light_level);
@@ -91,7 +92,7 @@ void fragment() {
 	// Quantise root, blade and fresh tip without a lighting pass per torch.
 	float step_light = 0.58 + 0.41 * step(0.26, UV.y) + 0.18 * step(0.79, UV.y);
 	ALBEDO = pigment * step_light + vec3(0.075,0.036,0.0) * step(0.79, UV.y);
-	EMISSION=ALBEDO*vec3(.115,.12,.075)*smoothstep(.0,.75,UV.y);
+	EMISSION=vec3(.001,.029,.054)+ALBEDO*vec3(.09,.125,.101)*smoothstep(.0,.75,UV.y);
 	ROUGHNESS = 1.0;
 	if (debug_mode > 0) {
 		ALBEDO = vec3(0.0);

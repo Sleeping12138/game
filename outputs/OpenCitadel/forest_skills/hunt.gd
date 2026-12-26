@@ -93,9 +93,11 @@ func _archer(f, short_shot: bool) -> void:
 		for side: int in [-1, 1]:
 			var notch: Vector3 = f.rest("shield_socket", Vector3(.4, .555 + .405 * side, .17))
 			f.line(notch, nock, .017, f.alpha(IVORY, tension))
+			if not f.telegraphs: continue
 			var bead := notch.lerp(nock, smoothstep(.19, .86, progress))
 			f.glow(bead, .14, f.alpha(color, tension * .62))
 		_arrow(f, tip, aim, bank, color, smoothstep(.01, .28, progress))
+		if not f.telegraphs: return
 		f.glow(tip, .12 + tension * .23, f.alpha(color, tension * .8))
 		f.star(tip, .19 * sin(PI * smoothstep(.55, 1., progress)), IVORY)
 		return
@@ -259,10 +261,17 @@ func _rake(f) -> void:
 			var tip := base + Vector3(-.09, .135, .29) * light
 			f.shard(base, tip, light * .053, GOLD)
 			f.star(tip, light * .074, IVORY)
-	for j in range(-1, 2):
-		_cut(f, f.u - j * .013, 1.9 - absf(j) * .11, 110., .83 + .23 * j, .82,
-				.185, Color("ff7449"), Color("b72d47"))
-	_impact(f, f.target + UP * .86, f.u - .09, Color("ff8545"))
+	f.rake.sample(f)
+	# Short chips pull off the three edges, even on a miss.
+	for i in f.count(16):
+		var u := .18 + .76 * fmod(i * .618, 1.)
+		var p: float = (f.u + .035 - .08 * u) / (.18 + .048 * (i % 5))
+		if p <= 0. or p >= 1.: continue
+		var origin: Vector3 = f.rake.path(u, i % 3 - 1)
+		var drift := SIDE * (.3 + .61 * u) + AHEAD * (.15 + .47 * sin(i * 4.))
+		var point := origin + drift * p + UP * p * (.95 * sin(i * 2.4) - .78 * p)
+		f.taper(point - drift * (.25 * (1. - p)), point, .006, .062 * (1. - p),
+			f.alpha(GOLD if i % 3 else Color("ff4527"), 1. - p * p))
 
 
 # 15 朽枝横抡

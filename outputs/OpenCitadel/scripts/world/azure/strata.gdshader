@@ -1,5 +1,5 @@
 shader_type spatial;
-render_mode unshaded,cull_disabled,world_vertex_coords,shadows_disabled;
+render_mode cull_disabled,world_vertex_coords;
 uniform vec3 player;
 uniform int quality=2;
 varying float depth;
@@ -30,5 +30,14 @@ void fragment(){
 	float noise=fract(dot(fract(pixel*vec3(.207,.632,.461)),vec3(1.17,1.6,.76)));
 	float line=fract(location.y*.84+dot(location.xz,vec2(.14,-.076))+.061*noise);
 	vec3 col=ink*(.77+.29*noise+.06*line+.07*sin(location.y*5.))*(.54+.44*(1.-smoothstep(6.,25.,depth)));
-	ALBEDO=OUTPUT_IS_SRGB?col:pow(col,vec3(2.2));
+	// Local bounce, lamp colors and animated heat remain visible in shadow.
+	
+	vec3 painted = OUTPUT_IS_SRGB?col:pow(col,vec3(2.2));
+	float radiance_keep = smoothstep(.58,1.04,max(painted.r,max(painted.g,painted.b)));
+	ALBEDO=painted*.74*(1.-.51*radiance_keep);
+	EMISSION=painted*mix(.49,.89,radiance_keep);
+	ROUGHNESS=.68;
+	METALLIC=0.;
+	AO=1.;
+	SPECULAR=.26;
 }

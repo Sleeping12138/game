@@ -1,8 +1,9 @@
 extends "res://scripts/world/terraced_plan.gd"
 ## Firebird court, furnace district and foundry. All coordinates in metres.
 ## A hazard occupies a whole sample, even where the hot surface is recessed.
-const MAGMA:=-.76
-const BED:=-1.65
+const Arena=preload("res://scripts/world/boss_arena.gd")
+const MAGMA:=Arena.MAGMA
+const BED:=Arena.BED
 const FACING:=Vector3(-.44,0,.89799777)
 const GATE:=Vector2(0,9)
 const BRAZIERS:=[Vector2(5.82,8.45),Vector2(10.4,8.45),Vector2(-4.6,8.45),Vector2(-8.2,8.45)]
@@ -56,7 +57,7 @@ func _paths():
 		_pad(p,5.1)
 	summit=hubs.foundry
 	_carve(summit,16.)
-	_pad(summit,9.)
+	_pad(summit,Arena.EMBER+.9)
 	_avenue(Vector2(0,-14),hubs.master)
 	_avenue(Vector2(-12,0),hubs.forge)
 	_avenue(Vector2(14,-7),hubs.shop)
@@ -114,8 +115,8 @@ func _court(i:int,p:Vector2):
 	if z< -8. and x>4.:
 		height[i]=STEP*minf(floorf(-z)-8.,5.)
 
-const R:=Vector2(-.70710678,-.70710678)
-const T:=Vector2(.70710678,-.70710678)
+const R:=Arena.FORGE_RIGHT
+const T:=Arena.FORGE_NEAR
 func _pad_area(i:int,h:float,trail:=0):
 	solid[i]=0
 	height[i]=h
@@ -141,17 +142,17 @@ func _cut_channels():
 				var keep:=track>0
 				match site:
 					"foundry":
-						if len<=9.2:_pad_area(i,1.82,0)
-						elif len<=13.9:
+						if len<=Arena.EMBER_LIP:_pad_area(i,Arena.EMBER_HEIGHT,0)
+						elif len<=Arena.EMBER_MOAT:
 							# Two intact spokes. The north side feeds the casting head.
-							if v>0. and (absf(u+.52*v)<2.85 or absf(u-.64*v)<2.85):
-								_pad_area(i,1.82,255)
+							if Arena.ember_bridge(q):
+								_pad_area(i,Arena.EMBER_HEIGHT-STEP,255)
 							else:
 								solid[i]=0
 								_lava(i)
-						elif len<17.6 and v>0.:
+						elif len<Arena.EMBER_MOAT+1.12 and v>0.:
 							_pad_area(i,1.3,166 if keep else 0)
-						elif v<=0. and len<16.6:
+						elif v<=0. and len<Arena.EMBER_MOAT+1.:
 							solid[i]=1
 							height[i]=7.8+floorf(noise.get_noise_2d(x,z)*4.)*.3
 							water[i]=0.
@@ -235,7 +236,7 @@ func _relief():
 					continue
 			var lift:=1.85+n*2.65+grain*.87+maxf(0.,5.-bank)*.48
 			if clear[i]:lift=1.04
-			if p.distance_to(summit)<10.:lift=2.34
+			if p.distance_to(summit)<Arena.EMBER+1.9:lift=2.34
 			if road[i]==255:lift=.78
 			height[i]=STEP*clampf(roundf(lift/STEP),0.,17.)
 	_cut_channels()
@@ -247,6 +248,15 @@ func _relief():
 				# A diagonal across two risers used to exceed auto-step height.
 				for j in [i-way,i-way*N,i-way*N+1,i-way*N-1]:
 					if water[j]==0.:height[i]=minf(height[i],height[j]+STEP)
+
+	# Mirror the apron correction used when opening a previous city.
+	var reach:=ceili(Arena.EMBER_APRON)
+	for z in range(-reach,reach+1):
+		for x in range(-reach,reach+1):
+			var q:=Vector2(x,z)
+			var i:=index(summit+q)
+			if not solid[i] and water[i]<=0.:
+				height[i]=maxf(height[i],Arena.ember_min_height(q.length()))
 
 func _sites():
 	for key:String in ["master","shop","forge","altar","cache_a","cache_b","cache_c"]:

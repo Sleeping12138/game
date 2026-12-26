@@ -13,6 +13,7 @@ var _trees: Array[Pine] = []
 var _quality := 1
 var handheld=OS.has_feature("mobile") or "--touch" in OS.get_cmdline_user_args()
 var _focus := Vector2.ZERO
+var moon
 var landmarks := PackedVector3Array()
 var _dirty := false
 # A grove shares one model and one draw call per parcel. Individual landmark
@@ -56,8 +57,13 @@ func build_grove(root:Node3D,t:Dictionary) -> void:
 	for j in places.size():
 		var scale:=rng.randf_range(.71,1.33) * PLANTING_SCALE
 		scale=_height_scale(t.pos+places[j],scale)
-		var shape:=Basis(Vector3.UP,rng.randf_range(0.,TAU)).scaled(Vector3.ONE*scale)
-		trees.set_instance_transform(j,Transform3D(lean(t.pos+places[j])*shape,places[j]))
+		# Keep the full stem and crown. In dense parcels pull in the
+		# spread of the needles, leaving room between neighbouring trees.
+		var spread:=.902 if places.size()>4 else 1.
+		var shape:=Basis(Vector3.UP,rng.randf_range(0.,TAU)).scaled(Vector3(spread,1.,spread)*scale)
+		var planted:=Transform3D(lean(t.pos+places[j])*shape,places[j])
+		trees.set_instance_transform(j,planted)
+		if moon:moon.boughs(planted)
 	var node:=MultiMeshInstance3D.new()
 	node.name="Pines"
 	node.multimesh=trees
@@ -78,7 +84,9 @@ func _update_groves():
 		var dst:=_focus.distance_to(_groves[id])
 		var inner:float=[3.8,5.7,8.9][_quality]+(1.4 if group.mesh==Pine.detailed else 0.)
 		var outer:float=[10.,13.2,18.8][_quality]+(1.8 if group.mesh!=Pine.distant else 0.)
-		var m:Mesh=Pine.detailed if dst<inner else (Pine.middle if dst<outer else Pine.distant)
+		# At the phone buffer's 270–360 lines, use the 55 primary fans for
+		# each whole grove. Individually planted hero trees keep their tips.
+		var m:Mesh=Pine.detailed if not handheld and dst<inner else (Pine.middle if dst<outer else Pine.distant)
 		if group.mesh!=m:group.mesh=m
 
 func _init(phase: float, quality: int = 1) -> void:
@@ -96,6 +104,7 @@ func build(root: Node3D, t: Dictionary, height: float) -> Node3D:
 	tree.rotation.y = deg_to_rad(float(int(t.get("seed", 0)) % 359))
 	tree.scale = Vector3.ONE * _height_scale(t.get("pos",Vector3.ZERO)+t.block,height/BASE_HEIGHT)
 	tree.basis=lean(t.get("pos",Vector3.ZERO)+t.block)*tree.basis
+	if moon:moon.boughs(tree.transform)
 	tree.configure(material, sprig_material, _quality)
 	root.add_child(tree)
 	_trees.append(tree)

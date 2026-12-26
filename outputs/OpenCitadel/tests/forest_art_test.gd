@@ -64,8 +64,8 @@ func mount(kind:String):
 	verify(model.bar.visible==(kind!="morgas") and is_equal_approx(model.bar.material_override.get_shader_parameter("fraction"),.38),kind+" hp")
 
 func make_cast(id:int)->Dictionary:
-	var a:=Book.profile(id if id!=39 else 8)
-	var kind:String=Book.MODELS[a.species] if id!=39 else "spiderling"
+	var a:=Book.profile(id if id<39 else 8)
+	var kind:String=Book.MODELS[a.species] if id<39 else "spiderling"
 	if id==39:
 		a.id=39
 		a.wind=.65
@@ -223,7 +223,7 @@ func run():
 			if Stats.TYPES[kind].rank==0: continue
 			var coat=c.actors[kind].model._coat
 			verify(coat.get_shader_parameter("hero")==c.player.global_position,kind+" tracks hero")
-	for id in range(1,Book.ROWS.size()): sample_cast(id)
+	for id in range(1,40): sample_cast(id)
 	terrain_and_phase()
 	for id in [25,26,28,31,35,38]:
 		var a:=make_cast(id)
@@ -246,5 +246,5 @@ func run():
 	c.state.web=0.
 	display.sync(c)
 	verify(display._hero.vertices==0,"status cleared")
-	print("FOREST ART models=22 + spiderling skills=56 + bite checks=%d frames=%d peak=%d failed=%d"%[checks,frames,peak,errors])
+	print("FOREST ART models=15 + spiderling skills=38 + bite checks=%d frames=%d peak=%d failed=%d"%[checks,frames,peak,errors])
 	quit(1 if errors else 0)

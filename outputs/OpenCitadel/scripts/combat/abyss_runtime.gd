@@ -1,6 +1,7 @@
 extends Node3D
 ## Adapter for live, streamed mine encounters. The run owns health, rewards,
 ## player actions and save data. The shared move books own the choreography.
+const Tactics=preload("res://scripts/combat/tactics.gd")
 const Stats=preload("res://data/enemies.gd")
 const Nightmare=preload("res://data/nightmare.gd")
 const Motion=preload("res://data/movement.gd")
@@ -18,6 +19,7 @@ const inspect_mode=false
 const dev_boxes=false
 const pad={"presses":{}}
 
+var art=preload("res://scripts/combat/abyss/appearance.gd").new()
 var c
 var d:Dictionary
 var player
@@ -43,6 +45,7 @@ func setup(combat):
 	world=Ground.new(c)
 	director=Director.new(self)
 	field=Field.new(self)
+	field.released=c.accents.mine_release
 	fx=Effects.new()
 	add_child(fx)
 	fx.setup(self)
@@ -87,6 +90,7 @@ func mount(e:Dictionary,u):
 	if id==23:facing=Vector3(.898794,0.,-.438371)
 	if facing.length_squared()<.1:facing=Vector3.BACK
 	u.top_level=true
+	u.art=art
 	u.start(id,token,Stats.stats(e.kind),e.pos,facing)
 	u.spawn=e.home
 	if id==22:u.shore=world.banks.get(u.spawn,Vector3.BACK)
@@ -138,6 +142,7 @@ func _publish(e:Dictionary,u):
 	e.enraged=u.enraged
 
 func _forget(e:Dictionary,u):
+	Tactics.reset(e)
 	field.clear(u)
 	u.a={}
 	u.trails.clear()
@@ -154,7 +159,7 @@ func _forget(e:Dictionary,u):
 	u.rear=0.
 	u.heat=0
 	u.beams=0
-	u.p=e.home
+	u.p=e.pos
 	u.rest(.83)
 	if u.serial==2:u.pose("roost",.58,false,"drop")
 	if u.serial==9 and not u.wake:u.set_mode("mimic")
@@ -341,6 +346,7 @@ func hit(e:Dictionary,before:float,heavy:bool):
 			if stage>u.phase:set_phase(u,stage)
 	if u.rank==0 and u.mode=="free" and u.serial not in [10,11] and not _shield(u,front):
 		u.stun=.266
+	if u.stun>0. or u.mode=="pose":Tactics.reset(e)
 	_publish(e,u)
 
 func fury(u):
@@ -359,6 +365,7 @@ func set_phase(u,stage:int):
 	field.clear(u)
 	u.trails.clear()
 	u.a={}
+	Tactics.reset(alive[u.uid])
 	u.phase=stage
 	u.next=0
 	u.pose("split" if stage==2 else "shed",1.69)
@@ -390,6 +397,7 @@ func incoming(z,raw:float,dir:Vector3)->bool:
 	var scaled:float=raw*(1.+Stats.LEVEL_STEP*(d.floor-1))
 	# Reuse original immunity, boss/nightmare scaling and skill debuffs.
 	if not c.rules.nightmare_hit(e,0,scaled,dir):return false
+	c.accents.landed(200+z.serial,hero(),dir)
 	if hard and not d.locked:c.state.next_field_hit=d.elapsed+.2
 	return true
 
@@ -456,15 +464,31 @@ func _controlled(e:Dictionary,u)->bool:
 	u.p=e.pos
 	u.lift=e.lift
 	u.hurt=maxf(0.,u.hurt-dt)
-	u.visible_pose("hit",clampf(1.-e.stun/.33,0.,1.),world)
+	var rebound:Dictionary=c.rebound_pose(e)
+	if not rebound.is_empty():u.visible_pose(rebound.clip,rebound.phase,world)
+	else:u.visible_pose("hit",clampf(1.-e.stun/.33,0.,1.),world)
 	return true
 
 func _tick(e:Dictionary,u):
 	e.clock+=dt
 	for key in ["stun","flash","weaken","wait"]:
 		e[key]=maxf(0.,e[key]-dt)
-	var alert:=_notice(e,u)
-	if _controlled(e,u):return
+	var alert:=false
+	if not e.has("homeward") or e.aggro:alert=_notice(e,u)
+	if _controlled(e,u):
+		Tactics.reset(e)
+		return
+	if c.homeward.step(c,e,dt):
+		u.life+=dt
+		u.hurt=maxf(0.,u.hurt-dt)
+		u.moving=world.length2(u.p,e.pos)>.000001
+		u.p=e.pos
+		u.face=e.face
+		u.walk=e.stride
+		var clip:String="walk" if u.moving else u.neutral()
+		if u.serial==11:clip="submerged"
+		u.visible_pose(clip,u.walk if u.moving else fposmod(u.life,1.),world)
+		return
 	if not alert:
 		director.idle(e,u,dt)
 		return
@@ -479,16 +503,32 @@ func _tick(e:Dictionary,u):
 		e.unreachable=e.unreachable+dt if dist>u.row[5] and not u.moving else 0.
 		if e.unreachable>3.25:disengage(e)
 
+# Screen occupancy affects only the detail of small ordinary enemies.
+func _crowded()->bool:
+	if not art.enabled or units.size()<8 or not is_inside_tree():return false
+	var camera:=get_viewport().get_camera_3d()
+	if not camera:return false
+	var count:=0
+	for actor in units:
+		if actor.rank!=0 or actor.dead or not actor.is_visible_in_tree():continue
+		if camera.is_position_in_frustum(actor.global_position+UP*actor.height*.5):
+			count+=1
+			if count>=8:return true
+	return false
+
 func advance(delta:float):
 	dt=delta
+	var crowded:=_crowded()
 	for e in c.near:
 		if e.dead or not by_id.has(e.id):continue
 		var u=by_id[e.id]
+		u.crowd=crowded and u.rank==0
 		_tick(e,u)
 		_publish(e,u)
 	_push_out()
 	_blocks()
 	field.step(dt)
+	c.accents.mine(field,units)
 	if d.hp<=0.:field.clear()
 	for u in falling.duplicate():
 		director.advance(u,dt)

@@ -1,6 +1,7 @@
 extends RefCounted
 var elapsed:=0.
 var turns:=1
+var flight:=0.
 var period:=.175
 var speed:=0.
 var prep:=.10
@@ -16,7 +17,7 @@ func plan(body:CharacterBody3D,attack):
 	var floor_hit=body.get_world_3d().direct_space_state.intersect_ray(query)
 	var h=maxf(0.,body.position.y-floor_hit.position.y) if floor_hit else 10.
 	var vy=body.velocity.y
-	var flight=(vy+sqrt(vy*vy+40.*h))/20.
+	flight=(vy+sqrt(vy*vy+40.*h))/20.
 	prep=minf(PREP,maxf(.08,flight-.608))
 	recover=minf(RETURN,maxf(.04,flight-.647))
 	# Limit turns by real flight time. No gravity changes or extra jump impulse.

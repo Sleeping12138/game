@@ -52,7 +52,10 @@ func _paths():
 		_carve(at,rng.randf_range(11.8,15.7))
 		_pad(at,5.)
 	summit=hubs.belfry
-	_pad(summit,9.)
+	# Keep the established belfry clearing and the map's decoration stream.
+	# Set the combat floor after smoothing, without cutting a wider island.
+	_carve(summit,19.)
+	_pad(summit,18.)
 	# Follow the high road to the bell or loop behind the weeping tree.
 	_way(Vector2.ZERO,hubs.master,8.,2.8)
 	_way(GATE,hubs.forge,8.,-2.3)
@@ -148,6 +151,19 @@ func _relief():
 						if waterline[j]>-.35:height[i]=.14
 						elif point(i).y< -14.:height[i]=-1.3
 					else:height[i]=minf(height[i],height[j]+STEP)
+	# The outer two metres previously sloped down to the pools.
+	var court:=preload("res://scripts/world/boss_arena.gd").CRIMSON+1.1
+	var bound:=ceili(court)
+	var level:=height[index(summit)]
+	for dz in range(-bound,bound+1):
+		for dx in range(-bound,bound+1):
+			var offset:=Vector2(dx,dz)
+			if offset.length()>court:continue
+			var i:=index(summit+offset)
+			solid[i]=0
+			height[i]=level
+			water[i]=0.
+			waterline[i]=0.
 	# A ribbon belongs only to the upstream cell at each actual drop.
 	for x in range(-6,6):
 		var i:=cell(x,-9)

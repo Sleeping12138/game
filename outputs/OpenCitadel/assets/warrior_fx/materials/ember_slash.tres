@@ -1,0 +1,14 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://assets/warrior_fx/shaders/ember_slash.gdshader" id="1"]
+[ext_resource type="Texture2D" path="res://assets/warrior_fx/textures/steel.png" id="slash_mask"]
+[ext_resource type="Texture2D" path="res://assets/warrior_fx/textures/turbulence.png" id="noise_tex"]
+[ext_resource type="Texture2D" path="res://assets/warrior_fx/textures/fracture.png" id="fracture"]
+[ext_resource type="Texture2D" path="res://assets/warrior_fx/textures/temper.png" id="ramp"]
+
+[resource]
+shader = ExtResource("1")
+shader_parameter/slash_mask = ExtResource("slash_mask")
+shader_parameter/noise_tex = ExtResource("noise_tex")
+shader_parameter/fracture = ExtResource("fracture")
+shader_parameter/ramp = ExtResource("ramp")

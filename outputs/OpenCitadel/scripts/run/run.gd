@@ -24,6 +24,7 @@ func _init(path: String = "user://citadel") -> void:
 	_recover_result()
 
 func new_game(run_seed: int, hero: String = "warrior") -> void:
+	flush_autosave()
 	var id := Crypto.new().generate_random_bytes(16).hex_encode()
 	_loot.seed = run_seed ^ 0x62ae17
 	_combat.seed = run_seed ^ 0x4b16fb
@@ -160,7 +161,55 @@ func _write_profile() -> bool:
 	_last_profile = profile.duplicate(true)
 	return true
 
-func save() -> bool:
+# Main thread owns both fields. Only detached data crosses to the disk thread.
+# Keep the active transaction and the newest not-yet-started snapshot. A
+# burst of kills cannot build an unlimited queue or commit an old revision last.
+var _writer := Thread.new()
+var _queued := {}
+
+func _write_later(frozen: Dictionary) -> bool:
+	if frozen.is_empty(): return false
+	if _writer.is_started():
+		_queued = frozen
+		return true
+	if _writer.start(_store.commit.bind("run", frozen)) == OK:
+		return true
+	# Thread creation can fail on resource-constrained systems.
+	return _store.commit("run", frozen)
+
+func poll_autosave() -> bool:
+	if not _writer.is_started() or _writer.is_alive(): return true
+	return _finish_write(false)
+
+func flush_autosave() -> bool:
+	if not _writer.is_started(): return true
+	return _finish_write(true)
+
+func _finish_write(block: bool) -> bool:
+	var ok: bool = _writer.wait_to_finish() == true
+	if not _queued.is_empty():
+		var next := _queued
+		_queued = {}
+		var accepted: bool = _store.commit("run", next) if block else _write_later(next)
+		ok = accepted and ok
+	if not ok: return _fail("存档写入失败，请检查存储空间")
+	return true
+
+func _notification(what: int) -> void:
+	# Normal owners drain explicitly. A RefCounted at zero references can
+	# no longer call methods on itself, so join its dependencies directly.
+	if what==NOTIFICATION_PREDELETE and _writer.is_started():
+		if _writer.wait_to_finish()!=true: push_error("Background save failed on release")
+		if not _queued.is_empty() and not _store.commit("run",_queued):
+			push_error("Pending save failed on release")
+
+# True for an automatic request means a frozen snapshot was accepted.
+# Manual, first, and cross-floor saves always wait for durable storage.
+func save(automatic := false) -> bool:
+	var background: bool = automatic and d.get("floor")==1 and d.get("revision",0)>0 \
+			and profile.active.get("id")==d.get("run_id") and profile.active.get("floor")==1
+	if background: poll_autosave()
+	else: flush_autosave()
 	if d.is_empty() or d.run_id in profile.ended or d.hp <= 0.0:
 		return false
 	saving.emit()
@@ -192,11 +241,15 @@ func save() -> bool:
 	# 新局首次存盘清除上局备份，保证修订号只在同一个 run_id 内比较。
 	if d.revision == 1:
 		_store.clear("run")
-	if not _store.write("run", d):
+	if background:
+		if not _write_later(_store.freeze_run(d)):
+			return _fail("存档写入失败，请检查存储空间")
+	elif not _store.write("run", d):
 		return _fail("存档写入失败，请检查存储空间")
 	return true
 
 func _snapshot() -> Dictionary:
+	flush_autosave()
 	var saved: Dictionary = _store.latest("run")
 	if saved.get("version") != VERSION or not saved.get("run_id") or saved.get("hp", 0) <= 0.0:
 		return {}
@@ -272,6 +325,7 @@ func _record(marker: Dictionary) -> bool:
 	return true
 
 func end_run(reason: String) -> bool:
+	flush_autosave()
 	if d.is_empty() or d.run_id in profile.ended or reason not in ["death", "portal", "restart"]:
 		return false
 	if reason == "portal" and (not can_exit_floor() or d.floor==3):

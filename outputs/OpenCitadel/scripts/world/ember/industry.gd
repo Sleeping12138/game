@@ -80,6 +80,14 @@ func smith():
 	for x in [-1.02,1.02]:box(p+Y*3.35+X*x,.26,1.52,2.,B,.52)
 	plate(p+Z*1.01+Y*3.39,[[0,.5],[.53,0],[0,-.5],[-.53,0]],GOLD)
 	plate(p+Z*1.035+Y*3.39,[[0,.33],[.33,0],[0,-.33],[-.33,0]],RED)
+	for s in [-1.,1.]:
+		for i in range(3):
+			var stud=p+Vector3(s*1.05,2.94+.38*i,1.058)
+			disc(stud,.096,.07,BLACK,.32,8)
+			disc(stud+Z*.047,.057,.06,GOLD,.57,6)
+		bar(p+Vector3(.38*s,3.34,1.01),p+Vector3(.91*s,3.81,1.01),.105,B)
+		bar(p+Vector3(.38*s,3.34,1.01),p+Vector3(.91*s,2.93,1.01),.105,EDGE)
+		box(p+Vector3(.758*s,2.76,.989),.53,.084,.141,ORE,.98)
 	drive(ram,Drive.RAM,p,1.)
 	anvil(p,1.13)
 	# Broken blades, guards and pommels leaning against the existing stockpile.

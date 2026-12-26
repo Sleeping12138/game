@@ -1,0 +1,142 @@
+{
+  "format": "maneki-vfx/0",
+  "name": "edge",
+  "space": "3d",
+  "duration": 0.22,
+  "style": "res://vfx/chisels.json",
+  "palette": {
+    "core": "#fff6d6",
+    "primary": "#ffb845",
+    "secondary": "#ff5627",
+    "accent": "#fff2a8",
+    "dark": "#361b26"
+  },
+  "preview": {
+    "extent": 0.45,
+    "ground": -0.15,
+    "center": [
+      0,
+      0.12,
+      0
+    ]
+  },
+  "layers": [
+    {
+      "id": "star0",
+      "type": "sprite",
+      "role": "flash",
+      "start": 0,
+      "life": 0.138,
+      "position": [
+        0,
+        0,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        21
+      ],
+      "size": {
+        "curve": [
+          [
+            0,
+            0.78
+          ],
+          [
+            1,
+            0.05
+          ]
+        ],
+        "ease": "out"
+      },
+      "material": {
+        "nodes": [
+          {
+            "id": "star",
+            "op": "shape",
+            "shape": "star",
+            "points": 5,
+            "radius": 1,
+            "thickness": 0.128,
+            "softness": 0.025
+          }
+        ],
+        "color": "$core",
+        "alpha": "star",
+        "emission": 1.4
+      }
+    },
+    {
+      "type": "burst",
+      "role": "sparks",
+      "position": [
+        0,
+        0,
+        0
+      ],
+      "emit_shape": "sphere",
+      "emit_size": [
+        0.38,
+        0,
+        0
+      ],
+      "direction": [
+        0,
+        1,
+        0
+      ],
+      "speed": [
+        0,
+        0
+      ],
+      "spread": 0.39,
+      "drag": 2.0,
+      "gravity": 0,
+      "lifetime": [
+        0.0884,
+        0.17
+      ],
+      "size": [
+        0.062,
+        0.121
+      ],
+      "stretch": 0.02,
+      "shape": "diamond",
+      "color": [
+        [
+          0,
+          "$core"
+        ],
+        [
+          0.34,
+          "$accent"
+        ],
+        [
+          1,
+          "$secondary"
+        ]
+      ],
+      "alpha_over_life": [
+        [
+          0,
+          1
+        ],
+        [
+          0.6,
+          0.91
+        ],
+        [
+          1,
+          0
+        ]
+      ],
+      "emission": 1.65,
+      "id": "sparks1",
+      "count": 4,
+      "start": 0,
+      "seed": 41,
+      "attract": 1
+    }
+  ]
+}

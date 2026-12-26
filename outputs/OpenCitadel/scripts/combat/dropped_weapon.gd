@@ -67,6 +67,11 @@ func plant(hero:CharacterBody3D, point:Vector3) -> void:
 			top = maxf(top,y)
 	blade.position.y -= bottom+.14
 	height = top-bottom-.14
+	var ring := marker()
+	add_child(ring)
+	ring.position.y = .045
+
+static func marker() -> MeshInstance3D:
 	var ring := MeshInstance3D.new()
 	var outline := TorusMesh.new()
 	outline.inner_radius = .33
@@ -79,5 +84,4 @@ func plant(hero:CharacterBody3D, point:Vector3) -> void:
 	outline.material = gold
 	ring.mesh = outline
 	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(ring)
-	ring.position.y = .045
+	return ring

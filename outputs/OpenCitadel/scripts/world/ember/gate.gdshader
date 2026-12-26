@@ -7,6 +7,9 @@ varying vec3 local;
 varying vec3 facet;
 varying vec3 eye;
 uniform bool fine = true;
+uniform sampler2D mineral:filter_linear_mipmap, repeat_enable;
+uniform float clock;
+uniform vec3 hero;
 
 float grain(vec3 p) {
 	vec3 a = fract(floor(p)*vec3(.1031,.103,.0973));
@@ -22,10 +25,17 @@ void vertex() {
 
 void fragment() {
 	vec3 n = normalize(facet);
+	vec3 ray=normalize(INV_VIEW_MATRIX[2].xyz);
+	vec3 sep=local-hero-vec3(0.,1.,0.);
+	float along=dot(ray,sep);
+	if(local.y>hero.y+.15 && along>.31 && length(sep-ray*along)<1.13+.073*along)discard;
+	vec4 rock=texture(mineral,vec2(local.x+.51*local.z,local.y+.71*local.z)*.278);
+	float ember=.961+.054*sin(clock*3.12+local.x*.91+rock.r)+.047*cos(clock*4.41+local.z);
 	float gloss = COLOR.a;
 	vec3 light = COLOR.rgb;
 	if (gloss < .95) {
-		vec3 base = COLOR.rgb;
+		vec3 base=COLOR.rgb*(.73+.42*rock.r+.16*rock.a-.33*rock.b);
+		base*=mix(vec3(.84,.76,.82),vec3(1.02,1.,1.),smoothstep(.13,.76,rock.g));
 		float ax = abs(local.x);
 		float low = 1.0-smoothstep(0.,4.3,local.y);
 		// Backscatter from the lava and the two braziers beside the winch.
@@ -53,7 +63,12 @@ void fragment() {
 		light += vec3(1.,.72,.43)*(spec*.84 + edge*.53 + bounce*.18)*gloss;
 		vec3 fire_dir = normalize(vec3(4.4-ax,2.2-local.y,8.-local.z));
 		float fire = max(0.,dot(n*vec3(sign(local.x),1.,1.),fire_dir));
-		light += vec3(.67,.21,.04)*fire*fire*max(0.,1.-abs(ax-3.5)*.3);
+		light+=vec3(.66,.225,.053)*fire*fire*max(0.,1.-abs(ax-3.5)*.3)*ember;
+		float lip=pow(max(0.,dot(n,normalize(vec3(.55,-.61,-.61)))),2.);
+		light+=vec3(.73,.31,.081)*(.076+.36*gloss)*lip*(.36+rock.g)*ember;
+		light+=vec3(.23,.126,.059)*smoothstep(.65,.91,rock.g)*max(.1,n.y);
+		light*=1.-.18*rock.b;
+		if(local.z>9.25)light*=.59;
 		if (local.y<.1 && ax<2.45 && local.z<8.6) {
 			// Broken pools of bounced firelight and chain-link shadows.
 			float slope = local.z-2.8;
@@ -71,5 +86,7 @@ void fragment() {
 			light *= 1.-.38*smoothstep(7.4,8.5,local.z);
 		}
 	}
+	if(gloss>=.95)light*=ember;
+	light*=1.-.48*smoothstep(9.,20.,length(local.xz-hero.xz));
 	ALBEDO = OUTPUT_IS_SRGB ? light : pow(light,vec3(2.2));
 }

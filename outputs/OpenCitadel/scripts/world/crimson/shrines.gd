@@ -59,7 +59,7 @@ func build(parent:Node3D, kind:String):
 	var instance := MeshInstance3D.new()
 	instance.mesh = _meshes[kind]
 	instance.name = "WeepingMaple" if kind=="god_tree" else "BellGate"
-	instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	instance.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	parent.add_child(instance)
 
 func _tri(a:Vector3,b:Vector3,c:Vector3,ink:Color):

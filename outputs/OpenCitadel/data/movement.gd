@@ -2,6 +2,8 @@ extends RefCounted
 ## Distances in metres, times in simulation seconds. One timer drives travel,
 ## defences, recovery, pose and HUD, including a resume partway through a roll.
 const DOUBLE_TAP := .28
+const INPUT_BUFFER := .16
+const ROLL_BUFFER := INPUT_BUFFER
 const RUN_SCALE := 1.6
 const BODY_RADIUS := .32
 # The starting river sits 0.52 m below the bank. Limit both the exposed

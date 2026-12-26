@@ -10,10 +10,40 @@ const DEBUG_BODY=Color("65efeb")
 const COPPER=Color("e88b58")
 const GLINT=Color("ffd597")
 
+# Check the static height grid once. Only spokes from the exact heart of an
+# unobstructed arena qualify. Falling rocks immediately restore the full ray.
+const Ground=preload("../abyss_ground.gd")
+var _origin:=Vector3.INF
+var _reach_sq:=0.
+
+func setup(scene):
+	super.setup(scene)
+	_origin=Vector3.INF
+	if not c.world is Ground:return
+	var w:Ground=c.world
+	if not w.d.layout.has("boss") or not w.d.layout.has("arena_radius"):return
+	var center:Vector3=w.d.layout.boss
+	var h:=w.ground(center)
+	# Include the slight overhang at the outer lip and a cell-boundary margin.
+	var reach:float=w.d.layout.arena_radius+.05
+	var bound:=reach+.05
+	for x in range(floori(center.x-bound),floori(center.x+bound)+1):
+		for z in range(floori(center.z-bound),floori(center.z+bound)+1):
+			var dx:=center.x-clampf(center.x,x,x+1.)
+			var dz:=center.z-clampf(center.z,z,z+1.)
+			if dx*dx+dz*dz>bound*bound:continue
+			var p:=Vector3(x,0.,z)
+			if w.solid(p) or absf(w.ground(p)-h)>.54 or w.obstacles.has(Ground.Plan.cell(x,z)):return
+	_origin=center
+	_reach_sq=reach*reach
+
+
 func _point(p:Vector3)->Vector3:
 	return foot(p)+UP*.015
 
 func _cut(a:Vector3,b:Vector3)->Vector3:
+	if a==_origin and c.world.blocks.is_empty() and Ground.length2(a,b)<=_reach_sq:
+		return _point(a.lerp(b,1.))
 	var p=c.world.ray(a,b,.54)
 	return _point(p)
 
@@ -35,7 +65,8 @@ func _hem(center:Vector3,r:float,inner:float,lo:float,hi:float,q:float,tint:Colo
 	var outer=_cut(center,center+radial*r)
 	var radius=minf(r,width(center,outer))
 	var inside=_point(center+radial*minf(inner,radius))
-	var current=_point(center+radial*lerpf(minf(inner,radius),radius,q))
+	var moving_edge:=teeth and not cap and q<.98
+	var current=_point(center+radial*lerpf(minf(inner,radius),radius,q)) if moving_edge else inside
 	if angle<TAU-.01 and not cap:_border(inside,outer,tint,.035 if teeth else .051)
 	for j in range(1,steps+1):
 		var a=lo+angle*j/steps
@@ -44,12 +75,12 @@ func _hem(center:Vector3,r:float,inner:float,lo:float,hi:float,q:float,tint:Colo
 		var end=minf(width(center,b),r)
 		var start=minf(inner,end)
 		var x=_point(center+v*start)
-		var pulse=_point(center+v*lerpf(start,end,q))
+		var pulse=_point(center+v*lerpf(start,end,q)) if moving_edge else x
 		if end>inner+.025 and radius>inner+.025:
 			quad(inside,outer,b,x,alpha(tint,opacity))
 			_border(outer,b,tint,.044 if teeth else .035)
 			if inner>.01:_border(inside,x,tint,.041)
-			if teeth and not cap and q<.98:
+			if moving_edge:
 				line(current,pulse,.048,alpha(tint,tint.a*.52))
 				if j%2:
 					var mid=b.lerp(outer,.5)-dir(a-angle/steps*.5)*minf(.087+.05*q,end-start)
@@ -204,6 +235,7 @@ func _sweep(z,tint:Color):
 	zone(s,q,alpha(tint,.43+.19*q),.034+.023*q,false)
 
 func prediction(z):
+	if z.unit.rank!=2:return
 	var s=z.shape
 	var q=z.q
 	var color=TONES[z.family]

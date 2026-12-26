@@ -84,6 +84,7 @@ func tether(p:Vector3,q:Vector3):
 		warnings.draw_area(p,flat(q-p).normalized(),S.strip(dist(p,q),S.CHAIN_R),Hue.CONTROL,progress)
 
 func telegraph(e:Dictionary,a:Dictionary):
+	if e.rank!=2:return
 	sequence=a.seq
 	var i:int=e.ember_id
 	var n:int=a.n

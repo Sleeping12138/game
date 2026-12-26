@@ -1,5 +1,5 @@
 shader_type spatial;
-render_mode cull_disabled, unshaded;
+render_mode cull_disabled;
 uniform vec3 player;
 uniform sampler2D trim : source_color,filter_linear_mipmap,repeat_disable;
 uniform float elapsed;
@@ -65,7 +65,11 @@ void fragment(){
 		ink*=toe*(.85+.18*step(.42,chip));
 		ink+=ink*vec3(.3,.36,.43)*smoothstep(.69,.98,speck)*step(.46,chip);
 	} else if(kind<3.5) {
-		ink*=.91+.09*sin(grain_at.x*27.+grain_at.y*2.);
+		float fold=sin(grain_at.x*27.+grain_at.y*2.);
+		float vine=.5+.5*sin(grain_at.x*19.+sin(UV.y*32.));
+		float braid=smoothstep(.915,.98,vine)*(1.-smoothstep(.015,.053,abs(UV.y-.71)));
+		ink*=.813+.122*fold;
+		ink+=vec3(.51,.321,.166)*braid;
 	} else {
 		ink*=1.05+.055*sin(elapsed*5.+grain_at.z)+.06*speck;
 	}
@@ -84,7 +88,7 @@ void fragment(){
 		ink=mix(ink,vec3(.212,.032,.108)+ink*.125,closing*.747);
 		ink+=vec3(.674,.284,.143)*(crescent*.586+.599*border+.374*flower);
 		ink+=vec3(.086,.034,.017)*smoothstep(1.89,3.18,d);
-		ink*=.96+.18*urgency+.065*sin(elapsed*1.43+urgency);
+		ink*=.855+.11*urgency+.065*sin(elapsed*1.43+urgency);
 		ink=mix(ink,vec3(.66,.88,.95)*ink.r+ink.g*.15,purity);
 	}
 	if(kind>.5 && kind<3.5) {
@@ -94,5 +98,14 @@ void fragment(){
 		ink*=vec3(.78)+lay*.49;
 	}
 	ink*=distance_dim;
-	ALBEDO=OUTPUT_IS_SRGB ? ink : pow(max(ink,vec3(0.)),vec3(2.2));
+	// Local bounce, lamp colors and animated heat remain visible in shadow.
+	
+	vec3 painted = OUTPUT_IS_SRGB ? ink : pow(max(ink,vec3(0.)),vec3(2.2));
+	float radiance_keep = smoothstep(.58,1.04,max(painted.r,max(painted.g,painted.b)));
+	ALBEDO=painted*.74*(1.-.51*radiance_keep);
+	EMISSION=painted*mix(.49,.89,radiance_keep);
+	ROUGHNESS=.68;
+	METALLIC=0.;
+	AO=1.;
+	SPECULAR=.26;
 }

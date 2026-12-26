@@ -50,7 +50,8 @@ func start(move:int,part:=0):
 		var dir=aim(at)
 		if id==6 or (id==16 and k==1) or (id==17 and k==2):dir=-dir
 		u.face=dir
-	u.place(u.p,u.face)
+	# Keep the last displayed yaw until visible_pose samples the wind-up.
+	u.position=u.p
 	u.a={"k":move,"part":part,"src":u.p,"dir":u.face,"right":UP.cross(u.face),"point":at,"clip":DB.clip(k),
 		"hits":{},"time":1.56,"release":.82,"frames":[],"move_at":-1.,"dest":u.p,"done":false,
 		"fx":0.,"stop":false,"on":false,"weak":false,"tell":true,"banner":u.info.moves[k]}

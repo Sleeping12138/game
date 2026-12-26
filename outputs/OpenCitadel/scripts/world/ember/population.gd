@@ -28,7 +28,7 @@ func free_cell(p:Vector2,margin:float)->bool:
 	if maxf(absf(p.x),absf(p.y))>=96.:return false
 	var cell:=Plan.index(p)
 	if not plan.seen[cell] or outer==bool(plan.inner_seen[cell]):return false
-	if p.length()<10.5 or p.distance_to(plan.summit)<15.:return false
+	if p.length()<10.5 or p.distance_to(plan.summit)<Plan.Arena.EMBER_MOAT+1.5:return false
 	for q in centers:
 		if p.distance_squared_to(q)<59.:return false
 	for q in points:
@@ -141,7 +141,7 @@ func populate(p,layout:Dictionary)->bool:
 	seat(24,p.summit)
 	layout.ember_encounters=true
 	layout.spawns=placed
-	layout.arena_radius=8.1
+	layout.arena_radius=preload("res://scripts/world/boss_arena.gd").EMBER
 	layout.ember_exit=p._xyz(p.summit+Vector2(0,-3))
 	layout.ember_angel=p._xyz(p.summit+Vector2(2,-2))
 	layout.ember_fires=plan.sources.duplicate()

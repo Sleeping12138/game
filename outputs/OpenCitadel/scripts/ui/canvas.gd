@@ -569,7 +569,8 @@ func movement_hud(x,end,y,map_footer:Rect2):
 	elif sword.get("action",0)==6:label="风火轮"
 	elif sword.get("action",0)==5:label="重击"
 	elif sword.get("combo",0)>0:label="连击  %d"%sword.combo
-	if run.disarmed(): orb(strike,71,"","空手",MUTED)
+	if wet: orb(strike,71,"","游泳中",MUTED)
+	elif run.disarmed(): orb(strike,71,"","空手",MUTED)
 	else: orb(strike,71,"attack",label,GOLD)
 	if charging and fill>0.:draw_arc(strike,63,-PI*.5,TAU*fill-PI*.5,48,PAPER,4,true)
 	orb(Vector2(end-218,y-64),41,"" if wet else "jump","跳跃",MUTED if wet else PAPER)
@@ -640,7 +641,7 @@ func play_hud():
 	var recover:bool=app.combat.can_recover_weapon()
 	if recover and pad.mobile:
 		btn(end-264,y-273,256,54,"拾取武器","use",true)
-	elif not recover and app.current=="" and Forest.in_abyss(d) and app.combat.abyss and app.combat.abyss.mimic_near():
+	elif not recover and app.current=="" and Forest.in_abyss(d) and app.combat.abyss and not app.player.in_water() and app.combat.abyss.mimic_near():
 		btn(end-264 if pad.mobile else cx-128,y-273 if pad.mobile else y-218,256,54,"调查旧宝箱"+hint("use"),"use",true)
 	elif not recover and app.current!="" and not pad.active("use") and d.objects.has(app.current) and d.objects[app.current].kind!="chest":
 		var ob=d.objects[app.current]

@@ -19,8 +19,9 @@ const TEAL=Color("36777a")
 const IVORY=Color("f0c68e")
 var node:Node3D
 var mould
+var is_backdrop:=false
 func cast_piece(key:String,local:Vector3,axes:=Basis.IDENTITY,rate:=0.):
-	mould.put(key,node.transform*Transform3D(axes,local),rate)
+	mould.put(key,node.transform*Transform3D(axes,local),rate,false,.86,is_backdrop)
 var blocker
 var mat
 # Animated subassemblies share the site mesh. UV is a local axle position,
@@ -193,32 +194,63 @@ func stack(p,w,h,d,col=D):
 	box(p+Y*h,w+.3,.11,d+.31,B,.58)
 	body(p+Y*h*.45,Vector3(w,h*1.1,d))
 func rock(p,r,h,skew=0.):
-	var peak=p+Vector3(skew*h,h,.16*r)
-	var middle=p.lerp(peak,.61)
-	var low=PackedVector3Array()
-	var high=PackedVector3Array()
+	# Three fractured courses and an oblique cap. The lower cracks stay
+	# warm while freshly sheared glass on the upper course catches cold light.
 	var seed=p.x*8.17+p.z*3.
-	for j in 6:
-		var q=seed+TAU*j/6.
-		var v=X*cos(q)+Z*sin(q)
-		low.append(p+v*r*(1.+sin(1.87*j)*.12))
-		high.append(middle+v*r*.68+Y*h*.16*cos(3.7*q))
-	for j in 6:
-		var k=(j+1)%6
-		var n=low[j]-p
-		_face([low[j],high[j],high[k],low[k]],n,Color("252337") if j%2 else Color("383044"),.29)
-		_face([high[j],peak,high[k]],n+Y*r,Color("443c60") if j%2 else Color("64557d"),.53)
-		if (j+1)%3==0:_face([high[j],high[j].lerp(high[k],.09),low[j]],n,Color("9789a9"),.52)
-func spill(p,w,h):
-	# Streams widen into a fan as they hit the open channel.
+	var peak=p+Vector3(skew*h,h,.16*r)
+	var low=PackedVector3Array()
+	var mid=PackedVector3Array()
+	var high=PackedVector3Array()
+	var top=PackedVector3Array()
 	for j in 7:
-		var x=float(j-3)*w/7.
-		var v=p+X*x
-		var base=p+X*x*1.56+Z*(.74+.16*sin(j*4.22))-Y*h
-		var mid=v+Vector3(.05*sin(j*4.),-.46,.47)
-		line(v,mid,w*.104,ORE,.86,6)
-		line(mid,base,w*.10,ORE,.86,6,w*.148)
-		cyl(base+Y*.12,w*.21,.12,FIRE,.99,7)
+		var q=seed+TAU*j/7.
+		var v=(X*cos(q)+Z*sin(q))*r*(1.+sin(1.87*j)*.13)
+		low.append(p+v)
+		mid.append(p.lerp(peak,.55)+v*.89+Y*h*.097*cos(3.7*q))
+		high.append(p.lerp(peak,.89)+v*(.58+.16*sin(3.87*q))+Y*h*.112*sin(q))
+		top.append(high[j].lerp(peak,.45)+Y*.138*r)
+	for j in 7:
+		var k=(j+1)%7
+		var n=(low[j]+low[k])*.5-p
+		var shade=Color("232133") if j%2 else Color("353143")
+		_face([low[j],mid[j],mid[k],low[k]],n,shade,.29)
+		_face([mid[j],high[j],high[k],mid[k]],n+Y*r*.21,shade*1.12,.29)
+		_face([high[j],top[j],top[k],high[k]],n+Y*r*.72,Color("49405b"),.29)
+		_face([top[j],peak+Y*.09*r,top[k]],Y,Color("3a354b"),.29)
+		if j%3==1:
+			_face([mid[j]+n*.004,mid[j].lerp(mid[k],.042)+n*.004,high[j]+n*.004],n,Color("796676"),.38)
+func spill(p,w,h):
+	# Convex lip, falling sheet, stepped combs of slag and a flared impact fan.
+	# UV2 identifies a fall. Its normalized height and cross-channel coordinates
+	# are anchored to the chute, independent of the camera and yaw of the wall.
+	if node:
+		var slices=12
+		var last=PackedVector3Array()
+		for band_id in 10:
+			var t=band_id/9.
+			var drop=t*t
+			var front=PackedVector3Array()
+			for j in slices+1:
+				var u=float(j)/slices-.5
+				var roll=.052*cos(4.*j)+.032*sin(j*1.2)
+				var dz=.76*t+.239*smoothstep(.81,1.,t)+roll
+				var v=p+Vector3(u*w*(1.+.34*drop+.29*pow(t,8)),.063*cos(float(j)*.76)-h*drop,dz)
+				front.append(v)
+				if j==0 or band_id==0:continue
+				var start_id=_v.size()
+				_face([last[j-1],last[j],front[j],front[j-1]],Z,ORE,.86)
+				drive(start_id,7,p,w)
+				for k in range(4):
+					axles[start_id+k]=Vector2(u+.5-(1./slices if k==0 or k==3 else 0.),(p.y-_v[start_id+k].y)/h)
+			last=front
+		for j in 5:
+			var x=w*(j-2)*.236
+			var v=p+Vector3(x,0.,.016)
+			var mid=v+Vector3(.04*sin(j*4.),-h*.16,.28)
+			var foot=v+Vector3(x*.392,-h,.878)
+			line(v,mid,.109*w,ORE,.86,6)
+			line(mid,foot,.106*w,ORE,.86,6,.181*w)
+			cyl(foot+Y*.12,w*.217,.124,FIRE,.99,7)
 	vent(p+Z*.78-Y*(h-.35),w*.93)
 
 # Lamellar pennant with a free lower hem. All cloth vertices use the same

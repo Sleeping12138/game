@@ -5,6 +5,8 @@ const Cast = preload("res://forest_skills/cast.gd")
 const Ink = preload("res://forest_skills/ink.gd")
 const Status = preload("res://forest_skills/status.gd")
 const Quality = preload("res://scripts/environment/quality.gd")
+# Hold enough cleared strokes for successive volleys. Only the spare pool
+# is bounded. Active warnings, projectiles and impacts are never evicted.
 const MAX_IDLE := 4
 var active := {}
 var _idle: Array[Cast] = []
@@ -13,13 +15,19 @@ var _status := Status.new()
 
 func _ready() -> void:
 	_hero.name = "HeroStatus"
+	_hero.stroke_layers = 2
 	add_child(_hero)
+
+func _exit_tree() -> void:
+	preload("res://forest_skills/stream.gd").clear_cache()
 
 func _claim(uid:int) -> Cast:
 	if active.has(uid): return active[uid]
 	var f:Cast
 	if _idle.is_empty():
 		f = Cast.new()
+		# Keep telegraphs on the visible ground, out of the water mirror.
+		f.stroke_layers = 2
 		add_child(f)
 	else:
 		f = _idle.pop_back()
@@ -38,7 +46,8 @@ func _recycle(uid:int) -> void:
 func sync(c) -> void:
 	var state:Dictionary = c.state
 	var hero:Vector3 = c.player.global_position
-	for actor in c.actors.values():
+	for id in c.actors:
+		var actor:Dictionary = c.actors[id]
 		if actor.body.visible: actor.model.contact(c.world,actor.body.global_position,c.trails!=null,hero)
 	_hero.global_position = hero
 	_hero.begin_frame()
@@ -68,6 +77,7 @@ func sync(c) -> void:
 			skeleton = c.actors[cast.owner].model.rig
 		if f.id!=cast.id: f.configure(cast,skeleton)
 		elif f.rig!=skeleton: f.bind_rig(skeleton)
+		f.telegraphs = e.rank==2
 		f.quality = quality
 		f.place(cast,c.world,c.trails)
 		if cast.id==28: f.trace_fault(c.rules,cast.t)

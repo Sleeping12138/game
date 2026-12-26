@@ -1,7 +1,37 @@
 shader_type spatial;
 render_mode diffuse_lambert, specular_disabled;
 #include "res://shaders/environment/grass_clouds.gdshaderinc"
+#include "res://ford/spots.gdshaderinc"
 uniform float phase;
+uniform vec2 shrine=vec2(-999.);
+uniform float shrine_scale=1.;
+uniform vec2 ford=vec2(-999.);
+uniform bool reduced=false;
+float tine(vec2 p,vec2 a,vec2 b){
+	vec2 ab=b-a;
+	return 1.-smoothstep(.025,.061,length(p-a-ab*clamp(dot(p-a,ab)/dot(ab,ab),0.,1.)));
+}
+// The nine parcels share one continuous inlay beneath attack cues.
+vec3 antlers(vec2 q,vec3 turf,float mottling,float erosion){
+	float r=length(q);
+	float turn=atan(q.y,q.x+.00001);
+	float k=floor(r/.85);
+	float arc=fract(turn*.15915494*max(8.,4.*k)+k*.43);
+	float joint=(1.-smoothstep(.0,.034,min(arc,1.-arc)))+.88*(1.-smoothstep(.0,.061,abs(fract(r/.85+.5)-.5)));
+	float falloff=1.-smoothstep(7.3,9.04,r+mottling*.9);
+	vec3 slate=mix(vec3(.19,.31,.307),vec3(.365,.428,.441),erosion)+.095*mottling;
+	slate*=1.-.22*joint;
+	vec3 base=mix(turf,slate,falloff*(.36+.45*erosion));
+	float line=min(abs(r-6.82),min(abs(r-6.53),abs(r-3.41)));
+	float gild=1.-smoothstep(.018,.061,line);
+	float a=mod(turn+.3926991,.7853982)-.3926991;
+	vec2 h=vec2(abs(sin(a)),cos(a))*r;
+	gild+=1.-smoothstep(.031,.077,abs(h.x+.56*abs(h.y-6.72)-.212));
+	float sigil=tine(h,vec2(.04,3.62),vec2(.92,4.61))+tine(h,vec2(.92,4.61),vec2(.83,5.66));
+	sigil+=tine(h,vec2(.89,4.86),vec2(1.4,5.41))+tine(h,vec2(.49,4.13),vec2(.39,4.88));
+	float alloy=clamp(gild*.76+sigil*.57,0.,1.)*smoothstep(.05,.55,erosion);
+	return mix(base,vec3(.82,.694,.38)+mottling*.11,alloy);
+}
 uniform float elapsed;
 uniform int quality = 1;
 uniform vec3 distant_shallow : source_color = vec3(.2863,.5608,.5137);
@@ -77,7 +107,7 @@ void fragment(){
 	float road=abs(p.x-.51*p.y-4.2*sin(.167*p.y+a)+4.2*sin(a));
 	float track=abs(p.y+.79*p.x+4.6*sin(.145*p.x+.53*a)-4.6*sin(.53*a));
 	float worn=min(road,track)+(coarse-.5)*2.+.72*fleck;
-	float foldIn = 1.-smoothstep(11.,22.,length(p-vec2(0.,8.))+coarse*4.);
+	float foldIn = 1.-smoothstep(11.,22.,length(p-ford)+coarse*4.);
 	base=mix(base,vec3(.255,.459,.354),foldIn*.83);
 	float mud=(1.-smoothstep(.83,2.,worn))*(.35+.6*wash(p*.093+a));
 	base=mix(base,vec3(.53,.44,.329),mud*(UV.x< -1.5 ? .36 : 1.));
@@ -110,8 +140,8 @@ void fragment(){
 			turf*=1.+bracken*.31;
 			base = mix(mix(turf,earth,min(1.,path*1.3)),pebbles,bank*.76);
 			base *= 1.-.13*bank;
-			float causeway=1.-smoothstep(.66,1.37,abs(p.x-1.5+clamp(p.y-14.,0.,4.)*.25)+variation*.62);
-			float strip=smoothstep(2.3,3.3,p.y)*(1.-smoothstep(17.8,19.2,p.y));
+			float causeway=1.-smoothstep(.66,1.37,abs(p.x-ford.x+clamp(p.y-ford.y-5.,0.,4.)*.25)+variation*.62);
+			float strip=smoothstep(-6.7,-5.7,p.y-ford.y)*(1.-smoothstep(8.8,10.2,p.y-ford.y));
 			base=mix(base,earth,causeway*strip*.81);
 		} else {
 			vec2 side = floor(land*8.)/8.;
@@ -160,8 +190,13 @@ void fragment(){
 	float glade=smoothstep(.48,.81,wash(floor(p*5.)*.031+vec2(3.2,1.4)));
 	vec3 pine=mix(vec3(.77,.93,1.11),vec3(1.08,1.12,.98),glade);
 	base*=pine;
+	float glint=reduced ? lit : lit_canopy(vec3(land.x,elevation,land.y));
+	vec2 court=(land-shrine)/shrine_scale;
+	if(dot(court,court)<89.)base=antlers(court,base,variation,clamp(.57*fleck+.25*coarse+.18*g,0.,1.));
+	base=mix(base,vec3(.131,.362,.344)+.08*variation,.21);
+	base*=mix(vec3(.48,.63,.80),vec3(1.17,1.24,1.08),glint);
 	ALBEDO=base*light_factor*night;
-	EMISSION = base * (.062 + .13*lit)*vec3(.74,1.,1.04);
+	EMISSION = base * (.062 + .13*lit)*vec3(.69,1.,1.08)+vec3(.002,.023,.067);
 	if (cloud_debug) {
 		ALBEDO=vec3(0.);
 		EMISSION=vec3((light_factor-0.76)/0.24);

@@ -3,6 +3,8 @@ extends RefCounted
 ## paired gas bubbles and camera-relative ash volume across sector changes.
 var clouds:=MultiMeshInstance3D.new()
 var mat:=ShaderMaterial.new()
+var refract:=ShaderMaterial.new()
+var sharp:=false
 var dust:MultiMeshInstance3D
 var zones:={}
 var ash:=[]
@@ -25,7 +27,11 @@ func _init(parent,source,cinders,budget):
 		var seed_phase=fposmod(a[0].x*.2567+a[0].z*.834,1.)
 		store(a[0],Color(a[2]*.5,a[1]*.2,seed_phase,1.),true)
 	mat.shader=preload("res://scripts/world/ember/heat_haze.gdshader")
-	mat.set_shader_parameter("convection",preload("res://assets/environment/ember/v003/flow.png"))
+	mat.set_shader_parameter("convection",preload("res://assets/environment/ember/v004/flow.png"))
+	if not mobile:
+		refract.render_priority=-13
+		refract.shader=preload("heat_lens.gdshader")
+		refract.set_shader_parameter("convection",mat.get_shader_parameter("convection"))
 	mm=MultiMesh.new()
 	mm.transform_format=MultiMesh.TRANSFORM_3D
 	mm.use_custom_data=true
@@ -41,9 +47,14 @@ func advance(time,hero,focus,quality):
 	if quality==0:
 		tier=0
 		return
-	mat.set_shader_parameter("hero",hero)
-	mat.set_shader_parameter("clock",time)
-	mat.set_shader_parameter("focus",focus)
+	var high=quality==2 and not mobile and focus<.01
+	if sharp!=high:
+		sharp=high
+		clouds.material_override=refract if high else mat
+	var material=clouds.material_override
+	material.set_shader_parameter("hero",hero)
+	material.set_shader_parameter("clock",time)
+	material.set_shader_parameter("focus",focus)
 	if last.distance_squared_to(hero)<6.25 and quality==tier:return
 	tier=quality
 	last=hero
@@ -60,9 +71,9 @@ func advance(time,hero,focus,quality):
 	for x in range(floori(hero.x/12.)-2,floori(hero.x/12.)+3):
 		for y in range(floori(hero.z/12.)-2,floori(hero.z/12.)+3):
 			for pt in zones.get(Vector2i(x,y),[]):
-				if pt[0].distance_squared_to(hero)>546.:continue
+				if pt[0].distance_squared_to(hero)>(302. if small else 442.):continue
 				if pt[2]:
-					if small and pt[1].r<.2 and pt[1].b>.28:continue
+					if small and pt[1].r<.2 and pt[1].b>.19:continue
 					fog.set_instance_transform(j,Transform3D(Basis.IDENTITY,pt[0]))
 					fog.set_instance_custom_data(j,pt[1])
 					j+=1

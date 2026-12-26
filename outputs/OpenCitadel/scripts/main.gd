@@ -37,8 +37,11 @@ var source="bag"
 var skill_drop := ""
 var manual_uid := ""
 var launch_seed=0
+var _forest_worker := Thread.new()
+var _forest_seed := -1
 const FORMAL_SAVE = "user://citadel"
 const PREVIEW_SAVE = "user://azure_preview"
+var azure_combat_preview:=false
 var ember_combat_preview:=false
 const EMBER_PREVIEW_SAVE = "user://ember_preview"
 const CRIMSON_PREVIEW_SAVE = "user://crimson_preview"
@@ -86,6 +89,9 @@ func _ready():
 		_preview_floor=preview.floor
 		_preview_seed=preview.seed
 		save_folder=preview.folder
+		# Keep legacy exploration checkpoints and the two map showcases separate.
+		azure_combat_preview=preview.floor==2 and "--map-only" not in args and "--hollows" not in args and "--river-v2" not in args
+		if azure_combat_preview:save_folder=save_folder.path_join("combat_v1")
 		crimson_encounters="--map-only" not in args
 		if preview.floor==4 and crimson_encounters:save_folder=save_folder.path_join("court_v1")
 		ember_combat_preview=preview.floor==3 and "--map-only" not in args
@@ -97,6 +103,7 @@ func _ready():
 	add_child(sound)
 	pad.bind(run.settings.keys)
 	settings()
+	texture.add_child(Combat.Effects.Numbers.new(self))
 	ui=HUD.new()
 	ui.app=self
 	add_child(ui)
@@ -105,7 +112,13 @@ func _ready():
 	get_tree().quit_on_go_back=false
 	menu(true)
 	ready_for_input=true
-	warm_materials()
+	# The title image covers the entire viewport. On a forest resume the
+	# character-selection diorama is not needed to reach the first draw.
+	if resumable and run.profile.active.get("floor")==1 and not _preview_floor:
+		viewport.render_target_update_mode=SubViewport.UPDATE_DISABLED
+		_prime_resume()
+	else:
+		warm_materials()
 	# Opt-in desktop shortcut. A missing save always leaves the menu open.
 	if _preview_seed>=0:
 		_start_preview.call_deferred(_preview_seed,_preview_floor)
@@ -123,6 +136,10 @@ func menu(initial=false):
 	live=false
 	resumable=run.can_continue()
 	if not initial: reset_stage()
+	# A clean title can overlap generation with the first title draw and
+	# hero selection. Never speculate about a saved world or a preview.
+	if not test_mode and not resumable and not _preview_floor and DisplayServer.get_name()!="headless" and not _forest_worker.is_started():
+		_prepare_forest(randi_range(1000,2147483646))
 	var masonry=preload("res://scripts/world/masonry.gd").new(world)
 	var layout=preload("res://scripts/world/castle.gd")
 	var rng=RandomNumberGenerator.new()
@@ -191,6 +208,9 @@ func _start_preview(seed_value:int, floor_no:int):
 	var started:=Time.get_ticks_usec()
 	run.new_preview(seed_value,floor_no)
 	var prepare:Callable={2:World.prepare_azure,3:World.prepare_ember,4:World.prepare_crimson}[floor_no]
+	if floor_no==2 and azure_combat_preview:
+		run.d.azure_trial=true
+		prepare=World.prepare_azure_combat
 	if floor_no==3 and ember_combat_preview:prepare=World.prepare_ember_combat
 	if floor_no==4:prepare=World.prepare_crimson.bind(crimson_encounters)
 	if not prepare.call(run.d):
@@ -203,11 +223,36 @@ func _can_restore_crimson()->bool:
 	if state.layout.get("biome")!="crimson":return false
 	if _preview_floor==4:
 		return not state.has("ember_clear") and (state.layout.get("procession")==1)==crimson_encounters
+	if _preview_floor==2:
+		return azure_combat_preview and state.get("azure_trial",false) and state.has("mine_clear") and state.get("ember_clear",{}).get("preview",false) and Run.valid_crimson_layout(state.layout)
 	if _preview_floor==3 and not ember_combat_preview:return false
 	return state.has("ember_clear") and state.ember_clear.get("preview",false)==(_preview_floor==3) \
 			and Run.valid_crimson_layout(state.layout)
 
+# The job owns a private preset and Plan. It never sees a scene node,
+# the campaign dictionary, combat RNG or the save folder.
+static func _build_forest(seed_value:int, preset:Resource) -> Dictionary:
+	var plan:=World.Plan.new()
+	var layout:=plan.generate(seed_value,preset,true,true)
+	return {"layout":layout, "objects":plan.objects}
+
+func _prepare_forest(seed_value:int) -> void:
+	if _forest_worker.is_started(): return
+	var preset=World.Plan.Settings.preset(int(ProjectSettings.get_setting("terrain/preset",4)))
+	var chosen:int=preset.world_seed if preset.world_seed>0 else seed_value
+	if _forest_worker.start(_build_forest.bind(chosen,preset))==OK:
+		_forest_seed=chosen
+
+func _take_forest() -> Dictionary:
+	if not _forest_worker.is_started(): return {}
+	var matched:bool=run.d.get("floor")==1 and run.d.get("seed")==_forest_seed and run.d.layout.is_empty() and run.d.get("nightmare",false)
+	_forest_seed=-1
+	var draft=_forest_worker.wait_to_finish()
+	if matched and draft is Dictionary and not draft.get("layout",{}).is_empty(): return draft
+	return {}
+
 func start(seed_value:int,resume=false):
+	_end_resume_pass()
 	var started:=Time.get_ticks_usec()
 	if resume:
 		if not run.restore():
@@ -216,7 +261,15 @@ func start(seed_value:int,resume=false):
 			return
 		var biome=run.d.layout.get("biome")
 		var origin:int=3 if run.d.floor==4 and run.d.get("ember_clear",{}).get("preview",false) else run.d.floor
+		if run.d.get("azure_trial",false):origin=2
 		var wrong_preview:bool=_preview_floor!=0 and (origin!=_preview_floor or run.d.seed!=_preview_seed)
+		if azure_combat_preview!=run.d.get("azure_trial",false):wrong_preview=true
+		if azure_combat_preview:
+			match run.d.floor:
+				2:wrong_preview=wrong_preview or not run.d.layout.get("abyss",false)
+				3:wrong_preview=wrong_preview or not run.d.has("mine_clear") or not run.d.layout.get("ember_encounters",false)
+				4:pass # origin and roster checked by _can_restore_crimson
+				_:wrong_preview=true
 		if wrong_preview or (run.d.floor==2 and biome!="azure") \
 				or (run.d.floor==3 and (biome!="ember" or (save_folder==FORMAL_SAVE and not run.d.layout.get("ember_encounters",false)))) \
 				or (run.d.floor==4 and not _can_restore_crimson()):
@@ -252,7 +305,7 @@ func _mount_floor(resume:bool,started:int):
 	sound.reset_cues()
 	scene_lights.clear()
 	reset_stage()
-	world.setup(run,camera,player)
+	world.setup(run,camera,player,_take_forest())
 	if resume and run.d.floor==1: UpgradeForest.bind_guardians(run.d)
 	if world._landscape: player.bind_water(world._landscape.water)
 	if world.water_renderer:
@@ -289,6 +342,10 @@ func _mount_floor(resume:bool,started:int):
 	player.bind_combat(combat.state)
 	player.pose(0,false,combat.swing,false)
 	if combat.arts:combat.arts.restore()
+	if player.in_water():
+		# A saved land action or an old underwater cast must never resume.
+		combat.enter_water()
+		player.pose(0,false,-1.,false)
 	live=true
 	metrics=Meter.new()
 	pages.clear()
@@ -368,14 +425,14 @@ func back():
 		clear_actions()
 		if live: find_nearby()
 
-func save():
+func save(automatic := false):
 	if live:
 		timeout=0
 		run.d.pos=player.position
 		run.d.face=player.face
 		run.d.motion=player.velocity
 		run.d.jumps=player.jumps
-		return run.save()
+		return run.save(automatic)
 	return true
 
 func _use_portal():
@@ -391,7 +448,7 @@ func _use_portal():
 	match run.d.floor:
 		1:entered=run.descend_to_azure(World.prepare_azure)
 		2:entered=run.descend_to_ember(World.prepare_ember_combat)
-		3:entered=run.descend_to_crimson(World.prepare_crimson.bind(true),_preview_floor==3)
+		3:entered=run.descend_to_crimson(World.prepare_crimson.bind(true),_preview_floor==3 or azure_combat_preview)
 	if entered:_mount_floor(false,started)
 
 func finish(reason):
@@ -441,6 +498,8 @@ func _end_orbit():
 	if get_window().has_focus(): get_viewport().warp_mouse(origin)
 
 func _exit_tree():
+	if _forest_worker.is_started(): _forest_worker.wait_to_finish()
+	if run: run.flush_autosave()
 	_end_orbit()
 
 func _camera_button(event:InputEventMouseButton):
@@ -522,12 +581,13 @@ func _input(event):
 		ui.queue_redraw()
 		if event.echo: return
 		if waiting!="" and event.pressed:
-			if event.keycode==KEY_ESCAPE: back()
-			elif event.keycode!=0:
+			var code:int=pad.key_code(event)
+			if code==KEY_ESCAPE: back()
+			elif code not in [KEY_NONE,KEY_UNKNOWN]:
 				conflict=""
 				for a in pad.keys:
-					if pad.keys[a]==event.keycode and a!=waiting: conflict=a
-				if conflict=="": rebind(event.keycode)
+					if pad.keys[a]==code and a!=waiting: conflict=a
+				if conflict=="": rebind(code)
 			return
 		var key=pad.keyboard(event)
 		if key=="": return
@@ -565,7 +625,7 @@ func _input(event):
 			if finger>=0 and page()=="" and event.position.x<ui.size.x*.47 and not pad.fingers.values().has("move"):
 				pad.touch(finger,"move",event.position)
 			return
-		if a in ["attack","jump","roll","s1","s2","s3","s4","ult"] and page()=="":
+		if a in pad.COMBAT_BUTTONS and page()=="":
 			pad.touch(finger,a,event.position)
 		else: action(a)
 
@@ -573,6 +633,7 @@ func cancel_attack_touch(finger:int):
 	pad.release(finger)
 	if not pad.active("attack"):
 		pad.presses.erase("attack")
+		pad.jump_attack=false
 		if live and combat.warrior:
 			combat.warrior.cancel_input()
 			if combat.arts.queue==combat.arts.B.BASIC:combat.arts.clear_queue()
@@ -586,9 +647,13 @@ func rebind(code):
 	pad.bind(k)
 	clear_actions()
 
+func _water_passage(o:Dictionary) -> bool:
+	# These two exits are reached by swimming. Keep traversal available.
+	return o.kind=="court" and o.get("art") in ["veil","diving"]
+
 func _in_reach(o:Dictionary) -> bool:
 	var limit:=5.75
-	if o.get("art") in ["veil","diving"]:
+	if _water_passage(o):
 		var delta:Vector3=player.position-o.pos
 		return world.active(o) and world.visible_at(o.pos) and absf(delta.y)<2.65 and Vector2(delta.x,delta.z).length_squared()<limit
 	if o.kind=="statue":
@@ -597,6 +662,7 @@ func _in_reach(o:Dictionary) -> bool:
 	return world.active(o) and player.position.distance_squared_to(o.pos)<limit and absf(player.position.y-o.pos.y)<1.7 and world.visible_at(o.pos)
 
 func _over_chest(id:String,point:Vector2) -> bool:
+	if player.in_water():return false
 	var o:Dictionary=run.d.objects.get(id,{})
 	if o.get("kind")!="chest" or not _in_reach(o): return false
 	# The scene is drawn through a dynamically scaled viewport.
@@ -609,7 +675,7 @@ func _chest_feedback(text:String):
 
 func _advance_chest(dt:float) -> bool:
 	if _held_chest=="": return false
-	if combat.can_recover_weapon():
+	if player.in_water() or combat.can_recover_weapon():
 		_held_chest=""
 		return false
 	var id:=_held_chest
@@ -633,8 +699,10 @@ func _advance_chest(dt:float) -> bool:
 func find_nearby():
 	nearby.clear()
 	var d=run.d
+	var wet:bool=player.in_water()
 	for id in d.objects:
 		var o=d.objects[id]
+		if wet and not _water_passage(o):continue
 		if (o.kind in ["chest","court"] or o.kind in OBJECTS) and _in_reach(o):
 			nearby.append(id)
 	nearby.sort_custom(func(a,b): return d.objects[a].pos.distance_squared_to(player.position)<d.objects[b].pos.distance_squared_to(player.position))
@@ -662,6 +730,7 @@ func can_pick_up_current()->bool:
 
 func interact(id):
 	if id not in nearby: return
+	if player.in_water() and not _water_passage(run.d.objects[id]):return
 	current=id
 	var o=run.d.objects[id]
 	if o.kind=="court" and world.is_crimson():
@@ -788,11 +857,21 @@ func _upgrade(cmd: String) -> bool:
 		if source == "bag": selected = -1
 	return true
 
+# The contextual use target is stale immediately. The combat buttons
+# stay at the same coordinates until the next HUD draw, even on a fast tap.
+func _invalidate_items():
+	if page()!="" or not live or player.in_water():
+		ui.actions.clear()
+		return
+	for i in range(ui.actions.size()-1,-1,-1):
+		if ui.actions[i][1] in ["use","hp","mp"]:ui.actions.remove_at(i)
+
 func action(cmd):
 	var a=cmd.get_slice("/",0)
 	var arg=cmd.get_slice("/",1)
 	var d=run.d
 	var was=page()
+	if live and a in ["hp","mp","drink"] and player.in_water():return
 	if a=="level" and (not live or was!="level" or arg not in run.GROWTH or d.pending<=0): return
 	if a=="growth_view" and (not live or was!="stats"): return
 	if a in ["skill_select","branch","skill_master","upgrade","passives"] and (not live or was!="skills"): return
@@ -842,7 +921,7 @@ func action(cmd):
 					if ui.Forest.Enemies.Crimson.has("crimson_%02d"%int(arg)):ui.field_note=int(arg)
 				else:ui.field_note=clampi(int(arg),1,24 if run.d.layout.get("ember_encounters",false) else ui.Forest.Book.MODELS.size()-1)
 		"new":
-			launch_seed=randi_range(1000,2147483646)
+			launch_seed=_forest_seed if _forest_seed>=0 else randi_range(1000,2147483646)
 			if resumable: push("overwrite")
 			else: start(launch_seed)
 		"overwrite": start(launch_seed)
@@ -896,21 +975,22 @@ func action(cmd):
 			if not live or was!="": return
 			if run.disarmed() and Combat.HitReaction.locked(d.combat): return
 			find_nearby()
+			if player.in_water() and nearby.is_empty():return
 			if combat.recover_weapon():
 				_held_chest=""
 				ok=true
-				ui.actions.clear()
+				_invalidate_items()
 			elif can_pick_up_current():
 				# One press, one item. Leave movement and held attack inputs intact.
 				ok=run.pickup(current)
-				ui.actions.clear()
+				_invalidate_items()
 			elif nearby.size()>1:
 				nearby_page=0
 				push("nearby")
 			elif current!="": interact(current)
 			elif combat.abyss and combat.abyss.use_mimic():
 				_held_chest=""
-				ui.actions.clear()
+				_invalidate_items()
 			elif run.disarmed(): notify("起身后靠近箭头，拾回武器")
 			else: notify("请靠近可互动物品")
 		"object":
@@ -990,7 +1070,8 @@ func action(cmd):
 		find_nearby()
 		save()
 		sound.fx("pickup")
-	if was in ["bag","skills"] or was!=page() or a in ["master_select","master_learn","master_book","refresh","buy","sell","forge","source","select","equip","learn","key","swap","paginate","hp","mp","field_note"]: ui.actions.clear()
+	if was in ["bag","skills"] or was!=page() or a in ["master_select","master_learn","master_book","refresh","buy","sell","forge","source","select","equip","learn","key","swap","paginate","field_note"]: ui.actions.clear()
+	elif a in ["hp","mp"]:_invalidate_items()
 	ui.queue_redraw()
 
 func back_level():
@@ -1003,23 +1084,26 @@ func notify(msg):
 	ui.queue_redraw()
 
 # Camera recoil is transient. Physics continues to use the original stop clock.
+const StrikeResponse=preload("res://scripts/combat/strike_response.gd")
 var strike_impulse := Vector2.ZERO
 var strike_age := 0.
 var strike_duration := 0.
-var _skill_peak := false
+var _strike_peak := false
 func _clear_strike():
-	_skill_peak=false
+	_strike_peak=false
 	strike_duration=0.
 	camera.h_offset=0.
 	camera.v_offset=0.
 
 func _kick(id:int, power:float):
-	_skill_peak=false
-	# Two opposing downstrokes, a forward jab, then a rising finish.
-	var axes := [Vector2.ZERO,Vector2(.84,-.56),Vector2(-.74,-.68),Vector2(.97,.23),Vector2(.18,.98)]
-	strike_duration=[0.,.091,.104,.091,.147][id]
+	# Use the current orbit and facing, including the aerial and charged hits.
+	var axis:=StrikeResponse.axis(camera.global_basis,player.face,id)
+	var force:=power*1.62
+	if id==5:force*=lerpf(.67,1.,combat.warrior.s.ratio)
+	strike_impulse=axis*minf(force,camera.size*(.0085 if id in [4,5] else .0055))
+	strike_duration=[0.,.078,.088,.086,.126,.162,.079][id]
 	strike_age=0.
-	strike_impulse=axes[id]*minf(power*1.32,camera.size*.012)
+	_strike_peak=true
 	_pulse(0.)
 
 func _pulse(dt:float):
@@ -1028,18 +1112,16 @@ func _pulse(dt:float):
 		_clear_strike()
 		return
 	strike_age+=dt
-	# Give a skill contact its peak on the first drawn frame, including at 30 Hz.
-	var f:=0. if _skill_peak and strike_age<strike_duration else minf(strike_age/strike_duration,1.)
-	if dt>0.:_skill_peak=false
+	# Give a contact its peak on the first drawn frame, including at 30 Hz.
+	var f:=0. if _strike_peak and strike_age<strike_duration else minf(strike_age/strike_duration,1.)
+	if dt>0.:_strike_peak=false
 	var impulse:=strike_impulse*(-cos(2.15*PI*f)*(1.-f)*(1.-f))
 	camera.h_offset=impulse.x
 	camera.v_offset=impulse.y
 	if f>=1.:_clear_strike()
 
 func skill_cue(kind:String,pitch:float):
-	sound.fx(kind)
-	if pitch!=1. and DisplayServer.get_name()!="headless":
-		sound.voices[sound.current].pitch_scale=pitch
+	sound.fx(kind,pitch)
 
 func skill_impact(strength:float,finisher:bool):
 	if finisher:stop=maxf(stop,.045)
@@ -1052,10 +1134,19 @@ func skill_impact(strength:float,finisher:bool):
 	strike_impulse=(Vector2(.28,.96) if heavy else Vector2(.8,-.6))*power
 	strike_age=0.
 	strike_duration=.125 if heavy else .08
-	_skill_peak=true
+	_strike_peak=true
 	_pulse(0.)
 
 func feedback(kind):
+	if kind=="clash":
+		sound.fx("deflect",.93)
+		stop=maxf(stop,.065)
+		if run.settings.shake:_kick(4,.067)
+		return
+	if kind=="blade_air" and combat.warrior:
+		var id:int=combat.warrior.s.action
+		sound.fx(kind,[1.,1.08,.94,1.42,.80,1.,1.18][id])
+		return
 	var strike:=0
 	if kind=="hit" and combat.warrior and combat.warrior.hit_stop>0.:
 		strike=int(combat.warrior.s.action)
@@ -1069,13 +1160,14 @@ func feedback(kind):
 	if kind=="hit" and combat.warrior and combat.warrior.hit_stop>0.:
 		stop=maxf(stop,combat.warrior.hit_stop)
 		if run.settings.shake:
-			if strike:_kick(strike,combat.warrior.hit_shake)
-			else:shake=maxf(shake,combat.warrior.hit_shake)
+			_kick(combat.warrior.s.action,combat.warrior.hit_shake)
 	elif kind in ["hit","hurt","ult"]:
 		stop=maxf(stop,.038 if kind=="hit" else .058)
 		if run.settings.shake: shake=.09 if kind=="hit" else .14
 
 func _process(dt):
+	# Surface background errors on the game thread and retry in three seconds.
+	if not run.poll_autosave() and live: timeout=maxf(timeout,9.)
 	lesson.advance(self,dt)
 	_pulse(dt)
 	sound.pause_cues(not pages.is_empty() or not live)
@@ -1117,6 +1209,9 @@ func showing_defeat() -> bool:
 
 func _physics_process(dt):
 	if leaving: return
+	# Unlike meshes, native particles have their own clocks during a menu or hit stop.
+	if live and is_instance_valid(combat) and combat.arts:
+		combat.arts.fx.hold(not pages.is_empty() or stop>0.)
 	if showing_defeat():
 		player.reaction.death_time+=dt
 		# An airborne fatal hit must still land after the simulation has stopped.
@@ -1133,7 +1228,7 @@ func _physics_process(dt):
 	if stop>0:
 		stop-=dt
 		# Hit stop freezes combat, but the interaction key is still held.
-		if _advance_chest(dt): save()
+		if _advance_chest(dt) and not save(true): timeout=9.
 		return
 	var d=run.d
 	var kills=d.kills
@@ -1150,25 +1245,42 @@ func _physics_process(dt):
 	if combat.abyss:move_speed*=combat.abyss.speed_scale()
 	var halted:bool=combat.procession and combat.rules.controlled("stun")
 	var rooted:bool=combat.procession and (halted or combat.rules.controlled("bind"))
-	if combat.procession:
-		if rooted or combat.rules.controlled("roll"):pad.presses.erase("roll")
-		if rooted:
-			pad.presses.erase("jump")
-			move_speed=0.
-			v=Vector3.ZERO
-		elif combat.rules.in_channel():move_speed*=.8
-	var slot=-1
-	var held_slot=-1
-	for i in 4:
-		var key="s"+str(i+1)
-		if pad.presses.has(key):slot=i
-		if pad.active(key): held_slot=i
-	if halted:slot=-1
-	if combat.arts: combat.arts.held_slot=-1 if halted else held_slot
-	var casting:=not halted and bool(combat.prepare_skill(dt,slot,pad.presses.has("ult"),v,pad.presses.has("attack"),pad.presses.has("roll")))
+	if rooted:
+		move_speed=0.
+		v=Vector3.ZERO
+	elif combat.procession and combat.rules.in_channel():move_speed*=.8
+	# Stage edges only on live simulation steps. Hit stop preserves the chord.
+	var locked:bool=Combat.HitReaction.locked(combat.state) or player.in_water() or combat.state.dash>0.
+	if pad.wants_roll(dt):
+		if rooted or locked or (combat.procession and combat.rules.controlled("roll")):
+			pad.clear_roll()
+		elif combat.arts and combat.arts.id:
+			# Keep aging the existing short buffer. A live cast cannot be cut.
+			pad.presses.erase("roll")
+		else:
+			pad.presses.roll=true
+	pad.stage_jump(dt,rooted or locked,combat.warrior!=null and combat.warrior.s.landing>0.)
+	var slots:Array[int]=pad.skill_slots()
+	var slot:int=slots.front() if not halted and not slots.is_empty() else -1
+	var ult:bool=pad.presses.has("ult") and not halted
+	if combat.arts:combat.arts.track_buttons(pad,halted,rooted or locked)
+	if combat.warrior and not locked and not halted:
+		combat.warrior.stage_chord(pad,ult or slot>=0)
+	var casting:=not halted and bool(combat.prepare_skill(dt,slot,ult,v,pad.presses.has("attack"),pad.presses.has("roll"),slots))
 	var driver=combat.warrior if combat.warrior!=null else player
-	if not casting and driver.drive(dt,pad,move_speed,run.double_jump(),combat.state.dash<=0. and not rooted):
-		sound.fx("roll")
+	if not casting:
+		if driver.drive(dt,pad,move_speed,run.double_jump(),combat.state.dash<=0. and not rooted):
+			pad.clear_jump()
+			pad.clear_roll()
+			sound.fx("roll")
+		elif player.jumped_this_step:
+			if pad.jump_attack and combat.warrior:combat.warrior.pressed=true
+			pad.clear_jump()
+			pad.clear_roll()
+	elif combat.arts.t<=0.:
+		if pad.presses.has("jump"):combat.arts.jump_with_cast(dt,run.double_jump())
+		pad.clear_jump()
+		pad.clear_roll()
 	d.roll_cd=player.roll_cooldown
 	var prev_hp=d.hp
 	world.tick(dt,player)
@@ -1179,8 +1291,8 @@ func _physics_process(dt):
 	d.pos=player.position
 	d.face=player.face
 	if d.hp>0:
-		var down=pad.active("attack") or (not combat.warrior and pad.presses.has("attack"))
-		combat.tick(dt,down and not halted,slot,pad.presses.has("ult") and not halted)
+		var down=(pad.active("attack") and not pad.jump_attack) or (not combat.warrior and pad.presses.has("attack"))
+		combat.tick(dt,down and not halted,slot,ult)
 	pad.presses.clear()
 	d.pos=player.position
 	if d.hp<=0:
@@ -1202,9 +1314,49 @@ func _physics_process(dt):
 	if controller_time>.1 or d.objects.size()!=object_count:
 		controller_time=0
 		find_nearby()
-	if bridge_before!=d.get("ember_drawbridge",false) or timeout>=12 or kills!=d.kills or gold!=d.gold or pending!=d.pending or object_count!=d.objects.size() or weapon_before!=d.combat.get("dropped_weapon"): save()
+	if bridge_before!=d.get("ember_drawbridge",false) or timeout>=12 or kills!=d.kills or gold!=d.gold or pending!=d.pending or object_count!=d.objects.size() or weapon_before!=d.combat.get("dropped_weapon"):
+		if not save(true): timeout=9.
 
-## Warm up shared prop and damage effects behind the opaque title panel.
+# Use the existing, covered 3D viewport once. A temporary lens and light
+# keep the selection camera, title environment and saved character untouched.
+var _resume_pass:Node3D
+func _prime_resume():
+	if DisplayServer.get_name()=="headless" or "--continue" in OS.get_cmdline_user_args():return
+	_resume_pass=Node3D.new()
+	viewport.add_child(_resume_pass)
+	arena.hide()
+	_sun.hide()
+	var lens:=Camera3D.new()
+	lens.environment=Environment.new()
+	lens.environment.fog_enabled=true
+	lens.environment.fog_mode=Environment.FOG_MODE_DEPTH
+	lens.position.z=ALPINE_DISTANCE
+	lens.fov=15.
+	_resume_pass.add_child(lens)
+	lens.make_current()
+	var high:=EnvironmentQuality.read(run.settings)==EnvironmentQuality.HIGH
+	var sun:=DirectionalLight3D.new()
+	sun.rotation=_sun.rotation
+	sun.directional_shadow_mode=DirectionalLight3D.SHADOW_ORTHOGONAL
+	sun.directional_shadow_max_distance=48.+ALPINE_DISTANCE-BASIN_DISTANCE
+	sun.shadow_enabled=high
+	_resume_pass.add_child(sun)
+	if high and not pad.mobile:viewport.msaa_3d=Viewport.MSAA_2X
+	preload("res://forest_skills/prime.gd").woodland(_resume_pass)
+	viewport.render_target_update_mode=SubViewport.UPDATE_ONCE
+	await RenderingServer.frame_post_draw
+	_end_resume_pass()
+
+func _end_resume_pass():
+	if not _resume_pass:return
+	camera.make_current()
+	_resume_pass.free()
+	_resume_pass=null
+	arena.show()
+	_sun.show()
+	viewport.msaa_3d=Viewport.MSAA_DISABLED
+
+## Warm up shared prop and spark effects behind the opaque title panel.
 func warm_materials():
 	if DisplayServer.get_name()=="headless": return
 	# Prepare both passes in the first draw. The first menu tap must not wait
@@ -1218,7 +1370,6 @@ func warm_materials():
 	props.finish()
 	var sample=Combat.Effects.new()
 	warm.add_child(sample)
-	sample.damage(Vector3.ZERO,1234567890,Color.WHITE,true)
 	sample.begin()
 	sample.burst(Vector3.UP,Color.WHITE,3)
 	sample.end(1./60.)
@@ -1233,6 +1384,7 @@ func _warm_forest_passes():
 	var warm:=Node3D.new()
 	warm.name="ForestPrewarm"
 	arena.add_child(warm)
+	preload("res://forest_skills/prime.gd").prepare(warm,combat)
 	var sprigs:=Pine.sprigs(Pine.COUNTS[0])
 	var quad:=QuadMesh.new()
 	quad.size=Vector2.ONE*.00001

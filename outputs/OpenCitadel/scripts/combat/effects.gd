@@ -7,27 +7,18 @@ class Spark:
 	var pos:Vector3
 	var tint:Color
 
-class FloatingNumber extends Label3D:
-	var group_id:=""
-	var total:=0.
-	var time:float
-	func _init() -> void:
-		font_size = 44
-		outline_size = 10
-		outline_modulate = Color("130e20")
-		billboard = BaseMaterial3D.BILLBOARD_ENABLED
-		no_depth_test = true
+const Numbers = preload("res://scripts/combat/damage_numbers.gd")
 
 # 仅限制空闲容量。不限制同时显示的数量，也不改变表现层随机数消耗顺序。
 const MAX_IDLE_SPARKS = 192
 const MAX_IDLE_LABELS = 24
 var _idle_sparks:Array[Spark] = []
-var _idle_labels:Array[FloatingNumber] = []
+var _idle_labels:Array[Numbers.Hit] = []
 var _mesh := ImmediateMesh.new()
 static var _mat: StandardMaterial3D
 var _drawing := false
 var _particles:Array[Spark] = []
-var _labels:Array[FloatingNumber] = []
+var _labels:Array[Numbers.Hit] = []
 var _rng := RandomNumberGenerator.new()
 const FIRE = Color("ff5130")
 const HEAT = Color("ffac56")
@@ -71,16 +62,15 @@ func end(dt:float) -> void:
 		var label := _labels[i]
 		label.time -= dt
 		if label.time <= 0:
-			label.hide()
 			_labels.remove_at(i)
 			if _idle_labels.size() < MAX_IDLE_LABELS:
 				_idle_labels.append(label)
-			else:
-				label.queue_free()
 			continue
-		label.position.y += dt*(.72+label.time*1.72)
-		if label.time < .2:
-			label.modulate.a = label.time*5
+		if label.precise:
+			var age := label.duration - label.time
+			label.position.y += dt * (.82 + 2.72 * (1. - smoothstep(0., .15, age)))
+		else:
+			label.position.y += dt * (.72 + label.time * 1.72)
 	if _drawing:
 		_mesh.surface_end()
 
@@ -96,24 +86,31 @@ func burst(at:Vector3, tint:Color, count:int=9) -> void:
 func damage(at:Vector3, amount:float, tint:Color, critical:bool=false, precise:=false, group_id:="") -> void:
 	if not group_id.is_empty():
 		for previous in _labels:
-			if previous.group_id==group_id and previous.time>.32:
-				previous.total+=amount
-				previous.text="+"+str(maxi(1,roundi(previous.total)))
+			if previous.group_id == group_id and previous.time > .32:
+				previous.set_amount(previous.total + amount)
 				return
-	var label:FloatingNumber
-	if _idle_labels.is_empty():
-		label = FloatingNumber.new()
-		add_child(label)
+		_number(at, amount, tint, Numbers.Kind.BONUS, precise, group_id)
+	elif critical:
+		_number(at, amount, Numbers.GOLD, Numbers.Kind.CRITICAL, precise)
 	else:
-		label = _idle_labels.pop_back()
-		label.show()
-	label.time = .42 if precise else .62
-	label.group_id=group_id
-	label.total=amount
-	label.text = ("+" if group_id!="" else "")+str(maxi(1,roundi(amount)))+("!" if critical else "")
-	label.modulate = tint
-	label.pixel_size = (.015 if critical else .012)*(.75 if precise else 1.)
-	label.position = at if precise else at + Vector3(1,0,1)*_rng.randf_range(-.28,.28)
+		_number(at, amount, Numbers.PAPER if tint == Color.WHITE else tint, Numbers.Kind.NORMAL, precise)
+
+func received(at: Vector3, amount: float, tint := Numbers.HURT) -> void:
+	_number(at, amount, tint, Numbers.Kind.RECEIVED, false)
+
+func _number(at: Vector3, amount: float, ink: Color, kind: Numbers.Kind, precise: bool, group_id := "") -> void:
+	var label: Numbers.Hit = Numbers.Hit.new() if _idle_labels.is_empty() else _idle_labels.pop_back()
+	label.duration = (.42 if precise else .62) + (.14 if kind == Numbers.Kind.CRITICAL else 0.)
+	label.time = label.duration
+	label.group_id = group_id
+	label.kind = kind
+	label.precise = precise
+	label.tint = ink
+	label.size = Numbers.SIZES[kind]
+	label.set_amount(amount)
+	if not precise:
+		at += Vector3(1, 0, 1) * _rng.randf_range(-.28, .28)
+	label.place(at, get_viewport().get_camera_3d(), _labels)
 	_labels.append(label)
 
 func _color(tint:Color) -> void:

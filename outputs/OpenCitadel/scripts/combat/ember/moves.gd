@@ -24,6 +24,7 @@ func leave_fire(e:Dictionary,a:Dictionary,size:Vector3,power:float,burn:=true):
 	step=minf(step,seconds*maxf(0.,1.-dist(e.pos,a.origin)/length))
 	if step<=0.:return
 	if not stride(e,a.dir,length*step/seconds):a.blocked=true
+	c.accents.fire_dash(e,a,size)
 	# Sweep the entire last step, including the take-off cap. Testing only
 	# the new centre leaves a sliver at launch and gaps between fast frames.
 	var segment:=S.strip(dist(was,e.pos),size.y+S.CHARGE_PAD)
@@ -50,6 +51,7 @@ func act(e:Dictionary,a:Dictionary):
 	var q:Vector3=a.target
 	var t:float=a.age-a.wind
 	var go:=due(a,"start")
+	if go:c.accents.fire_release(e,a)
 	var label:=str(a.seq)
 	match e.ember_id:
 		1:
@@ -75,6 +77,7 @@ func act(e:Dictionary,a:Dictionary):
 				if dist(hero(),e.pos)>1.2 and t<1.8:
 					e.face=flat(hero()-e.pos).normalized()
 					stride(e,e.face,dt*4.65)
+					if c.accents.use(303,t):c.accents.rush(e.pos,e.face,.43,t/1.8,"rush")
 				else:
 					place_mark(e,e.pos,S.BOMB_R,.95,16.,"bomb")
 					c._die(e)
@@ -94,6 +97,7 @@ func act(e:Dictionary,a:Dictionary):
 						for normal:Vector3 in [rim,U]:
 							fx.quad(mouth-normal*.078,mouth+normal*.078,end+normal*.27,end-normal*.27,HOT)
 						fx.beam(mouth+U*.099,end+U*.125,.092,GOLD)
+						if c.accents.use(304,t):c.accents.lane(mouth-U*.74,dir,2.08,.41,0.,t,"jet",true)
 						if due(a,"flare"+str(j),at):fx.burst(end,HOT,7)
 						if not a.done.has(str(j)) and lane(e.pos,dir,S.FIRE) and hit(e.pos,e.kind,7.):a.done[str(j)]=true
 		5:
@@ -138,6 +142,7 @@ func act(e:Dictionary,a:Dictionary):
 			if go:a.latched=n==1 and thrust(e,f,S.SNARE,6.)
 			if a.latched:
 				fx.beam(e.pos+U,hero()+U*.76,.054,TELL)
+				c.accents.tether(314,e.pos,hero(),t)
 				if evading() or not sight(e.pos,hero()):a.latched=false
 				elif due(a,"drag",.7):
 					displace(flat(e.pos-hero()).normalized()*clampf(dist(hero(),e.pos)-.85,0.,1.8))
@@ -175,7 +180,6 @@ func act(e:Dictionary,a:Dictionary):
 				e.hammers=e.get("hammers",0)+1
 		18:
 			if n==1 and go:
-				warnings.draw_area(q-f*S.WHALE.x*.5,f,S.lane(S.WHALE),Hue.DANGER,1.,q)
 				if lane(q-f*S.WHALE.x*.5,f,S.WHALE):hit(q,e.kind,19.)
 			if n==2 and go:
 				for j in 3:place_mark(e,q+side*(j-1)*1.53,S.SPOUT_R,j*.55,10.)
@@ -250,7 +254,9 @@ func act(e:Dictionary,a:Dictionary):
 func phoenix(e:Dictionary,a:Dictionary,go:bool,t:float,f:Vector3,side:Vector3,q:Vector3,label:String):
 	match a.n:
 		1:
-			if go:swipe(e,f,S.WING,16.)
+			if go:
+				var landed:=strike_sector(e,f,S.WING,16.)
+				wing.release(e.pos,f,hero() if landed else Vector3.INF,c.run.settings)
 		2:
 			if go:
 				for angle in S.FAN_ANGLES:projectile(e,f.rotated(U,angle),S.FAN,10.,label)
@@ -287,6 +293,7 @@ func phoenix(e:Dictionary,a:Dictionary,go:bool,t:float,f:Vector3,side:Vector3,q:
 		11:
 			if go:
 				c.rules.place(e,landing(e,q))
+				c.accents.emit_track(324,"burst","sun",e.pos,f,S.SUN_R)
 				a.direct=dist(hero(),e.pos)<=S.SUN_R and hit(e.pos,e.kind,20.)
 				fx.burst(e.pos+U,HOT,30)
 			if due(a,"pulse",.8) and not a.direct:wave(e,5.,10.)

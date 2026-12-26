@@ -2,6 +2,7 @@ extends RefCounted
 ## Every volume has a world-space anchor, a time and a single release flag.
 ## The same records drive the floor marks, damage and checkpoint recovery.
 const UP=Vector3.UP
+const COURT=preload("res://scripts/world/boss_arena.gd").CRIMSON
 const PREPARE={
 	1:[.75,.90,.56],2:[.65,.72,.62],3:[.70,.85,.66],4:[1.,.92,1.65],5:[1.05,.85,.82],
 	7:[.80,.70,.86],8:[.82,.64,1.2],9:[.60,1.15,.84],10:[.82,.90,.68],11:[2.4,.95,.76],
@@ -167,7 +168,7 @@ func make(e:Dictionary,move:int,aim:Vector3):
 				circle(aim,1.05,8.,0.,.7*i)
 				events.back().sample_at=.7*i
 		2202:fan(p,face,4.5,110.,16.)
-		2203:lane(aim-side*8.6,side,17.2,2.2,15.)
+		2203:lane(aim-side*COURT,side,COURT*2.,2.2,15.)
 		2204:
 			fan(p,face,4.,120.,12.)
 			lane(p,-face,5.,1.5,12.,.95)
@@ -182,13 +183,13 @@ func make(e:Dictionary,move:int,aim:Vector3):
 			sign_at(e.home+side*3.,1.4,"seal",4.5)
 			sign_at(e.home-side*3.,1.4,"seal",4.5)
 		2208:
-			lane(p-face*8.6-side*1.65,face,17.2,1.3,10.)
-			lane(p-face*8.6+side*1.65,face,17.2,1.3,10.,1.)
-		2209:circle(p,8.6,18.)
+			lane(p-face*COURT-side*1.65,face,COURT*2.,1.3,10.)
+			lane(p-face*COURT+side*1.65,face,COURT*2.,1.3,10.,1.)
+		2209:circle(p,COURT,18.)
 		2210:
 			for k in [-1,1]:lane(p+side*k*1.7,face.rotated(UP,.32*k),8.,1.25,12.,.55*(k+1))
 		2211:
-			for i in 3:circle(p,8.6-i*2.86,14.,maxf(0.,5.72-i*2.86),1.25*i)
+			for i in 3:circle(p,COURT*(3-i)/3.,14.,COURT*(2-i)/3.,1.25*i)
 	e.volumes=events
 	e.release_end=events.back().at
 	e.finish=e.release_end+float(RECOVERY.get(id*100+move,[.85,1.1,1.25][e.rank]))

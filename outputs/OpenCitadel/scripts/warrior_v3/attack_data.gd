@@ -9,9 +9,9 @@ extends Resource
 @export var arc:=136.
 @export var active:=Vector2(.3,.62)
 @export var chain:=Vector2(.41,.73)
-@export var buffer:=.2
+@export var buffer:=.25
 @export var lock_turn:=.14
-@export var unlock_move:=.92
+@export var unlock_move:=.63
 @export var cancel_time:=.33
 @export var advance:=.21
 @export var knock:=1.35
@@ -33,6 +33,7 @@ extends Resource
 @export var exponent:=1.
 @export var radiance:=1.
 @export var shock_phases:=Vector2(.51,.64)
+@export var basic_link:=.84
 @export_group("Wheel")
 @export var degrees_per_second:=2057.143
 @export var max_turns:=4

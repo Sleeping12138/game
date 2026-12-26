@@ -24,9 +24,23 @@ var active:=true
 var fog:Node3D
 var state:Dictionary
 var room:=""
+var drift:MultiMeshInstance3D
+var last_drift:=-1.
+var drift_mode:=-1
 
 func install(land,host):
 	state=host.d
+	drift=MultiMeshInstance3D.new()
+	drift.name="MaplesOnWater"
+	drift.multimesh=MultiMesh.new()
+	drift.multimesh.transform_format=MultiMesh.TRANSFORM_3D
+	drift.multimesh.mesh=land.library.meshes.drift[1]
+	drift.multimesh.instance_count=36
+	drift.multimesh.visible_instance_count=0
+	drift.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	drift.material_override=land.library.material
+	drift.custom_aabb=AABB(Vector3(-8.,-3.,-17.),Vector3(20.,5.,25.))
+	host.add_child(drift)
 	fog=Node3D.new()
 	fog.name="ShoreMist"
 	host.add_child(fog)
@@ -70,7 +84,11 @@ func tick(t:float,player:Vector3,land):
 	if near!=active:
 		active=near
 		for lamp in lights:lamp.visible=active
-	if not near:return
+	drift.visible=near
+	if not near:
+		last_drift=-1.
+		return
+	_float_leaves(t,land)
 	for i in lights.size():
 		var lane:Array=LANES[i]
 		var f:=.5+.48*sin(t*(.324+i*.0081)+i*1.639)
@@ -88,3 +106,26 @@ func tick(t:float,player:Vector3,land):
 		glints[i]=p
 	land.water._surface.set_shader_parameter("lotus",glints)
 	_wakes(t,land)
+
+# Tide and buoyancy share the exact wave interpolation used by swimming.
+# Only the near river spends CPU time here. Fade at lane ends before wrapping.
+func _float_leaves(t:float,land):
+	var count:=36 if land.high_detail and not land.library.mobile else 12
+	if drift_mode==count and t>=last_drift and t-last_drift<(.031 if count==36 else .061):return
+	last_drift=t
+	drift_mode=count
+	var index:=0
+	for k in count:
+		var lane:Array=LANES[k%LANES.size()]
+		var f:=fposmod(t*(.069+.021*(k%4))+k*.382,1.)
+		var tangent:Vector2=(lane[1]-lane[0]).normalized()
+		var p:Vector2=lane[0].lerp(lane[1],f)+tangent.orthogonal()*(sin(k*2.59)*.659+.084*sin(t*1.2+k))
+		var pos:=Vector3(p.x,0,p.y)
+		if not is_finite(land.water.level_at(pos)):continue
+		pos.y=land.water.calc_water_height(pos)+.012
+		var size:=(.584+.124*(k%5))*smoothstep(0.,.149,minf(f,1.-f))
+		var angle:=k*1.723+t*.181+.267*sin(t*.955+k)
+		var basis:=Basis(Vector3.UP,angle).scaled_local(Vector3.ONE*maxf(size,.001))
+		drift.multimesh.set_instance_transform(index,Transform3D(basis,pos))
+		index+=1
+	drift.multimesh.visible_instance_count=index

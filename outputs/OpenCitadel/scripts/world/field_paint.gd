@@ -25,9 +25,12 @@ func _init(phase,quality:int=1):
 	water=River.new(phase,quality)
 	grass=Grass.new(phase,quality)
 	trees=Trees.new(phase,quality)
+	trees.moon=moon
+	water.moon=moon
 	plane.size=Vector2(8.,8.)
 	var mat=ShaderMaterial.new()
 	mat.shader=Soil
+	mat.set_shader_parameter("reduced",moon.mobile)
 	mat.set_shader_parameter("quality",quality)
 	mat.set_shader_parameter("phase",phase)
 	plane.material=mat
@@ -53,6 +56,7 @@ func build(root,t,mode,water_ready=false):
 	var b=Batch.new(root,solid)
 	if t.has("axis"):
 		_crossing(b,t,draw)
+		if draw and not moon.cluster.is_empty():moon.finish(root,t,false)
 		b.finish()
 		return
 	if solid:
@@ -84,7 +88,7 @@ func build(root,t,mode,water_ready=false):
 		for y in [.09,.44,1.22]:
 			b.box(-UP*y,Vector3(8.05,.14,8.05),Castle.TRIM if y<.2 else Castle.MORTAR)
 		Castle.seal(b,Vector3.ZERO,2.65,Castle.GOLD)
-		Castle.brazier(root,b,Vector3(-2.4,0,-2.35))
+		moon.lamp(root,t.pos,Vector3(-2.4,0,-2.35))
 	for delta in t.exits:
 		if t.has("surface"): break # Vertical exposed rim already belongs to the parcel.
 		var dir=Vector3(delta.x,0,delta.y)
@@ -104,7 +108,7 @@ func build(root,t,mode,water_ready=false):
 				b.box(clump-UP*r.randf_range(.12,.49),Vector3(.105,r.randf_range(.27,1.16),.16),Castle.MOSS,rot)
 	if t.has("surface"):
 		understory.grow(root,t,b)
-	elif maxf(absf(t.pos.x-shrine.x),absf(t.pos.z-shrine.z))>12.:
+	elif maxf(absf(t.pos.x-shrine.x),absf(t.pos.z-shrine.z))>ARENA_HALF+4.:
 		_cover(b,t,r)
 	if t.has("forest") and not t.forest.is_empty():
 		trees.build_grove(root,t)
@@ -125,15 +129,17 @@ func build(root,t,mode,water_ready=false):
 	# Fragments of the gate mark the starting meadow. No surrounding wall.
 	if t.has("remnants"):moon.ruins(root,t)
 	if t.kind=="entry":moon.lamp(root,t.pos,Vector3(2.87,0,3.44),false)
-	if t.has("surface"):moon.finish(root,t)
+	if not t.has("surface"):moon.courtyard(t,shrine)
+	moon.finish(root,t)
 	if not t.has("surface") and t.cell in [Vector2i(1,0),Vector2i(0,-1),Vector2i(-1,-1),Vector2i(1,1)]:
 		var p=Vector3(1.76,0,2.82)
 		_grove(b,p,r,1.25,t)
 	b.finish()
 
-# The nine existing flat parcels already form a single 24 m clearing.
 # Low antler inlays at the corners keep the middle free for attack markings.
 func _shrine(b):
+	var marks:=roundi(ARENA_HALF/1.74)
+	var spacing:=ARENA_HALF/marks
 	for j in 4:
 		var turn:=j*PI*.5
 		var x:=X.rotated(UP,turn)
@@ -142,21 +148,12 @@ func _shrine(b):
 		for side in [-1.,1.]:
 			var dir:Vector3=x if side<0. else z
 			var yaw:float=turn if side<0. else turn+PI*.5
-			for k in 5:
-				var p:Vector3=corner-dir*(k*1.74+.87)
-				b.box(p+UP*.016,Vector3(1.69,.032,.22),"#4c6052",UP*yaw)
-				b.box(p+UP*.036,Vector3(1.53,.012,.047),"#a8b279",UP*yaw)
-		var center:=corner+(x+z)*.86
-		b.box(center+UP*.07,Vector3(1.44,.14,1.44),"#435051",UP*(turn+PI*.25))
-		b.box(center+UP*.15,Vector3(1.04,.045,1.04),"#63746a",UP*(turn+PI*.25))
-		var across:=(x-z).normalized()
-		var axis:=(x+z).normalized()
-		for side in [-1.,1.]:
-			var stem:Vector3=center+across*side*.22+UP*.186
-			b.box(stem,Vector3(.058,.022,.75),Castle.BRASS,UP*(turn+PI*.25+.33*side))
-			for k in 2:
-				var point:Vector3=stem+axis*(.22*k-.16)+across*side*(.12+.076*k)
-				b.box(point,Vector3(.061,.023,.29),Castle.GOLD,UP*(turn+PI*.25+1.15*side))
+			for k in marks:
+				var p:Vector3=corner-dir*((k+.5)*spacing)
+				b.box(p+UP*.016,Vector3(spacing-.05,.032,.22),"#4c6052",UP*yaw)
+				b.box(p+UP*.036,Vector3(spacing-.21,.012,.047),"#a8b279",UP*yaw)
+		var center:=corner+(x+z)*.52
+		moon.one(b.root,shrine,"votive",center,turn+PI*.25)
 
 # These crossings have two deliberately missing parcels beside the bridge.
 # A continuous dark gorge closes their sightlines from high peaks. All of
@@ -181,18 +178,7 @@ func _crossing(b,t,draw):
 		b.solid(-UP*.31,Vector3(8.,.62,8.))
 		if not draw:return
 		_ravine(b,side,dir,turn)
-		b.box(-UP*.46,Vector3(8,.77,7.98),Castle.DARK,UP*turn)
-		for j in 11:
-			var p=dir*((j-5)*8./11.)
-			b.box(p-UP*.077,Vector3(.705,.154,8.),"#916040" if j%3 else "#a97550",UP*turn)
-			for k in [-1,1]:
-				b.box(p+side*3.61+UP*.008,Vector3(.107,.018,.107),"#453f4f",UP*turn)
-		for k in [-1,1]:
-			b.box(side*3.92,Vector3(8,.23,.135),Castle.BRASS,UP*turn)
-			for j in [-1,1]:
-				var p=dir*3.75*j+side*k*3.77
-				b.box(p+UP*.2,Vector3(.32,.72,.32),Castle.DARK)
-				b.box(p+UP*.55,Vector3(.36,.13,.36),Castle.BRASS)
+		moon.one(b.root,t.pos,"viaduct",Vector3.ZERO,atan2(dir.x,dir.z))
 		return
 	# Precisely matching slopes and solid side faces, with a smooth collision surface
 	# even when dressed as steps. An elevated ruin can be approached from four sides.
@@ -223,6 +209,25 @@ func _crossing(b,t,draw):
 		for k in 6:
 			var q=center+side*(k-2.5)*(8./6.)
 			b.box(q-UP*.09,Vector3(dx*(.978 if stairs else 1.014),.18,1.31),Castle.SLATE[(j+2*k)%6],angle)
+			if not moon.cluster.has("trailstone"):moon.cluster.trailstone=[]
+			var shape:=Vector3(dx*.946,.72,1.325)
+			var basis:=Basis.from_euler(angle).scaled_local(shape)
+			moon.cluster.trailstone.append(Transform3D(basis,q+UP*.007))
+			if k in [0,5] and j%3==0:
+				moon.scatter("snowbell" if j%2 else "hartleaf",q+side*(k-2.5)*.155,.56,turn+j)
+
+# The original 3.2 m landing and gaps belong to Castle.build.
+func jump_carving(root,t):
+	for j in 4:
+		var turn:=j*PI*.5
+		var side:=X.rotated(UP,turn)
+		var dir:=Z.rotated(UP,turn)
+		for i in [-1,0,1]:
+			moon.scatter("outcrop",dir*1.39+side*i*1.011-UP*.094,1.,turn,Vector3(.976,1.05,.64))
+			moon.scatter("trailstone",dir*1.244+side*i*1.034,1.,turn,Vector3(1.01,.79,.698))
+		moon.scatter("dust",dir*1.34+UP*.73,.354)
+		moon.scatter("snowbell",dir*1.34+side*1.35,.54,turn)
+	moon.finish(root,t,false)
 
 # Trunks use a single immutable cylinder shape and one body per grove.
 static var trunk:CylinderShape3D

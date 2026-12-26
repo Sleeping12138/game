@@ -120,6 +120,9 @@ func _charge(f) -> void:
 			var a := start + Z * length_m * i / 16.
 			var b := a + Z * length_m / 16.
 			var growth := clampf(beat / .31 * 16. - i, 0., 1.)
+			# Without a preview, only leave tracks behind the rider.
+			if not f.telegraphs:
+				growth = clampf(u / maxf(.001, f.flight) * 16. - i, 0., 1.)
 			if growth <= 0.:
 				break
 			var age: float = u - f.flight * i / 16.
@@ -346,6 +349,7 @@ func _web(f) -> void:
 # separate along the same ribs that light up during the incubation.
 func _hatch(f) -> void:
 	var u: float = f.u
+	if u < -.45 and not f.telegraphs: return
 	var sac: Vector3 = f.rest("abdomen", Vector3(.415*f.sac_side, 1.29, -.485))
 	var nest: Vector3 = f.floor_at(f.end + Y * .055)
 	var age := u - 2.5
@@ -355,17 +359,19 @@ func _hatch(f) -> void:
 	var heat := smoothstep(.04, .67, f.w)
 	var incubate := clampf(u / 2.5, 0., 1.)
 	var pulse := .5 + .5 * sin(6. * u + 5. * u * incubate)
-	for i in 6:
-		var a := TAU * i / 6. + .024
-		var glow := smoothstep(.025 * i, .26 + .025 * i, f.w) * fade
-		f.arc(f.end + Y * .05, .96, .099, a, a + .97, f.alpha(VIOLET, glow))
-		f.arc(f.end + Y * .058, .914, .044, a, a + .97, f.alpha(SILK, glow))
-		var petal: Vector3 = f.dir(a + .49)
-		f.leaf(nest + petal * .715, petal, .26 * glow, LIME)
-		if u >= 0.:
-			var progress := clampf(incubate * 6. - i, 0., 1.)
-			if progress > 0.:
-				f.arc(f.end + Y * .057, 1.05, .071 * fade, a, a + progress * .97, LIME)
+	var show_nest: bool = u >= 0. or f.telegraphs
+	if show_nest:
+		for i in 6:
+			var a := TAU * i / 6. + .024
+			var glow := smoothstep(.025 * i, .26 + .025 * i, f.w) * fade
+			f.arc(f.end + Y * .05, .96, .099, a, a + .97, f.alpha(VIOLET, glow))
+			f.arc(f.end + Y * .058, .914, .044, a, a + .97, f.alpha(SILK, glow))
+			var petal: Vector3 = f.dir(a + .49)
+			f.leaf(nest + petal * .715, petal, .26 * glow, LIME)
+			if u >= 0.:
+				var progress := clampf(incubate * 6. - i, 0., 1.)
+				if progress > 0.:
+					f.arc(f.end + Y * .057, 1.05, .071 * fade, a, a + progress * .97, LIME)
 	if u < -.45:
 		f.glow(sac + Y * .3, .95, f.alpha(LIME, .96 * heat))
 		f.star(sac + Y * .418, .257 * heat, CREAM)
@@ -380,8 +386,9 @@ func _hatch(f) -> void:
 	var radius := .443 + .046 * pulse * incubate + squash * .66
 	var height := .48 - squash + .036 * incubate
 	var split := smoothstep(-.025, .31, age)
-	f.ring(f.end + Y * .038, .384 * fade * p, .384, Color("17132a83"))
-	f.glow(pos, 1.09, f.alpha(LIME, (.34 + .35 * pulse + .3 * split) * fade))
+	if show_nest:
+		f.ring(f.end + Y * .038, .384 * fade * p, .384, Color("17132a83"))
+		f.glow(pos, 1.09, f.alpha(LIME, (.34 + .35 * pulse + .3 * split) * fade))
 	f.orb(pos, .37 * (1. - split), Color("83bc75"))
 	for i in 6:
 		var a := i * TAU / 6.
@@ -619,7 +626,7 @@ func _throw(f) -> void:
 	var target: Vector3 = f.aim
 	if age < 0.:
 		var aim := clampf((f.t - .36) / (f.wind - .36), 0., 1.)
-		if aim > 0.:
+		if f.telegraphs and aim > 0.:
 			f.warn(f.end, 1.6, aim, COPPER)
 			_cracks(f, f.end, 1.52, aim, .87, .57)
 		var lifting := smoothstep(.0, .82, f.w)
@@ -632,8 +639,9 @@ func _throw(f) -> void:
 		var rotation := Basis(Y, .49 + 1.52 * p) * Basis(X, 4.3 * p - .29 * lifting)
 		if f.u < 0.:
 			f.burst(quarry, f.t - .11, .62, .95, DUST, 10)
-			var hand: Vector3 = f.anchor("hand.L", release)
-			f.taper(hand, pos, .159 * lifting, .087 * lifting, AMBER)
+			if f.telegraphs:
+				var hand: Vector3 = f.anchor("hand.L", release)
+				f.taper(hand, pos, .159 * lifting, .087 * lifting, AMBER)
 		else:
 			for i: int in f.count(10):
 				var q := maxf(0., p - .034 - (i % 5) * .032)
@@ -642,7 +650,7 @@ func _throw(f) -> void:
 				f.taper(pos + dir, tail, .071, .0, f.alpha(DUST if i % 3 else GOLD, .64))
 				if i % 2:
 					f.shard(tail, tail + dir * .51 + Y * .12, .072, SLATE)
-		f.glow(pos, 1.19 * lifting, f.alpha(AMBER, .48))
+		if f.u >= 0. or f.telegraphs: f.glow(pos, 1.19 * lifting, f.alpha(AMBER, .48))
 		_basalt(f, pos, size, rotation, lifting)
 		for i in 3:
 			var offset: Vector3 = rotation * (f.dir(i * TAU / 3.) * .498 + Y * (.19 - .19 * i))

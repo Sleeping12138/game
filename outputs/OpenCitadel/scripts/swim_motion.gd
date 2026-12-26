@@ -6,7 +6,7 @@ const Surface = preload("res://scripts/world/water_mesh.gd")
 const Wake = preload("res://scripts/environment/swim_wake.gd")
 const CLIPS := preload("res://assets/warrior/Swim.res")
 const MODEL_WATERLINE := .60
-const MAX_STRIKE_DEPTH := .76
+const MAX_ENTRY_DEPTH := .76
 var tread: Animation = CLIPS.get_animation(&"Tread")
 var stroke: Animation = CLIPS.get_animation(&"Swim")
 var emerge: Animation = CLIPS.get_animation(&"Emerge")
@@ -41,11 +41,11 @@ func update(dt: float, player: CharacterBody3D, facing: Vector3, moving: bool,
 	var at := player.global_position
 	var snap := dt <= 0.
 	var was := in_water
-	var attacking := swing >= 0. and swing < .74
-	var overrides := rolling or jumping or attacking
 	# Any immersion counts. Dry cells return -INF, the deck is above the
 	# river, and wave troughs must not interrupt a stroke on a shoal.
 	in_water = water.covers_feet(at) and not jumping
+	var attacking := not in_water and swing >= 0. and swing < .74
+	var overrides := rolling or jumping or attacking
 	if snap or overrides or in_water:
 		exit_time = INF
 	elif was:
@@ -75,11 +75,10 @@ func update(dt: float, player: CharacterBody3D, facing: Vector3, moving: bool,
 		else:
 			phase = 0.
 	wake.update_wake(dt,surface_y,facing,afloat*travel if in_water and not overrides else 0.,phase)
-	# In the deepest mountain pools, keep the face above water during a
-	# strike. Lift only the visual pose and blend back into the stroke below.
-	if in_water and not rolling and afloat < 1. and _waterline > MAX_STRIKE_DEPTH:
+	# Support the head as the first deep-water stroke blends in.
+	if in_water and not rolling and afloat < 1. and _waterline > MAX_ENTRY_DEPTH:
 		var hip: int = avatar.index.Hips
-		var offset := Vector3.UP * (_waterline - MAX_STRIKE_DEPTH)
+		var offset := Vector3.UP * (_waterline - MAX_ENTRY_DEPTH)
 		avatar.bones.set_bone_pose_position(hip,avatar.bones.get_bone_pose_position(hip)+offset)
 		_applied = true
 	if afloat > 0.:

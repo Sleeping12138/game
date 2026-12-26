@@ -8,7 +8,7 @@ const MID := W/2
 const DIR := [1,-1,W,-W]
 const STEP := Plan.STEP
 const TRACK := 7.05
-const ARENA := 10.3
+const ARENA := preload("res://scripts/world/boss_arena.gd").AZURE
 var rng := RandomNumberGenerator.new()
 var h := PackedFloat32Array()
 var water := PackedFloat32Array()
@@ -271,8 +271,9 @@ func _shape(lines:int)->Array:
 		var i:int=rail[0]
 		var axis:int=rail[1]
 		if k==0:
-			_grade(heart,11,11,true)
-			disk(bare,heart,12)
+			var pad:=ceili(ARENA+1.)
+			_grade(heart,pad,pad,true)
+			disk(bare,heart,pad+1)
 		_grade(i,9 if axis==1 else 3,3 if axis==1 else 9)
 		var across:=W if axis==1 else 1
 		for z in range(-10,11):

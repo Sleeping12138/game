@@ -80,7 +80,7 @@ func exercise():
 		assert(not w.in_arena(hero.position) and not d.locked)
 		hero.position.y = -6
 		w.tick(.1,hero)
-		assert(hero.position.is_equal_approx(d.safe_pos+Vector3.UP*.08) and not d.locked and d.hp==d.base.hp-12)
+		assert(hero.position.is_equal_approx(d.safe_pos+Vector3.UP*.08) and not d.locked and d.hp==88)
 		d.boss_dead = true
 		d.angel = true
 		w.tick(.4,hero)

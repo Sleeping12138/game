@@ -1,0 +1,281 @@
+{
+  "format": "maneki-vfx/0",
+  "name": "shatter",
+  "space": "3d",
+  "duration": 0.76,
+  "style": "res://vfx/chisels.json",
+  "palette": {
+    "core": "#fff6d6",
+    "primary": "#ffb845",
+    "secondary": "#ff5627",
+    "accent": "#fff2a8",
+    "dark": "#361b26"
+  },
+  "preview": {
+    "extent": 4.8,
+    "ground": -0.09,
+    "center": [
+      0,
+      1.36,
+      0
+    ]
+  },
+  "layers": [
+    {
+      "id": "contact",
+      "type": "sprite",
+      "role": "core",
+      "start": 0,
+      "life": 0.115,
+      "position": [
+        0,
+        0.6,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        -9
+      ],
+      "size": {
+        "curve": [
+          [
+            0,
+            2.7
+          ],
+          [
+            0.24,
+            4.9
+          ],
+          [
+            1,
+            0.025
+          ]
+        ],
+        "ease": "out"
+      },
+      "material": {
+        "nodes": [
+          {
+            "id": "star",
+            "op": "shape",
+            "shape": "star",
+            "points": 4,
+            "radius": 1,
+            "thickness": 0.075,
+            "softness": 0.025
+          }
+        ],
+        "color": "$core",
+        "alpha": "star",
+        "emission": 1.4
+      }
+    },
+    {
+      "type": "burst",
+      "role": "sparks",
+      "position": [
+        0,
+        0.29,
+        0
+      ],
+      "emit_shape": "ring",
+      "emit_size": [
+        2.06,
+        0,
+        0
+      ],
+      "direction": [
+        0,
+        1,
+        0
+      ],
+      "speed": [
+        6,
+        14
+      ],
+      "spread": 0.93,
+      "drag": 1.1,
+      "gravity": 19,
+      "lifetime": [
+        0.33,
+        0.58
+      ],
+      "size": [
+        0.084,
+        0.206
+      ],
+      "stretch": 0.078,
+      "shape": "diamond",
+      "color": [
+        [
+          0,
+          "$core"
+        ],
+        [
+          0.34,
+          "$accent"
+        ],
+        [
+          1,
+          "$secondary"
+        ]
+      ],
+      "alpha_over_life": [
+        [
+          0,
+          1
+        ],
+        [
+          0.6,
+          0.91
+        ],
+        [
+          1,
+          0
+        ]
+      ],
+      "emission": 1.6,
+      "id": "arc",
+      "count": 47,
+      "start": 0,
+      "seed": 41,
+      "life": 0.05,
+      "orient": "velocity",
+      "aspect": [
+        1.2,
+        3.7
+      ]
+    },
+    {
+      "id": "spark",
+      "type": "sprite",
+      "role": "flash",
+      "start": 0.046,
+      "life": 0.18,
+      "position": [
+        0,
+        0.79,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        44
+      ],
+      "size": {
+        "curve": [
+          [
+            0,
+            1.4
+          ],
+          [
+            0.15,
+            2.6
+          ],
+          [
+            1,
+            0.025
+          ]
+        ],
+        "ease": "out"
+      },
+      "material": {
+        "nodes": [
+          {
+            "id": "star",
+            "op": "shape",
+            "shape": "star",
+            "points": 4,
+            "radius": 1,
+            "thickness": 0.075,
+            "softness": 0.025
+          }
+        ],
+        "color": "$primary",
+        "alpha": "star",
+        "emission": 1.4
+      }
+    },
+    {
+      "type": "burst",
+      "role": "debris",
+      "position": [
+        0,
+        0.29,
+        0
+      ],
+      "emit_shape": "ring",
+      "emit_size": [
+        3.43,
+        0,
+        0
+      ],
+      "direction": [
+        0,
+        1,
+        0
+      ],
+      "speed": [
+        4.7,
+        9.8
+      ],
+      "spread": 0.93,
+      "drag": 1.1,
+      "gravity": 20,
+      "lifetime": [
+        0.36,
+        0.53
+      ],
+      "size": [
+        0.154,
+        0.303
+      ],
+      "stretch": 0.012,
+      "shape": "diamond",
+      "color": [
+        [
+          0,
+          "$primary"
+        ],
+        [
+          0.38,
+          "$secondary"
+        ],
+        [
+          1,
+          "$dark"
+        ]
+      ],
+      "alpha_over_life": [
+        [
+          0,
+          1
+        ],
+        [
+          0.6,
+          0.91
+        ],
+        [
+          1,
+          0
+        ]
+      ],
+      "emission": 1.13,
+      "id": "chips",
+      "count": 36,
+      "start": 0.084,
+      "seed": 94,
+      "life": 0.05,
+      "orient": "tumble",
+      "aspect": [
+        1.15,
+        1.89
+      ],
+      "spin": [
+        -612,
+        724
+      ]
+    }
+  ]
+}

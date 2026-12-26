@@ -42,7 +42,7 @@ func test():
 	check(not c.rules.launch_enemy(foe,1.82,Z),"cannot relaunch until landing")
 	var measures:=probe()
 	check(absf(measures.x-1.82)<.01 and measures.y>.15 and measures.y<.4,"peak and horizontal push "+str(measures))
-	check(foe.hp==foe.max_hp and d.hp==d.base.hp,"no landing damage or ghost attack")
+	check(foe.hp==foe.max_hp and d.hp==100.,"no landing damage or ghost attack")
 	sim(20)
 	check(foe.mode!="stun" and foe.stun==0.,"AI resumes")
 	await spawn("goblin_guard")

@@ -406,7 +406,7 @@ func build(node:Node3D,t:Dictionary):
 			tree.name = "RedMaple" if id==0 else "RootWall"
 			tree.mesh = _shared[key]
 			tree.transform = pose
-			tree.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			tree.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 			node.add_child(tree)
 		else:
 			verts.append_array(pose*(form[0] as PackedVector3Array))

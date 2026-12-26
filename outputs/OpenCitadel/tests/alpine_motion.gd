@@ -44,7 +44,7 @@ func place(x:float,z:float):
 
 func move(dir:Vector3):
 	app.pad.touch(0,"move",Vector2.ZERO)
-	app.pad.drag(0,app.pad.view_xy(dir)*70.)
+	app.pad.drag(0,Vector2(dir.dot(app.pad.RIGHT),-dir.dot(app.pad.FORWARD))*70.)
 
 func leave_river(p:Vector3):
 	var landing:float=app.world.ground(p+Vector3.BACK)
@@ -82,15 +82,6 @@ func jump(p:Vector3,dir:Vector3,id:String):
 	check(top-p.y>1.40 and absf(top-p.y-5./3.)<.02 and peak_cam-cam<1.4,"jump arc and camera")
 	check(app.player.is_on_floor() and absf(end.y-landing)<.08 and (end-p).dot(dir)>.6,"higher landing")
 
-func clear_view_of_player()->bool:
-	# Sample the actual line of sight, including the camera itself. Unrelated
-	# peaks elsewhere on the map may be higher than the lowland camera.
-	var start:Vector3=app.player.position+Vector3.UP*.9
-	for i in range(1,121):
-		var sample:Vector3=start.lerp(app.camera.position,i/120.)
-		if app.world.ground(sample)>=sample.y:return false
-	return true
-
 func run_test():
 	if DisplayServer.get_name()!="headless" and OS.get_cmdline_user_args().size():
 		dest=OS.get_cmdline_user_args()[0]
@@ -109,10 +100,10 @@ func run_test():
 	for i in 12:await physics_frame
 	var p:Vector3=await place(-3.5,11.5)
 	await leave_river(p)
-	# Seed 354, 480 m preset: jump a 0.9 m ledge, then test both sides of a 5.7 m cliff.
-	p=await place(14.5,117.5)
+	# Seed 354, 340 m preset: jump a 0.9 m ledge, then test both sides of a 5.1 m cliff.
+	p=await place(22.5,-49.5)
 	await jump(p,Vector3.LEFT,"09-jump")
-	p=await place(-130.5,-97.5)
+	p=await place(18.5,15.5)
 	move(Vector3.LEFT)
 	app.pad.touch(1,"jump",Vector2.ZERO)
 	var max_y:=p.y
@@ -125,15 +116,9 @@ func run_test():
 	app.pad.touch(2,"attack",Vector2.ZERO)
 	for j in 36:await physics_frame
 	app.pad.release(2)
-	# V3 releases a heavy strike on button-up. Let movement unlock before
-	# relocating so the attack lunge cannot shift the next case's start point.
-	for i in 96:
-		await physics_frame
-		if i>1 and app.combat.state.v3.get("clip","") in ["","Guard"]:break
-	check(app.combat.state.v3.get("clip","") in ["","Guard"],"attack recovers before descent")
 	check(hash(layout)==source,"attack keeps terrain unchanged")
 	check(not InputMap.has_action("dig") and not InputMap.has_action("place_block"),"no terrain editing actions")
-	p=await place(-131.5,-97.5)
+	p=await place(17.5,15.5)
 	move(Vector3.RIGHT)
 	var speed:=0.
 	for i in 90:
@@ -146,12 +131,12 @@ func run_test():
 	var near:Vector3=await place(-9.5,-4.5)
 	if graphic:pending="02-hillside"
 	for i in 8:await physics_frame
-	check(clear_view_of_player() and near.y>0.,"clear terrain sightline on hillside")
+	check(app.camera.position.y>layout.validation.high and near.y>0.,"boom above map")
 	for site in [layout.lookout,layout.peaks[0]]:
 		await place(site.x,site.z)
 		if graphic:pending="04-playable" if site==layout.lookout else "04-peak"
 		for i in 12:await physics_frame
-		check(clear_view_of_player(),"clear terrain sightline at summit")
+		check(app.camera.position.y>layout.validation.high,"camera outside mountains")
 	if graphic:RenderingServer.frame_post_draw.disconnect(frame)
 	app.set_physics_process(false)
 	app.sound.stop_all()

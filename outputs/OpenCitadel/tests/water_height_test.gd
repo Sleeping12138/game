@@ -28,8 +28,6 @@ func _run():
 	var water = game.player.water
 	game.set_physics_process(false)
 	game.camera.cull_mask = 4
-	# This overhead measurement maps a fixed number of metres per pixel.
-	game.camera.projection = Camera3D.PROJECTION_ORTHOGONAL
 	game.camera.size = 18.
 	game.camera.environment.fog_enabled = false
 	game.camera.look_at_from_position(Vector3(0.,90.,9.),Vector3(0.,0.,9.),Vector3.FORWARD)

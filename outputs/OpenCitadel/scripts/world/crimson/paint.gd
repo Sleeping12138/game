@@ -2,7 +2,6 @@ extends "res://scripts/world/terraced_paint.gd"
 ## Shared stone, tree and water materials for the entire playable floor.
 const Plan=preload("res://scripts/world/crimson/plan.gd")
 const SceneKit=preload("res://scripts/world/crimson/court_lod.gd")
-const Shrines=preload("res://scripts/world/crimson/shrines.gd")
 const Banks=preload("res://scripts/world/crimson/banks.gd")
 const Districts=preload("res://scripts/world/crimson/districts.gd")
 const Courts=preload("res://scripts/world/crimson/courts.gd")
@@ -61,6 +60,7 @@ func _init(quality:int,host:Node3D,layout:Dictionary,objects:Dictionary):
 	veils.append(mist)
 	spray.set_shader_parameter("detailed",high_detail)
 	stone.set_shader_parameter("gate",Plan.GATE)
+	stone.set_shader_parameter("arena_radius",preload("res://scripts/world/boss_arena.gd").CRIMSON)
 	stone.set_shader_parameter("belfry",Vector2(layout.boss.x,layout.boss.z)+Plan.NORTH*3.5)
 	banks.shader=preload("res://scripts/world/crimson/banks.gdshader")
 	districts=Districts.new(layout,objects)
@@ -91,6 +91,21 @@ func _init(quality:int,host:Node3D,layout:Dictionary,objects:Dictionary):
 	abyss.position.y=-4.9
 	abyss.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	host.add_child(abyss)
+	_warm_cloth(host)
+
+# Compile the shared visitor material with the actual skinned vertex format
+# while the floor loads. Keep it below one pixel, beyond the hero lamp.
+func _warm_cloth(host:Node3D):
+	if DisplayServer.get_name()=="headless":return
+	var sample_actor:=Visitors.Master.new("crimson")
+	sample_actor.name="WarmCourtCloth"
+	sample_actor.scale=Vector3.ONE*.00001
+	sample_actor.position=host.d.pos+Vector3.RIGHT*8.
+	for part:MeshInstance3D in sample_actor.find_children("*","MeshInstance3D",true,false):
+		part.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		part.extra_cull_margin=2.
+	host.add_child(sample_actor)
+	RenderingServer.frame_post_draw.connect(sample_actor.queue_free,CONNECT_ONE_SHOT)
 
 # One texel per metre across the entire floor. The interpolated height
 # difference gives contact shade at steps and a lit lip over each drop.
@@ -172,6 +187,7 @@ func _fireflies(host:Node3D):
 	veils.append(pollen)
 	mm.mesh.material=pollen
 	mm.instance_count=52
+	for i in mm.instance_count:mm.set_instance_transform(i,Transform3D(Basis(UP,PI*.75),Vector3.ZERO))
 	dust.multimesh=mm
 	dust.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	dust.custom_aabb=AABB(Vector3(-22,-2,-22),Vector3(44,12,44))
@@ -186,19 +202,14 @@ func tick(seconds:float,player:Vector3):
 	var urgency:=clampf((float(tide.state.get("enemies",{}).get("crimson_boss",{}).get("phase",1))-1.)*.5,0.,1.)
 	enamel.set_shader_parameter("urgency",urgency)
 	stone.set_shader_parameter("urgency",urgency)
+	var locked:=bool(tide.state.get("locked",false))
+	stone.set_shader_parameter("arena",locked)
+	library.material.set_shader_parameter("arena",locked)
 	library.update(seconds,player,purity,urgency,bell_angle)
 	tide.tick(seconds,player,self)
 	if high_detail and is_instance_valid(dust) and dust.is_inside_tree():
 		dust.position=player
-		var mm:=dust.multimesh
-		for k in mm.instance_count:
-			var t:=seconds*.31+k*8.6
-			var q:=Vector3(fposmod(k*17.257+cos(t)-player.x,26.)-13.,
-				1.25+sin(t)*.57+fposmod(k*9.25,2.7),
-				fposmod(k*10.97+sin(t*.8)-player.z,26.)-13.)
-			var size:=.12+.16*smoothstep(.08,.95,sin(t*3.4))
-			var basis:=Basis(UP,PI*.75).scaled_local(Vector3.ONE*size)
-			mm.set_instance_transform(k,Transform3D(basis,q))
+		veils[7].set_shader_parameter("center",player)
 
 func echo(at:Vector3,time:float,cold:bool):
 	stone.set_shader_parameter("relic",Vector4(at.x,at.z,time,1. if cold else 0.))
@@ -267,13 +278,20 @@ func _shrine(node:Node3D,t:Dictionary,a:Dictionary):
 	library.plant(root,key,[Transform3D.IDENTITY],a.pos)
 	if key!="god_tree":
 		library.plant(root,"toll" if tower else "bell",[Transform3D(Basis.IDENTITY,UP*3.48)],a.pos)
+	if tower:
+		var wings:=[]
+		for signum:float in [-1.,1.]:
+			var wing:=Vector3(4.47*signum,-.07,-3.63)
+			wings.append(Transform3D(Basis(UP,-signum*.32),wing))
+			_sheet(root,wing+Vector3.BACK*.4,Vector3.RIGHT*3.79,UP*9.+Vector3.RIGHT*4.24,2)
+		library.plant(root,"gallery",wings,a.pos)
 	if a.kind=="god_tree":
 		var stream:=Node3D.new()
 		root.add_child(stream)
 		stream.visible=purity<.35
 		streams=streams.filter(func(ref):return ref.get_ref()!=null)
 		streams.append(weakref(stream))
-		var lip:=Shrines.LIP
+		var lip:=Vector3(1.7,1.346,3.373)
 		var foot:=Vector3(lip.x,.04-a.pos.y,lip.z+.35)
 		_sheet(stream,foot,Vector3.RIGHT*1.03,lip-foot+UP*.04,0)
 		_sheet(stream,foot+UP*.03-Vector3.BACK,Vector3.RIGHT*2.4,Vector3.BACK*2.15,1)
@@ -352,5 +370,7 @@ func build(node:Node3D,t:Dictionary,mode:int):
 		_spray(node,foot+UP*.074+Vector3.FORWARD*.24)
 	if t.cell==Vector2i.ZERO or (t.seed%19==1 and t.pos.length()>29. and t.ground[55]<4.):
 		var base:Vector3=UP*(t.ground[55]-.95)
-		_sheet(node,base,RIGHT*3.95,UP*14.+RIGHT*6.65,2)
-		_sheet(node,base+RIGHT*.94,RIGHT*1.54,UP*13.8+RIGHT*6.64,2)
+		_sheet(node,base,RIGHT*4.65,UP*14.+RIGHT*7.79,2)
+		if t.cell==Vector2i.ZERO:
+			_sheet(node,Vector3(1.86,.06,6.91),RIGHT*2.04,UP*9.4+RIGHT*5.27,2)
+		_sheet(node,base+RIGHT*.94,RIGHT*1.54,UP*13.8+RIGHT*7.68,2)

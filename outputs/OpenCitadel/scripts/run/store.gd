@@ -13,20 +13,32 @@ var _terrain_layout:Dictionary
 var _terrain_blob:Dictionary
 const MAP_CODEC:=FileAccess.COMPRESSION_FASTLZ
 
-func _record_bytes(slot:String,record:Dictionary) -> PackedByteArray:
+# Only the main thread builds a wire record, including the cache lookup.
+func _wire_record(slot:String,record:Dictionary) -> Dictionary:
 	var layout=record.get("layout")
 	if slot!="run" or not layout is Dictionary or not layout.has("terrain") or layout.get("version")!=7:
-		return var_to_bytes(record)
+		return record
 	if not is_same(_terrain_layout,layout):
 		var raw:=var_to_bytes(layout)
-		if raw.is_empty() or raw.size()>MAX_BYTES:return PackedByteArray()
+		if raw.is_empty() or raw.size()>MAX_BYTES:return {}
 		var encoded:=raw.compress(MAP_CODEC)
-		if encoded.is_empty():return var_to_bytes(record)
+		if encoded.is_empty():return record
 		_terrain_layout=layout
 		_terrain_blob={"packed_v7":encoded,"length":raw.size()}
 	var snapshot:=record.duplicate()
 	snapshot.layout=_terrain_blob
-	return var_to_bytes(snapshot)
+	return snapshot
+
+# Freeze all mutable nested data while the simulation is stopped at this tick.
+# The cached terrain is immutable. Its packed byte buffer is copy-on-write.
+func freeze_run(record: Dictionary) -> Dictionary:
+	var wire := _wire_record("run", record)
+	if not wire.is_empty() and not is_same(wire,record):
+		wire.layout = null
+		var frozen := wire.duplicate(true)
+		frozen.layout = _terrain_blob.duplicate()
+		return frozen
+	return wire.duplicate(true)
 
 func _init(root: String) -> void:
 	folder = root
@@ -56,7 +68,7 @@ func _payload(path: String) -> PackedByteArray:
 		return PackedByteArray()
 	return data
 
-func _decode(data: PackedByteArray) -> Dictionary:
+func _decode(data: PackedByteArray, remember_map := false) -> Dictionary:
 	if data.is_empty():
 		return {}
 	var decoded = bytes_to_var(data)
@@ -70,24 +82,35 @@ func _decode(data: PackedByteArray) -> Dictionary:
 			var plan=bytes_to_var(raw)
 			if not plan is Dictionary or plan.get("version")!=7 or not plan.has("terrain"):return {}
 			decoded.layout=plan
+			# Only a foreground read may seed the immutable terrain cache.
+			# The disk writer also decodes interrupted transactions.
+			if remember_map:
+				_terrain_layout=plan
+				_terrain_blob=blob
 		return decoded
 	return {}
 
 func latest(slot: String) -> Dictionary:
-	var current := _decode(_payload(_path(slot)))
+	var current := _decode(_payload(_path(slot)), slot=="run")
 	var pending := _decode(_payload(_path(slot, ".tmp")))
 	if pending.get("revision", -1) > current.get("revision", -1):
 		return pending
 	# 备份始终早于当前文件。仅当主文件和临时文件都不可用时才反序列化。
 	if current.is_empty():
-		return _decode(_payload(_path(slot, ".bak")))
+		return _decode(_payload(_path(slot, ".bak")), slot=="run")
 	return current
 
 func write(slot: String, record: Dictionary) -> bool:
+	return commit(slot, _wire_record(slot, record))
+
+# This is also the worker entry point. No scene, live dictionaries, terrain
+# caches, UI or RNG are consulted here. All writers use the same transaction.
+func commit(slot: String, frozen: Dictionary) -> bool:
+	if frozen.is_empty(): return false
+	var data := var_to_bytes(frozen)
 	var current := _path(slot)
 	var temp := _path(slot, ".tmp")
 	var backup := _path(slot, ".bak")
-	var data := _record_bytes(slot,record)
 	if data.is_empty() or data.size() + 40 > MAX_BYTES:
 		return false
 	# 从中断的事务恢复时，先保证即将被覆盖的临时文件已落入正式槽。

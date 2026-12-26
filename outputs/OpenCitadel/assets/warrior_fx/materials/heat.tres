@@ -1,0 +1,6 @@
+[gd_resource type="ShaderMaterial" format=3]
+[ext_resource type="Shader" path="res://assets/warrior_fx/shaders/blade_storm_heat.gdshader" id="1"]
+[ext_resource type="Texture2D" path="res://assets/warrior_fx/textures/turbulence.png" id="2"]
+[resource]
+shader = ExtResource("1")
+shader_parameter/flow = ExtResource("2")

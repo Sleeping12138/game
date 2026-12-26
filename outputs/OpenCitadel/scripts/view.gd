@@ -72,6 +72,10 @@ func _reset_light():
 	_sun.light_energy = 1.06
 	_sun.shadow_enabled = false
 
+func _floor_shadows(tier:int)->bool:
+	_sun.shadow_opacity=.62
+	return tier==World.Quality.HIGH and not pad.mobile
+
 func _forest_quality(tier: int):
 	var alpine: bool = not world.relief.is_empty()
 	_forest_tier=tier
@@ -91,7 +95,7 @@ func _forest_quality(tier: int):
 		env.fog_density=.88
 		_sun.light_color=Color("ffcc8a")
 		_sun.light_energy=.62
-		_sun.shadow_enabled=false
+		_sun.shadow_enabled=_floor_shadows(tier)
 		player.lamp.light_color=Color("ffbe72")
 		player.lamp.omni_range=3.7
 		player.lamp.light_energy=1.6
@@ -104,9 +108,9 @@ func _forest_quality(tier: int):
 		env.fog_depth_begin=ALPINE_DISTANCE+3.5
 		env.fog_depth_end=ALPINE_DISTANCE+23.
 		env.fog_density=.90
-		_sun.light_color=Color("ff7874")
+		_sun.light_color=Color("ffaca1")
 		_sun.light_energy=.65
-		_sun.shadow_enabled=false
+		_sun.shadow_enabled=_floor_shadows(tier)
 		player.lamp.light_color=Color("ffba8c")
 		player.lamp.omni_range=4.1
 		player.lamp.light_energy=1.94
@@ -121,21 +125,21 @@ func _forest_quality(tier: int):
 		env.fog_density=.97
 		_sun.light_color=Color("9fdaff")
 		_sun.light_energy=.38
-		_sun.shadow_enabled=false
+		_sun.shadow_enabled=_floor_shadows(tier)
 		player.lamp.light_color=Color("ffe6a9")
 		player.lamp.omni_range=3.8
 		player.lamp.light_energy=1.85
 	elif alpine:
 		var forest:Environment=camera.environment
-		forest.ambient_light_color=Color("75a9cd")
-		forest.ambient_light_energy=.245
-		forest.fog_light_color=Color("1e516f")
-		forest.fog_depth_begin=ALPINE_DISTANCE+1.4
-		forest.fog_depth_end=ALPINE_DISTANCE+28.
-		forest.fog_density=.83
-		_sun.light_color=Color("bcdffb")
-		_sun.light_energy=.471
-		_sun.shadow_opacity=.66
+		forest.ambient_light_color=Color("769dc9")
+		forest.ambient_light_energy=.19
+		forest.fog_light_color=Color("134461")
+		forest.fog_depth_begin=ALPINE_DISTANCE+.59
+		forest.fog_depth_end=ALPINE_DISTANCE+22.91
+		forest.fog_density=.904
+		_sun.light_color=Color("a4e3ff")
+		_sun.light_energy=.426
+		_sun.shadow_opacity=.82
 	resize()
 
 # 月色林地 · Fog and shadow limits are camera-relative. Match the basin's distances
@@ -240,6 +244,8 @@ func follow(dt:float,snap=false):
 			_sun.light_energy=lerpf(.387,.225,_fury_dim)
 			camera.environment.ambient_light_energy=lerpf(.218,.14,_fury_dim)
 	var p:Vector3=player.position
+	# Follow the same step height as the mesh, without inheriting gait or roll.
+	p.y+=player.body.position.y
 	var target:=p+Vector3.UP*.66
 	var alpine:bool=world and not world.relief.is_empty()
 	var cavern:bool=alpine and world.is_terraced()
@@ -250,7 +256,7 @@ func follow(dt:float,snap=false):
 	var clearance:=32.
 	var blend:=1. if snap else 1.-exp(-dt*3.6)
 	if alpine:
-		if player.is_on_floor(): _footing=p.y
+		if player.is_on_floor() or player.step_motion.supported: _footing=p.y
 		target.y=clampf(lerpf(_footing,p.y,.32),p.y-.86,p.y+.48)+.77
 		var lift:=smoothstep(1.,34.,target.y)
 		var base_pitch:=34. if world.is_ember() else (32. if world.is_crimson() else FOREST_PITCH)

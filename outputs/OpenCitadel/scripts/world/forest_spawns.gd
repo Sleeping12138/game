@@ -4,7 +4,7 @@ extends RefCounted
 const Grid = preload("res://scripts/world/highlands.gd")
 const Basin = preload("res://scripts/world/watershed.gd")
 const N := Grid.N
-const ARENA_HALF := 8.8
+const ARENA_HALF := preload("res://scripts/world/boss_arena.gd").FOREST
 const LEGACY_COUNT := 180
 const FIELD_COUNT := LEGACY_COUNT*2 # Excludes Morgas and temporary summons.
 const Settings=preload("res://scripts/world/terrain_settings.gd")
@@ -130,6 +130,11 @@ func _survey(layout:Dictionary, objects:Dictionary, fresh:bool):
 	for z in range(4,14):
 		for x in 3: avoid[Grid.idx(x,z)]=1
 	_disk(avoid,Grid.at(layout.boss),21)
+	# The corners of the square now reach beyond the circular spawn exclusion.
+	var pad:=preload("res://scripts/world/boss_arena.gd").FOREST_PAD+1
+	var shrine:=Grid.at(layout.boss)
+	for z in range(-pad,pad):
+		for x in range(-pad,pad):avoid[shrine+x+z*N]=1
 
 func _flood(start:int):
 	previous.resize(N*N)

@@ -1,6 +1,53 @@
 extends "contact_fx.gd"
 ## One transient mesh for independent actor attacks and all floor markings.
+# The hazard and facing are still queried from field.buds. Only the persistent shafts
+# are instanced. One draw for the complete set, no alpha layer or point lights.
+const Appearance=preload("appearance.gd")
+var shafts:MultiMeshInstance3D
+var shaft_count=0
+var old_look:=not Appearance.use_upgraded_art()
+var limited:=OS.has_feature("mobile")
+
+func reset():
+	super.reset()
+	if shafts:
+		shafts.hide()
+		shafts.multimesh.visible_instance_count=0
+
+func build_buds(art:Appearance):
+	var path:=Appearance.ROOT+("vein_bud_LOD2.glb" if limited else "vein_bud_LOD1.glb")
+	if not ResourceLoader.exists(path):return
+	var scene:=load(path) as PackedScene
+	if not scene:return
+	shafts=MultiMeshInstance3D.new()
+	shafts.name="Heart buds"
+	shafts.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var buds=MultiMesh.new()
+	buds.transform_format=MultiMesh.TRANSFORM_3D
+	var source:=scene.instantiate()
+	buds.mesh=source.find_children("*","MeshInstance3D",true,false)[0].mesh
+	source.free()
+	buds.instance_count=maxi(24,c.field.buds.size()*3)
+	buds.visible_instance_count=0
+	shafts.multimesh=buds
+	var paint=ShaderMaterial.new()
+	art.bind_material(paint)
+	shafts.material_override=paint
+	add_child(shafts)
+
+func grow_bud(p:Vector3,q:Vector3,j:int):
+	if q.distance_squared_to(p)<.00002:return
+	var d=q-p
+	var r=1.-float(j)*.086
+	var local=Basis(Quaternion(UP,d.normalized())).scaled_local(Vector3(r,d.length(),r))
+	if shaft_count<shafts.multimesh.instance_count:
+		shafts.multimesh.set_instance_transform(shaft_count,Transform3D(local,p))
+		shaft_count+=1
+	else:shard(p,q,.27,Color("925be1"))
+
+
 func draw_all():
+	shaft_count=0
 	begin_frame()
 	if c.inspect_mode:_scale_base(c.primary())
 	for u in c.units:_under(u)
@@ -21,6 +68,10 @@ func draw_all():
 		for b in c.field.buds:_crystal(b)
 		for b in c.world.blocks:_block(b)
 		if c.dev_boxes:debug_shapes()
+	if shafts:
+		shafts.multimesh.visible_instance_count=shaft_count
+		shafts.visible=shaft_count>0
+		if shaft_count>0:shafts.material_override.set_shader_parameter("clock_face",now)
 	finish_frame()
 
 func projectile(z):
@@ -98,7 +149,7 @@ func _laser(z):
 	var hot=z.tag=="furnace"
 	var w=s.r*(.67+front*.42)
 	var l=d.length()
-	var n=maxi(4,ceili(l*2.75))
+	var n=maxi(4,ceili(l*2.75)) if old_look else clampi(ceili(l*(1.08 if limited else 1.73)),4,24)
 	# Tapered white line and brighter intermittent nodes preserve readability
 	# with environment glow off. No screen overlay is required.
 	line(a,b,w*2.26,alpha(tint,.24))
@@ -116,7 +167,7 @@ func _laser(z):
 			var plume=(UP*.31+d.normalized()).normalized()
 			_plume(at,plume,tint,.294+.59*k0)
 		elif j%3==0:star(at,w*.474,LIGHT)
-		if j%2==0:glow(z0,w*2.79,alpha(tint,.44))
+		if j%(2 if old_look else 4)==0:glow(z0,w*2.79,alpha(tint,.44))
 	for sign_dir in [-1.,1.]:
 		var offset=side*w*.87*sign_dir
 		line(a+offset,b+offset,w*.068,alpha(tint.lightened(.61),.94))
@@ -146,11 +197,11 @@ func _active_bolt(z):
 	shard(tail,tip,dist*weight,tint)
 	shard(tail+UP*.041,tip-UP*.04,dist*.45,LIGHT)
 	taper(tail-v*1.43,tip,.008,dist*.68,alpha(tint,.73))
-	glow(at,dist*2.78,alpha(tint,.52))
+	glow(at,dist*(2.78 if old_look else 2.26),alpha(tint,.52))
 	for side in [-1.,1.]:
 		var p=tail+edge*dist*.62*side
 		taper(p,p-v*.66,.056,.004,alpha(tint.lightened(.53),.82))
-		star(p-v*.36,.073,LIGHT)
+		if old_look or not limited:star(p-v*.36,.073,LIGHT)
 	if z.tag in ["rain","splinter"]:
 		star(tip,dist*.45,LIGHT)
 	if not c.world.solid(at):
@@ -235,8 +286,9 @@ func _wave(z):
 	var fade=1.-smoothstep(.89,1.,z.t)
 	var tint=TONES[0]
 	zone(s,1.,alpha(RIM,fade),.34*fade,false)
-	for j in 56:
-		var d=j*TAU/56.
+	var samples=56 if old_look else (24 if limited else 40)
+	for j in samples:
+		var d=j*TAU/samples
 		var v=dir(d)
 		var p=s.p+v*r
 		if not c.world.clear(s.p,p,.54):continue
@@ -359,14 +411,17 @@ func live(z):
 				burst(p,t,1.,radius*1.09,tone,12)
 
 func _crystal(b):
+	if not old_look and not shafts:build_buds(b.unit.art)
 	var at=foot(b.pos)
 	var t=smoothstep(0.,.33,b.age)
 	for j in 3:
 		var v=dir(j*2.41)
 		var p=at+v*j*.121
 		var q=p+UP*t*(1.42-.24*j)+v*t*.195
-		shard(p,q,.31-j*.031,Color("9360cf"))
-		shard(q.lerp(p,.46),q+UP*.057,.148,Color("f6bbff"))
+		if not shafts:
+			shard(p,q,.31-j*.031,Color("9360cf"))
+			shard(q.lerp(p,.46),q+UP*.057,.148,Color("f6bbff"))
+		else:grow_bud(p,q,j)
 	var aim=flat(c.hero()-at).normalized()
 	var release=b.shot
 	if release!=null:aim=release.shape.dir
@@ -469,6 +524,7 @@ func _extra(u):
 				_motes(foot(p),.27,TONES[2],6,.46)
 
 func _heart(u):
+	const RADIUS=preload("res://scripts/world/boss_arena.gd").AZURE
 	var pulse=u.pin("pulse")
 	var beat=fposmod(now,1.36)
 	var power=maxf(0.,1.-absf(beat-.215)/.146)+.61*maxf(0.,1.-absf(beat-.526)/.123)
@@ -506,14 +562,14 @@ func _heart(u):
 		if a.k==8:
 			for j in 19:
 				var k=fposmod(now+j*.617,1.)
-				var p=foot(u.p+a.wall*9.04+UP.cross(a.wall)*2.43*sin(j*1.73))
+				var p=foot(u.p+a.wall*(RADIUS-1.26)+UP.cross(a.wall)*2.43*sin(j*1.73))
 				p.y+=4.27*(1.-k)
 				orb(p,.099*sqrt(k),alpha(Color("c6bacd"),1.-k))
 	for i in 3:
 		var v=dir(i*TAU/3.+.43)
 		var lit=u.mode=="action" and u.a.get("vein",-1)==i
-		var limit=9.82*(1.-clampf(u.age/u.until,0.,1.)) if u.dead else 9.82
-		for j in 21:
+		var limit=(RADIUS-.48)*(1.-clampf(u.age/u.until,0.,1.) if u.dead else 1.)
+		for j in ceili((RADIUS-.48-1.73)/.403):
 			var at=1.73+j*.403
 			var r=foot(u.p+v*at+UP.cross(v)*.11*sin(i*3.24+j*1.44))
 			if at>limit:

@@ -1,0 +1,29 @@
+{
+  "passes": [
+    {
+      "pass": "pixelate",
+      "size": 2
+    },
+    {
+      "pass": "dither",
+      "levels": 6,
+      "size": 2,
+      "strength": 0,
+      "alpha": false,
+      "color": true
+    }
+  ],
+  "glow": {
+    "intensity": 0.0,
+    "bloom": 0.0,
+    "threshold": 4.0
+  },
+  "edge_hardness": 1.0,
+  "name": "keepchisels",
+  "frame_step": 60,
+  "roles": {
+    "smoke": {
+      "frame_step": 18
+    }
+  }
+}

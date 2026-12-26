@@ -232,8 +232,20 @@ func shore_drop(e:Dictionary)->Vector3:
 			closest=p
 	return closest
 
+# Telegraphs revisit the same vertices throughout the wind-up. The floor's
+# ground is static, but active water parcels and wave heights are live.
+# Exact planar keys only. Never write presentation data into saved volumes.
+const MAX_SAMPLES:=4096
+var _elevations:Dictionary[Vector2,float]={}
+
 func _surface(p:Vector3)->Vector3:
-	p=ground(p)
+	var key:=Vector2(p.x,p.z)
+	if _elevations.has(key):
+		p.y=_elevations[key]
+	else:
+		p.y=world.ground(p)
+		if _elevations.size()>=MAX_SAMPLES:_elevations.clear()
+		_elevations[key]=p.y
 	if water and water.covers_feet(p+Y*.02):p.y=water.calc_water_height(p)
 	return p+Y*.105
 
@@ -246,14 +258,15 @@ func _line(a:Vector3,b:Vector3,half_width:float,color:Color):
 		start=end
 
 func _trace(e:Dictionary,v:Dictionary,hit:bool):
+	if e.rank!=2:return
 	var p:Vector3=v.p
 	var axis:Vector3=v.axis
 	var side:=Y.cross(axis)
 	var end:Vector3=p+axis*v.reach
 	var frac:=clampf(1.-(v.at-e.age)/e.prepare,0.,1.)
-	var tint:=ASH if hit else RED.lerp(ASH,frac*.86)
+	var tint:=ASH if hit else RED.lerp(ASH,.23+frac*.70)
 	if v.has("tag"):tint=JADE if v.tag in ["repair","grow","seal"] else ASH
-	var fill:=Color(tint,.10+.17*frac)
+	var fill:=Color(RED if not hit and not v.has("tag") else tint,.16+.17*frac)
 	if v.has("curve"):
 		for k in 14:
 			var x0:float=v.reach*k/14.
@@ -262,16 +275,16 @@ func _trace(e:Dictionary,v:Dictionary,hit:bool):
 			var b0:=p+axis*x1+side*Patterns.bend(v,x1)
 			_line(a0,b0,v.span,fill)
 			for signum in [-1.,1.]:
-				_line(a0+side*v.span*signum,b0+side*v.span*signum,.031,tint)
+				_line(a0+side*v.span*signum,b0+side*v.span*signum,.052,tint)
 		return
 	if v.has("span"):
 		_line(p,end,v.span,fill)
 		var offset:Vector3=side*v.span
-		_line(p-offset,end-offset,.035,tint)
-		_line(p+offset,end+offset,.035,tint)
-		_line(end-offset,end+offset,.041,tint)
+		_line(p-offset,end-offset,.053,tint)
+		_line(p+offset,end+offset,.053,tint)
+		_line(end-offset,end+offset,.054,tint)
 		var front:=p.lerp(end,frac)
-		_line(front-offset,front+offset,.028,tint)
+		_line(front-offset,front+offset,.044,ASH)
 		return
 	var pos:=_surface(p)
 	var width:float=v.reach-v.inner
@@ -290,28 +303,32 @@ func _trace(e:Dictionary,v:Dictionary,hit:bool):
 			var rb:=_inner_edge(v.inner,v.reach,b,open)
 			if is_equal_approx(ra,v.reach) and is_equal_approx(rb,v.reach):continue
 			c.fx.quad(pos+da*ra,pos+da*v.reach,pos+db*v.reach,pos+db*rb,Color(RED,.24+.24*frac))
-			c.fx.beam(pos+da*v.reach,pos+db*v.reach,.048,tint)
-			if minf(ra,rb)>.001:c.fx.beam(pos+da*ra,pos+db*rb,.042,tint)
+			c.fx.beam(pos+da*v.reach,pos+db*v.reach,.064,tint)
+			if minf(ra,rb)>.001:c.fx.beam(pos+da*ra,pos+db*rb,.058,tint)
 			c.fx.beam(pos+da*lerpf(ra,v.reach,frac),pos+db*lerpf(rb,v.reach,frac),.055,ASH)
 		for sign_dir in [-1.,1.]:
 			var off:Vector3=side*open*sign_dir
 			_line(p+off,end+off,.055,JADE)
 		return
 	var segments:=maxi(8,ceili(v.angle*v.reach*5.))
-	var outer:=_surface(p+axis.rotated(Y,-v.angle)*v.reach)
-	var inner:=_surface(p+axis.rotated(Y,-v.angle)*v.inner)
-	if v.angle<PI-.001:c.fx.beam(inner,outer,.03,tint)
+	var first:=axis.rotated(Y,-v.angle)
+	var disk:bool=v.inner==0.
+	var outer:=_surface(p+first*v.reach)
+	var inner:=pos if disk else _surface(p+first*v.inner)
+	var ring:=Color(ASH,.83)
+	var stroke:=minf(.042,width*.2)
+	if v.angle<PI-.001:c.fx.beam(inner,outer,.047,tint)
 	for i in segments:
 		var dir:=axis.rotated(Y,v.angle*(2.*(i+1)/segments-1.))
 		var a:=_surface(p+dir*v.reach)
-		var b:=_surface(p+dir*v.inner)
+		var b:=pos if disk else _surface(p+dir*v.inner)
 		c.fx.quad(inner,outer,a,b,fill)
-		c.fx.beam(outer,a,.045,tint)
-		if v.inner>0.:c.fx.beam(inner,b,.034,tint)
-		if not hit:c.fx.beam(inner.lerp(outer,frac),b.lerp(a,frac),minf(.03,width*.2),Color(tint,.66))
+		c.fx.beam(outer,a,.059,tint)
+		if v.inner>0.:c.fx.beam(inner,b,.055,tint)
+		if not hit:c.fx.beam(inner.lerp(outer,frac),b.lerp(a,frac),stroke,ring)
 		inner=b
 		outer=a
-	if v.angle<PI-.001:c.fx.beam(inner,outer,.03,tint)
+	if v.angle<PI-.001:c.fx.beam(inner,outer,.047,tint)
 
 func _inner_edge(inner:float,outer:float,a:float,open:float)->float:
 	if cos(a)<0.:return inner

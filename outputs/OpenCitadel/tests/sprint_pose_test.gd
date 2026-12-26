@@ -111,7 +111,7 @@ func play():
 	check(p.sprinting and trailing(), "keyboard double tap trails sword")
 	key(KEY_W, true)
 	await frames(2)
-	check(p.face.dot((app.pad.view_axes.x - app.pad.view_axes.z).normalized()) > .99 and trailing(), "turn with the runner")
+	check(p.face.dot((app.pad.RIGHT + app.pad.FORWARD).normalized()) > .99 and trailing(), "turn with the runner")
 	key(KEY_D, false)
 	await check_clearance("run to walk", 10)
 	check(not p.sprinting and p.avatar.gait == 1. and not trailing(), "walk releases arm")

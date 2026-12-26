@@ -10,7 +10,9 @@ const Medallion=preload("res://scripts/world/ember/medallion.gd")
 const Masonry=preload("res://scripts/world/masonry.gd")
 const Relics=preload("res://scripts/world/ember/relics.gd")
 var heat:Image
+var flow_field:ImageTexture
 var radiance_cache:={}
+var bounce
 var city
 var studio
 var water
@@ -36,6 +38,7 @@ func _init(quality:int,host:Node3D,layout:Dictionary):
 	studio=load("res://scripts/world/ember/castings.gd").new(host)
 	city=preload("res://scripts/world/ember/city.gd").new(host,layout,relics,studio)
 	_bake(host,layout)
+	bounce=preload("bounce.gd").new(studio.root,layout,city.fires,studio.mobile)
 	studio.populate(layout,city,cinders)
 	set_quality(quality)
 
@@ -44,6 +47,7 @@ func _bake(host:Node3D,layout:Dictionary):
 	# dynamic lights. Rebuild once at mount, including from an existing save.
 	heat=Image.create_empty(Plan.N,Plan.N,false,Image.FORMAT_RGB8)
 	var points:=PackedVector3Array()
+	var channels:=PackedVector2Array()
 	var rng:=RandomNumberGenerator.new()
 	rng.seed=layout.terrain.world_seed
 	for t in layout.tiles:
@@ -52,6 +56,7 @@ func _bake(host:Node3D,layout:Dictionary):
 				var j:=(z+1)*10+x+1
 				if t.depth[j]<=0.:continue
 				var p:Vector3=t.pos+Vector3(x-4,Plan.MAGMA,z-4)
+				channels.append(Vector2(p.x,p.z))
 				heat.set_pixel(int(p.x)+Plan.HALF,int(p.z)+Plan.HALF,Color.RED)
 				if rng.randf()<.36 or p.length()<12.:
 					points.append(p+Vector3(rng.randf(),.05,rng.randf()))
@@ -87,12 +92,23 @@ func _bake(host:Node3D,layout:Dictionary):
 			heat.set_pixel(floori(summit.x)+Plan.HALF+i,floori(summit.z)+Plan.HALF+k,Color.GREEN)
 	for sx in [-13,-8]:
 		for sz in [-3,2]:heat.set_pixel(sx+Plan.HALF,sz+Plan.HALF,Color(0.,.43,.46))
+	flow_field=preload("convection.gd").texture(channels,heat,layout.districts)
+	stone.set_shader_parameter("current",flow_field)
+	stone.set_shader_parameter("inlet",load("res://assets/environment/ember/v004/inlet.png"))
+	var shale=load("res://assets/environment/ember/v004/slate.png")
+	for mat in [stone,city.iron,curb,studio.mat]:
+		mat.set_shader_parameter("mineral",shale)
 	heat.generate_mipmaps()
 	var radiance:=ImageTexture.create_from_image(heat)
 	stone.set_shader_parameter("heatmap",radiance)
+	curb.set_shader_parameter("heatmap",radiance)
 	city.iron.set_shader_parameter("heatmap",radiance)
 	studio.mat.set_shader_parameter("heatmap",radiance)
-	var flow=load("res://assets/environment/ember/v003/flow.png")
+	var flow=load("res://assets/environment/ember/v004/flow.png")
+	for m in [stone,city.iron,studio.mat]:m.set_shader_parameter("arena_radius",preload("res://scripts/world/boss_arena.gd").EMBER)
+	for m in [studio.mat,city.iron,relics._flame,city.plumes]:m.set_shader_parameter("arena",layout.districts.foundry)
+	city.plumes.set_shader_parameter("noise_tex",flow)
+	relics._flame.set_shader_parameter("noise_tex",flow)
 	for m in [stone,city.iron]:m.set_shader_parameter("seam_map",flow)
 	var mm:=MultiMesh.new()
 	mm.transform_format=MultiMesh.TRANSFORM_3D
@@ -142,15 +158,27 @@ func set_quality(value:int):
 	tier=value
 	relics.set_quality(value)
 	curb.set_shader_parameter("detailed",value>0)
-	stone.set_shader_parameter("quality",tier)
+	stone.set_shader_parameter("quality",mini(1,tier) if studio.mobile else tier)
+	city.iron.set_shader_parameter("fine",tier>0)
+	for mat in [gate_mat,seal_mat]:
+		if mat:mat.set_shader_parameter("fine",tier>0)
 	cinders.visible=tier>0
 	city.gas_node.visible=tier>0
 	studio.quality(value)
+	if value==0:bounce.disable()
 
 func tick(seconds:float,player:Vector3):
 	relics.tick(seconds)
 	city.tick(seconds,player)
 	studio.tick(seconds,player,city)
+	bounce.update(seconds,player,tier,city.focus)
+	for mat in [gate_mat,seal_mat]:
+		if mat:
+			mat.set_shader_parameter("clock",seconds)
+			mat.set_shader_parameter("hero",player)
+	for mat in [sparks,city.plumes,relics._flame]:
+		mat.set_shader_parameter("focus",city.focus)
+		if mat!=sparks:mat.set_shader_parameter("hero",player)
 	stone.set_shader_parameter("sealed",city.focus)
 	stone.set_shader_parameter("strike",city.strike)
 	stone.set_shader_parameter("furnace",city.furnace)
@@ -164,6 +192,8 @@ func atlas():
 	cinders.visible=false
 	stone.set_shader_parameter("plan_view",true)
 
+var gate_mat:ShaderMaterial
+var seal_mat:ShaderMaterial
 func build(node:Node3D,t:Dictionary,mode:int):
 	if mode!=Castle.Build.VISUAL and not t.has("background_only"):Terraces.collision(node,t)
 	relics.dress(node,t,mode)
@@ -171,5 +201,9 @@ func build(node:Node3D,t:Dictionary,mode:int):
 	Terraces.new().paint(node,t,stone,true)
 	Banks.new().build(node,t,curb)
 	if t.cell==Vector2i.ZERO:
-		Medallion.new().build(node,tier)
-		Gate.new().build(node,tier)
+		seal_mat=Medallion.new().build(node,tier)
+		gate_mat=Gate.new().build(node,tier)
+		for mat in [gate_mat,seal_mat]:
+			mat.set_shader_parameter("mineral",stone.get_shader_parameter("mineral"))
+			mat.set_shader_parameter("clock",stone.get_shader_parameter("elapsed"))
+			mat.set_shader_parameter("hero",stone.get_shader_parameter("player"))

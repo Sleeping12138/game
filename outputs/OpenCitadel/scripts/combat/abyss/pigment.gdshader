@@ -12,8 +12,10 @@ uniform float cutoff = -1000.0;
 // Dither only the pixels of geometry actually covering the knight.
 // Projection is in view metres, so it follows orbit and zoom automatically.
 uniform vec3 warrior_foot = vec3(0.,-1000.,0.);
+#include "res://scripts/combat/strike_response.gdshaderinc"
 varying vec3 site;
 void vertex() {
+    VERTEX = strike_pose(VERTEX,MODEL_MATRIX,MODEL_NORMAL_MATRIX);
     site = (MODEL_MATRIX * vec4(VERTEX,1.)).xyz;
 }
 void fragment() {
@@ -47,6 +49,6 @@ void fragment() {
     float marker=smoothstep(.78,.98,brightest);
     col+=c*marker*(.14+.18*sky);
     col+=tell*(max(0.,aura)*(.26+edge*.44)*marker + .32*mood);
-    col=mix(col,vec3(1.,.85,.70),clamp(hurt*.88,0.,1.));
+    col=mix(col,vec3(1.,.955,.84),clamp(hurt*.79,0.,1.));
     ALBEDO = OUTPUT_IS_SRGB ? col : pow(max(col,vec3(0.)),vec3(2.2));
 }

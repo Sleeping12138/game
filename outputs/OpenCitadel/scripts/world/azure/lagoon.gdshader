@@ -5,6 +5,8 @@ uniform sampler2D vertex_noise_big2 : filter_linear,repeat_enable;
 uniform sampler2D radiance_field : filter_linear, repeat_disable, hint_default_black;
 uniform sampler2D current_field : filter_linear, repeat_disable, hint_default_black;
 uniform sampler2D reflection_map : filter_linear,repeat_disable,hint_default_black;
+uniform sampler2D optics : filter_linear_mipmap,repeat_enable;
+uniform sampler2D floor_detail : source_color,filter_linear_mipmap,repeat_disable;
 uniform float field_scale=0.;
 uniform vec2 sink_center=vec2(1000.);
 uniform float scroll;
@@ -44,63 +46,74 @@ void fragment(){
 	float v=mix(texture(vertex_noise_big2,warped-phase*drift*.62).r,
 		texture(vertex_noise_big2,warped-phase2*drift*.62).r,blend);
 	float t=texture(vertex_noise_big,pos*.26+vec2(0.,-scroll)).r;
-	float depth=max(.01,UV.x+(v-.5)*.18);
-	vec3 col=mix(vec3(.061,.42,.59),vec3(.012,.246,.34),smoothstep(.1,1.4,depth));
-	col=mix(col,vec3(.004,.026,.098),smoothstep(.84,2.44,depth));
-	float ripple=1.-smoothstep(.008,.054,abs(v-t-.025));
-	float rim=1.-smoothstep(.01,.29,edge);
-	float shallow=1.-smoothstep(.6,2.65,depth);
-	float shelf=fract((depth+.043*sin(7.*t+6.*v))*2.12);
-	col*=.79+.21*smoothstep(.05,.57,shelf);
-	col+=vec3(.065,.18,.22)*(1.-smoothstep(.0,.105,shelf))*shallow;
-	col+=vec3(.25,.54,.55)*ripple*(.036+.23*shallow)*smoothstep(.28,.77,t);
-	col+=vec3(.13,.43,.49)*rim*(.27+.58*v);
-	float g=fract(depth*1.32+.06*sin(sync_time*.49+pos.x*1.5+v*3.));
-	float wet=(1.-smoothstep(.05,.24,depth));
-	float shelf_edge=(1.-smoothstep(.028,.092,min(g,1.-g)))*(1.-wet);
-	col+=vec3(.08,.41,.53)*shelf_edge*shallow*(.36+.46*t);
-	col+=vec3(.26,.72,.73)*(1.-smoothstep(.015,.056,edge+.027*(v-.5)))*(.28+.63*t);
+	// Wrapped movement, two scales of refracted light and a short projected
+	// reflection. The original water mesh and CPU wave probes stay in sync.
+	vec2 normal=vec2(v-.5,t-.5);
+	vec2 eye=normalize(INV_VIEW_MATRIX[2].xz);
+	vec2 shear=normal*.41+drift*(v-.5)*.074;
+	float depth=max(.01,UV.x+shear.x*.46);
+	float shallow=1.-smoothstep(.51,2.37,depth);
+	float rim=1.-smoothstep(.014,.32,edge);
+	float ripple=1.-smoothstep(.01,.062,abs(v-t-.03));
+	float glint=smoothstep(.5,.71,t)*ripple;
+	float lane=clamp(river.z*1.27,.0,1.);
+	float surface=texture(optics,pos*.061+normal*.041).a;
+	vec3 col=mix(vec3(.049,.411,.563),vec3(.017,.209,.351),smoothstep(.1,1.52,depth));
+	col=mix(col,vec3(.005,.042,.125),smoothstep(.89,2.74,depth));
+	col*=.72+.56*surface;
+	// Two glacial shelves, then a quiet dark well. No repeated depth isolines.
+	float terrace=1.-smoothstep(.037,.166,abs(depth-.56-.094*surface));
+	float outer=1.-smoothstep(.06,.44,abs(depth-1.19-.17*surface));
+	col+=vec3(.075,.228,.266)*terrace*(.49+.41*v);
+	col+=vec3(.034,.096,.13)*outer;
+	col+=vec3(.078,.274,.314)*rim*(.23+.72*v);
+	col+=vec3(.25,.62,.61)*(1.-smoothstep(.015,.067,edge+shear.y*.35))*(.18+.76*t);
 	if(quality>0){
-		vec2 sparkle=pos*vec2(1.52,2.5);
-		float floss=sin(sparkle.y+v*6.+sync_time*.63)+cos(sparkle.x+t*5.-sync_time*.52);
-		col+=vec3(.22,.49,.46)*(1.-smoothstep(.0,.092,abs(floss)))*shallow*.27;
-		vec2 horizon=normalize(INV_VIEW_MATRIX[2].xz);
-		vec2 sample_pos=pos-horizon*(1.35+v*1.42)+(vec2(t,v)-.5)*1.45;
+		float u=sync_time;
+		vec2 bed=pos+shear*(.23+.62*depth)-eye*.22*depth;
+		vec2 swatch=vec2(.263,.526)+abs(fract(bed*.124)-.5)*vec2(.448,.896);
+		float slab=texture(floor_detail,swatch).r;
+		if(!OUTPUT_IS_SRGB)slab=pow(slab,.45455);
+		col*=mix(1.,.49+.74*slab,shallow);
+		vec2 flow=bed*.082+vec2(.013,.007)*u;
+		vec2 net=texture(optics,flow+normal*.036).rg;
+		vec2 net2=texture(optics,bed*.076+vec2(-.008,.013)*u-shear*.059).rg;
+		float lace=net.x*(.24+.58*net2.y)+net2.y*(.21+.61*net.x);
+		float luster=smoothstep(.37,.74,surface)*.82+.26;
+		col+=vec3(.18,.61,.64)*lace*shallow*luster;
+		col+=vec3(.18,.54,.62)*glint*(.12+.44*shallow);
+		vec2 sample_pos=point-eye*(1.08+v*1.47)+shear*2.;
 		vec3 reflection=texture(radiance_field,sample_pos*field_scale+.5).rgb;
-		col+=reflection*(.16+.28*ripple+.17*smoothstep(.48,.62,v))*(.31+.69*shallow);
-		vec2 drifted=point+vec2(v-.5,t-.5)*.77;
-		// A short ray in the projected height field reflects the *actual*
-		// nearby source class. No viewport readback or second render pass.
 		float slope=abs(INV_VIEW_MATRIX[2].y)/max(.25,length(INV_VIEW_MATRIX[2].xz));
 		vec3 reflected=vec3(0.);
-		float coverage=0.;
-		for (int j=1;j<=5;j++){
+		float cover=0.;
+		for(int j=1;j<=5;j++){
 			if(quality<2 && j>2)break;
-			float travel_d=float(j)*1.07;
-			vec2 surface=(drifted-horizon*travel_d)*field_scale+.5;
-			vec2 feature=texture(reflection_map,surface).rg;
-			float visibility=smoothstep(.01,.63,feature.g*8.-travel_d*slope)*(1.-coverage);
-			vec3 tone=feature.r>.84?vec3(.61,.21,1.):(feature.r>.56?vec3(.26,.47,1.):(feature.r>.34?vec3(.11,.96,.79):(feature.r>.2?vec3(.22,.84,1.):vec3(.016,.068,.19))));
-			reflected+=tone*visibility;
-			coverage+=visibility;
+			float run=float(j)*1.07;
+			vec2 q=point+shear*(.68+.43*run)-eye*run;
+			vec2 sample_uv=q*field_scale+.5;
+			vec2 mark=texture(reflection_map,sample_uv).rg;
+			float hit=smoothstep(.0,.49,mark.g*8.-run*slope)*(1.-cover);
+			vec3 ink=mark.r>.84?vec3(.58,.22,.96):(mark.r>.56?vec3(.23,.52,.95):(mark.r>.34?vec3(.09,.82,.74):(mark.r>.2?vec3(.19,.78,.96):vec3(.016,.068,.16))));
+			reflected+=hit*ink;
+			cover+=hit;
 		}
-		col=mix(col,reflected,.32*coverage);
-		col+=reflected*(.25*ripple+.24*smoothstep(.26,.6,v));
-		vec2 facets=point*vec2(2.46,3.46)+.83*vec2(v,t);
-		float phase_r=sync_time*.56;
-		float lace=abs(sin(facets.x+sin(facets.y+phase_r))+.75*cos(facets.y+cos(facets.x-phase_r))+.19*sin(dot(facets,vec2(1.44,1.31))+phase_r));
-		col+=vec3(.14,.47,.62)*(1.-smoothstep(.016,.134,lace))*shallow*(.22+.67*v);
-		col+=vec3(.16,.4,.45)*smoothstep(.89,.99,cos(4.*point.x+7.*point.y+t*6.))*smoothstep(.43,.72,v)*shallow*.33;
-		col+=vec3(.43,.76,.81)*river.z*smoothstep(.58,.76,v)*(.33+.36*ripple)*shallow;
-		// Sparse curved streaks over the dark centre of the downstream pool.
-		vec2 delta=pos-sink_center;
+		col+=reflection*(.17+.26*ripple+.14*smoothstep(.43,.68,v))*(.29+.71*shallow);
+		col=mix(col,reflected,cover*(.24+.11*surface));
+		col+=reflected*(.24*ripple+.22*smoothstep(.35,.61,v));
+		// A few broken glints track the fast part of the underground river.
+		float slope_light=texture(optics,vec2(dot(pos,vec2(.05,.115))+u*.036,pos.x*.13)+shear*.054).b;
+		col+=vec3(.26,.55,.63)*smoothstep(.57,.74,slope_light)*shallow*(.23+.38*lane+.51*ripple);
+		col+=vec3(.18,.38,.48)*lane*smoothstep(.57,.75,v)*shallow;
+		vec2 delta=pos-sink_center+shear;
 		float dist=length(delta);
-		if(dist<8. && dist>.01){
-			float arc=atan(delta.y,delta.x)*3.+dist*2.78-sync_time*.91;
-			float streak=1.-smoothstep(.02,.17,abs(sin(arc)+.55*(t-.5)));
-			float band=smoothstep(1.,4.1,dist)*(1.-smoothstep(4.4,7.75,dist));
-			col+=vec3(.065,.36,.49)*band*streak*smoothstep(.37,.66,v);
-			col+=vec3(.015,.095,.18)*band*(.34+.35*cos(arc));
+		if(dist<8.7 && dist>.02){
+			float spiral=atan(delta.y,delta.x)*2.+dist*1.95-u*.76;
+			float band=smoothstep(1.,4.1,dist)*(1.-smoothstep(4.75,8.71,dist));
+			float silk=smoothstep(.82,.994,sin(spiral+.61*surface));
+			col+=vec3(.025,.139,.234)*band*silk*(.16+.71*surface);
+			col+=vec3(.085,.53,.68)*smoothstep(.61,.8,v)*silk*band;
+			col*=.71+.29*smoothstep(.0,6.,dist);
 		}
 	}
 	// Short bow wave, then twin diverging wakes. Dot products keep turns
@@ -129,5 +142,5 @@ void fragment(){
 	}
 	col+=vec3(.29,.54,.57)*(circle(wake)+circle(trail));
 	ALBEDO=OUTPUT_IS_SRGB?col:pow(col,vec3(2.2));
-	ALPHA=mix(.64,.985,smoothstep(.08,2.04,depth));
+	ALPHA=mix(.53,.977,smoothstep(.16,2.23,depth));
 }

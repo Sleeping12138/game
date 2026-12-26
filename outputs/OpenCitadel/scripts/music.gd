@@ -30,7 +30,7 @@ func _finish_cues():
 	if cue_thread.is_started(): cues=cue_thread.wait_to_finish()
 
 func _ready():
-	for key in ["explore","battle","swing","hit","impact1","impact2","impact3","impact4","hurt","cast","nomana","ult","level","pickup","ready","charged","forge","cleave","quake","pierce"]:
+	for key in ["explore","battle","swing","blade_air","deflect","hit","impact1","impact2","impact3","impact4","hurt","cast","nomana","ult","level","pickup","ready","charged","forge","cleave","quake","pierce"]:
 		var path="res://assets/audio/"+key+".wav"
 		if key=="battle" and ResourceLoader.load_threaded_request(path,"AudioStreamWAV")==OK:
 			pending[key]=path
@@ -60,7 +60,7 @@ func theme(key):
 	music.stream.loop_mode=AudioStreamWAV.LOOP_FORWARD
 	music.stream.loop_end=int(music.stream.get_length()*music.stream.mix_rate)
 	music.play()
-func fx(key):
+func fx(key, pitch:=1.):
 	if DisplayServer.get_name()=="headless": return
 	if key=="forge_end":
 		for voice in voices:
@@ -75,7 +75,6 @@ func fx(key):
 		p.play()
 		p.stream_paused=cues_paused
 		return
-	var pitch=1.
 	if key=="roll":
 		key="swing"
 		pitch=.64
@@ -83,7 +82,7 @@ func fx(key):
 	current=(current+1)%voices.size()
 	voices[current].pitch_scale=pitch
 	# Shared pool. Restore the original gain for every other cue.
-	voices[current].volume_db = {"impact1":-11.0, "impact2":-10.6, "impact3":-11.1, "impact4":-9.5}.get(key,-6.)
+	voices[current].volume_db = {"deflect":-12., "blade_air":-13., "impact1":-8., "impact2":-7.6, "impact3":-8.1, "impact4":-6.6}.get(key,-6.)
 	voices[current].stream=clips[key]
 	voices[current].play()
 

@@ -1,7 +1,7 @@
 extends "moves.gd"
 ## The central geode never turns away from the open side of its shell.
 ## All bearing calculations use the player's last sampled footing.
-const RADIUS=10.31
+const RADIUS=preload("res://scripts/world/boss_arena.gd").AZURE+.01
 func setup():
 	var v=aim(a.point)
 	match k:
@@ -61,7 +61,7 @@ func setup():
 			world.blocks.clear()
 			var dir=v
 			for i in 5:
-				var p=u.p+dir.rotated(UP,sin(1.43*i)*.112)*(9.22-i*1.24)
+				var p=u.p+dir.rotated(UP,sin(1.43*i)*.112)*(RADIUS-1.09-i*1.24)
 				disc("collapse",p,1.25,1.25,.142,{"delay":.28*i,"flight":.605,"arc":.1,"from":p+UP*8.4,
 					"barrier":i<2,"family":0,"scale":1.38,"height":1.35,"slot":i})
 			a.wall=dir
@@ -80,7 +80,7 @@ func _volley(gap:Vector3,delay:float,wind:float,batch:int):
 
 func _shower(v:Vector3,point:Vector3,batch:int):
 	point-=u.p
-	var radius=clampf(flat(point).length(),2.49,8.47)
+	var radius=clampf(flat(point).length(),2.49,RADIUS-1.84)
 	var lane=UP.cross(v)
 	for j in [-1,0,1]:
 		var p=flat(point) if j==0 else v*radius+lane*2.37*j
@@ -89,7 +89,7 @@ func _shower(v:Vector3,point:Vector3,batch:int):
 			# Follow the new stopping distance but retain the original axis,
 			# leaving the positive side open even if the hero passed behind.
 			p=a.initial_axis*radius+a.retreat*(j-1)*2.23
-		p=p.limit_length(9.28)
+		p=p.limit_length(RADIUS-1.03)
 		if p.length_squared()<3.6:p=v*2.23
 		p+=u.p
 		disc("stone",p,1.221,1.18,.146,{"flight":.592,"arc":.14,"from":p+UP*7.31,"family":1,

@@ -24,6 +24,38 @@ func setup(r):
 	fx=r.c.fx
 	r.world._landscape.afterglow(r.s.clearing,0.)
 
+# Prime only the actual fourth-floor attack passes under live fog/lighting.
+# No combat/FX RNG, hit labels or AI ticks are consumed by the sample.
+func prime(c):
+	if DisplayServer.get_name()=="headless" or not c.is_inside_tree():return
+	var sample:=Node3D.new()
+	add_child(sample)
+	sample.global_position=c.player.global_position+Y
+	sample.scale=Vector3.ONE*.00001
+	# The recovery marker is the first opaque unshaded draw on disarm.
+	var marker:=StandardMaterial3D.new()
+	marker.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+	var passes:=[marker]
+	if c.warrior and c.arts:
+		passes.append_array(c.arts.fx.forge.passes)
+		passes.append(c.arts.fx.mat)
+		if c.player.avatar:passes.append(c.player.avatar.melee.glow)
+		for item in c.warrior.vfx.get_children():
+			if item is MeshInstance3D and item.material_override:passes.append(item.material_override)
+	var quad:=QuadMesh.new()
+	quad.size=Vector2.ONE*.00001
+	var hp:=ShaderMaterial.new()
+	hp.shader=preload("res://forest_skills/health.gdshader")
+	passes.append(hp)
+	for mat in passes:
+		var node:=MeshInstance3D.new()
+		node.mesh=quad
+		node.material_override=mat
+		node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		sample.add_child(node)
+	await RenderingServer.frame_post_draw
+	if is_instance_valid(sample):sample.queue_free()
+
 func retire(id:String):
 	for key in live.keys():
 		if key.begins_with(id+"/"):
@@ -37,6 +69,7 @@ func _figure(key:String,id:int,at:Vector3,dir:Vector3,clip:String,t:float,look:i
 		add_child(model)
 		var material:=ShaderMaterial.new()
 		material.shader=preload("res://scripts/combat/crimson/pigment.gdshader")
+		preload("res://scripts/combat/crimson/court_detail.gd").shade(material,row.model)
 		material.set_shader_parameter("apparition",look)
 		for mesh in model.find_children("*","MeshInstance3D",true,false):
 			var label:=String(mesh.name)
@@ -48,7 +81,9 @@ func _figure(key:String,id:int,at:Vector3,dir:Vector3,clip:String,t:float,look:i
 			if id==22:mesh.visible=label=="Body" or label.ends_with("_Body")
 		var anim:AnimationPlayer=model.find_child("AnimationPlayer",true,false)
 		anim.callback_mode_process=AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
-		live[key]={"node":model,"anim":anim,"material":material}
+		var palette:=preload("res://scripts/combat/crimson/court_palette.gd").new()
+		palette.bind(model.find_child("*Skeleton*",true,false),model.find_children("*","MeshInstance3D",true,false),material,id)
+		live[key]={"node":model,"anim":anim,"material":material,"palette":palette}
 	used[key]=true
 	var view:Dictionary=live[key]
 	view.node.position=at
@@ -56,11 +91,11 @@ func _figure(key:String,id:int,at:Vector3,dir:Vector3,clip:String,t:float,look:i
 	view.node.scale=Vector3.ONE*scale_by
 	# The discarded gown is a double of the living seamstress.
 	if id==17:view.node.scale*=Stats.visual_scale("crimson_17")
+	view.material.set_shader_parameter("silk_clock",time)
 	view.material.set_shader_parameter("opacity",alpha)
 	view.material.set_shader_parameter("warrior_foot",player)
 	if view.anim.current_animation!=clip:view.anim.play(clip,0.)
 	view.anim.seek(clampf(t,0.,.998)*view.anim.current_animation_length,true)
-	view.anim.advance(0.)
 
 func _petal(p:Vector3,out:Vector3,r:float,col:Color,lift:=.2):
 	var v:=out.normalized()*r
@@ -153,9 +188,10 @@ func _march(r,e:Dictionary,v:Dictionary,k:int):
 	var u:Vector3=v.axis
 	var side:=Y.cross(u)
 	var t:float=clampf((e.age-v.at)/v.flight,0.,1.)
-	for j in ceili(v.reach/.88):
-		var p:Vector3=r._surface(v.p+u*(j*.88)+side*(.18 if j%2 else -.18))
-		if j*.88>=t*v.reach:_petal(p,u,.38,Color(MILK,.7),.014)
+	if e.rank==2:
+		for j in ceili(v.reach/.88):
+			var p:Vector3=r._surface(v.p+u*(j*.88)+side*(.18 if j%2 else -.18))
+			if j*.88>=t*v.reach:_petal(p,u,.38,Color(MILK,.7),.014)
 	var front:Vector3=v.p+u*v.reach*t
 	if e.action_code==2203:
 		_figure(e.id+"/litter",16,r.ground(front-u*.85),u,"walk",fposmod(e.age*1.96,1.),4,.79,.94*Stats.visual_scale(e.kind))
@@ -210,6 +246,9 @@ func _aisle(r,e:Dictionary):
 
 func _motif(r,e:Dictionary,v:Dictionary,idx:int):
 	var code:int=e.action_code
+	# Each strike has its own release. The parasol and paper coins are
+	# physical props in flight before contact, independent of the outline.
+	if e.rank!=2 and e.age<v.at and code not in [300,301,1500]:return
 	if e.age+ .0001<v.show_at or (v.done and e.age-v.at>.36):return
 	var u:Vector3=v.axis
 	var side:=Y.cross(u)
@@ -234,18 +273,12 @@ func _motif(r,e:Dictionary,v:Dictionary,idx:int):
 			var tint:Color={102:PEARL,201:MILK,202:GOLD,1102:FOAM,1302:MILK,1501:BLOOD}[code]
 			_petal(line,u,.33,tint,.13)
 			if beat>0.:_thread(at+Y*.69,end+Y*.38,time,.13,tint,.06)
-		200:
-			for s in [-1.,1.]:
-				var a:=u.rotated(Y,PI*(smoothstep(0.,.9,f)-1.)*.76)
-				fx.beam(torso+side*(.65+s*.09),at+a*3.8,.022,MILK)
 		300:
 			var p:Vector3=e.start.lerp(e.landing,f)+Y*(1.23*sin(f*PI))
 			_figure(e.id+"/canopy",3,p,u.rotated(Y,f*TAU),"idle",f,0,1.)
 		301:
 			if not v.done:
 				_figure(e.id+"/canopy",3,v.p,u,"idle",.33,0,1.)
-				_drop(v.p+Y*1.58+u*.22,.139,PEARL)
-				_thread(e.start+Y*.34,v.p+Y*.6,time,.021,MILK,.21)
 		302:
 			for j in 7:_petal(at+u.rotated(Y,(j-3)*.24)*1.91,-u,.77*f,GOLD,.33)
 		400,401,402,2206:
@@ -381,7 +414,7 @@ func _motif(r,e:Dictionary,v:Dictionary,idx:int):
 
 
 func _persist(r,e:Dictionary):
-	var ground:Vector3=r._surface(e.pos)
+	var ground:Vector3=r._surface(e.pos) if e.court_id in [5,12,14,15,20] else Vector3.ZERO
 	var u:Vector3=e.face
 	var side:=Y.cross(u)
 	var active:bool=e.mode in ["wind","recover"]
@@ -394,8 +427,6 @@ func _persist(r,e:Dictionary):
 		fx.arc(e.pos+Y*.055,radius*1.21,radius*1.21,Color("140d1e8a"))
 		fx.arc(e.pos+Y*.052,radius*1.44,radius*.26,Color("190e253b"))
 	match e.court_id:
-		2:
-			if e.has("bearing"):_thread(e.pos+Y*1.42,e.pos+e.bearing*3.8+Y*.13,time,.022,MILK,0.)
 		7:
 			if e.glow>0.:
 				for s in [-1.,1.]:_drop(e.pos+side*.541*s+Y*.73,.081,GOLD)

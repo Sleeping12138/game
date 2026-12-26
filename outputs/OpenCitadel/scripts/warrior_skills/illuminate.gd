@@ -12,7 +12,7 @@ var cam_x=X
 var cam_y=Y
 var layers=[]
 var g:ImmediateMesh
-var counts=[]
+var counts:Array[int]=[]
 var passes=[]
 var group=0
 func _ready():
@@ -54,22 +54,37 @@ func finish():
 func batch(layer):
 	group=layer
 	g=layers[layer]
-func v(p,c):
-	g.surface_set_color(c)
-	g.surface_add_vertex(p)
-func tri(a,b,c,ca,cb=null,cc=null):
+# Uniform-colour rings and blade ribbons are the hot path when charging.
+# ImmediateMesh keeps the last colour until it changes. Keep the original
+# winding, vertex order and gradients without six script calls per quad.
+func tri(a:Vector3,b:Vector3,c:Vector3,ca:Color,cb=null,cc=null):
 	counts[group]+=3
-	v(a,ca)
-	v(b,cb if cb!=null else ca)
-	v(c,cc if cc!=null else ca)
-func q(a,b,c,d,ca,cb=null,cc=null,cd=null):
-	tri(a,b,c,ca,cb,cc)
-	tri(c,d,a,cc if cc!=null else ca,cd if cd!=null else ca,ca)
-func perp(axis):
+	g.surface_set_color(ca)
+	g.surface_add_vertex(a)
+	if cb!=null:g.surface_set_color(cb)
+	g.surface_add_vertex(b)
+	if cc!=null:g.surface_set_color(cc)
+	elif cb!=null:g.surface_set_color(ca)
+	g.surface_add_vertex(c)
+
+func q(a:Vector3,b:Vector3,c:Vector3,d:Vector3,ca:Color,cb=null,cc=null,cd=null):
+	if cb!=null or cc!=null or cd!=null:
+		tri(a,b,c,ca,cb,cc)
+		tri(c,d,a,cc if cc!=null else ca,cd if cd!=null else ca,ca)
+		return
+	counts[group]+=6
+	g.surface_set_color(ca)
+	g.surface_add_vertex(a)
+	g.surface_add_vertex(b)
+	g.surface_add_vertex(c)
+	g.surface_add_vertex(c)
+	g.surface_add_vertex(d)
+	g.surface_add_vertex(a)
+func perp(axis:Vector3) -> Vector3:
 	var u=axis.cross(cam_z)
 	if u.length_squared()<.002:return cam_x
 	return u.normalized()
-func stroke(a,b,w,z,c,cb=null):
+func stroke(a:Vector3,b:Vector3,w:float,z:float,c:Color,cb=null):
 	var u=perp(b-a)
 	q(a-u*w,a+u*w,b+u*z,b-u*z,c,c,cb,cb)
 func haze(a,b,w,z,col,k):
@@ -105,17 +120,27 @@ func fleck(o,vect,w,col,k):
 	var n=perp(vect)*w
 	tri(o+n,o-n,o+vect,Color(col,k),Color(hot,k),Color(WHITE,.94*k))
 	tri(o+n,o-n,o-vect*.62,Color(col,k),Color(hot,k),Color(amber,.18*k))
-func ring(o,r,h,w,col,k,start_angle=0.,span=TAU,b=1.,axis=Vector3.BACK):
-	var u=axis.cross(Y)
-	var last
-	var side
+func ring(o:Vector3,r:float,h:float,w:float,col:Color,k:float,start_angle:float=0.,span:float=TAU,b:float=1.,axis:Vector3=Vector3.BACK):
+	var u:=axis.cross(Y)
+	var last:=Vector3.ZERO
+	var side:=Vector3.ZERO
+	counts[group]+=56*6
+	g.surface_set_color(Color(col,k))
 	for i in 57:
-		var t=i/56.
-		var angle=start_angle+t*span
-		var delta=axis*cos(angle)+u*sin(angle)*b
-		var p=o+delta*r+Y*h
-		var thick=delta*w*(1. if span>=TAU else sin(t*PI))
-		if i:q(last-side,last+side,p+thick,p-thick,Color(col,k))
+		var t:=i/56.
+		var angle:=start_angle+t*span
+		var delta:=axis*cos(angle)+u*sin(angle)*b
+		var p:=o+delta*r+Y*h
+		var thick:=delta*w*(1. if span>=TAU else sin(t*PI))
+		if i:
+			var a:=last-side
+			var c:=p+thick
+			g.surface_add_vertex(a)
+			g.surface_add_vertex(last+side)
+			g.surface_add_vertex(c)
+			g.surface_add_vertex(c)
+			g.surface_add_vertex(p-thick)
+			g.surface_add_vertex(a)
 		last=p
 		side=thick
 func blade(h,end,w,k,thrust=false):

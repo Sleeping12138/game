@@ -72,6 +72,7 @@ var previous_pose=[]
 var blend_clock=0.
 var blend_duration=0.
 var last_clip=""
+var turn_motion:=preload("res://scripts/turn_motion.gd").new()
 var last_life=0.
 
 func start(id:int,token:int,desc:Dictionary,at:Vector3,direction:Vector3):
@@ -92,7 +93,7 @@ func start(id:int,token:int,desc:Dictionary,at:Vector3,direction:Vector3):
 	if id==9:mode="mimic"
 	if id==21:
 		for i in 3:
-			var mirror=asset(desc.slug+"_mirror"+str(i))
+			var mirror=prop(desc.slug+"_mirror"+str(i),mat)
 			add_child(mirror)
 			mirror.top_level=true
 			mirror.visible=false
@@ -156,9 +157,13 @@ func visible_pose(clip:String,t:float,world):
 		offset.y+=clampf(-p.y,0.,.34)
 	var facing=face
 	if mode=="action" and a.has("face_from") and age<.37 and serial not in [10,23]:
-		var rate=smoothstep(0.,.367 if serial in [6,16,17] else .227,age)
+		var windup:=.367 if serial in [6,16,17] else .227
+		var rate=smoothstep(0.,windup,age)
 		facing=a.face_from.rotated(UP,a.face_from.signed_angle_to(face,UP)*rate)
-	place(p+offset,facing)
+		# This clip already eases the turn. Track it without a second delay.
+		if age<=windup:turn_motion.reset()
+	position=p+offset
+	rotation.y=turn_motion.sample(facing,life)
 	# Sample into a new pose; blend from the pose that was actually on
 	# screen. Keep the split shell open when a phase-3 heart is killed.
 	if clip!=last_clip:
@@ -192,7 +197,7 @@ func visible_pose(clip:String,t:float,world):
 	elif not previous_pose.is_empty():previous_pose.clear()
 	if serial==6:
 		var f=1. if mode=="free" else (1.-smoothstep(0.,.25,t) if mode=="action" else 0.)
-		follow_path(p,facing,world,f)
+		follow_path(p,basis.z,world,f)
 	elif serial==17 and a.has("needle") and (clip=="skill_2" or clip in ["embedded","unpin"]):
 		var k=smoothstep(.41,.56,t)*(1.-smoothstep(.68,.96,t))
 		if clip=="embedded":k=1.
@@ -227,7 +232,7 @@ func visible_pose(clip:String,t:float,world):
 	var light=.48 if enraged else 0.
 	if serial==23:light=.56 if phase==3 else .19
 	var night=.85 if serial==8 and (clip=="dim" or (mode=="action" and t>.25)) else 0.
-	ink(hurt/.14,maxf(glow,light),tone,night,fade,cut,.26 if exposed else 0.)
+	ink(hurt/.14,maxf(glow,light) if rank==2 else light,tone,night,fade,cut,.26 if exposed else 0.)
 
 # Preserve the original animated hit elevation even when the model grows.
 # World-space lift and terrain height are outside the scaled model.

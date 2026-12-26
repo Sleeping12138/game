@@ -28,12 +28,22 @@ func _jar(p:Vector3,s:float,hue:String,stopper:=true):
 	drum(p+U*.314*s,.38*s,.396*s,.061*s,"e9bd71",2,8,1.,false)
 
 func _cloth_end(p:Vector3,s:float,hue:String):
-	var w:=X*.5*s
-	var knee:=p-U*.37*s
-	var tip:=p-U*.73*s
-	quad(p-w,p+w,knee+w,knee-w,Color(hue),CLOTH,0.,.45)
-	quad(knee-w,knee+w,tip+w*.78,tip-w*.78,Color(hue)*.87,CLOTH,.45,.82)
-	quad(tip-w*.78,tip+w*.78,tip+w*.77-U*.04,tip-w*.77-U*.04,Color(GOLD),CLOTH,.82,.84)
+	# Gathered silk with a ridged hem. Each row shares wind weights.
+	var prev:PackedVector3Array
+	for j in 5:
+		var v:float=[0.,.44,.769,.816,.84][j]
+		var row:=PackedVector3Array()
+		for i in 13:
+			var u:float=i/12.
+			var flute:=cos(u*TAU*4.)
+			var drop:=v*(.884+.035*cos(2.*PI*u)+.017*flute)
+			row.append(p+s*(X*(u-.5)*(1.-.179*v)+Z*(.049*flute+.091*v*v)-U*drop))
+		if j>0:
+			for i in 12:
+				var tone:=(Color(GOLD) if j==4 or i==0 or i==11 else Color(hue))
+				tone*=.694+.207*sin(i*2.13+.87)+.12*(1.-v)
+				quad(prev[i],prev[i+1],row[i+1],row[i],tone,CLOTH,[0.,0.,.44,.769,.816][j],v)
+		prev=row
 
 func _shop():
 	for x:float in SIDES:

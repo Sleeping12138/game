@@ -146,12 +146,12 @@ func _progress(h):
 		h.draw_rect(Rect2(x-1,35,3,10),Color("100f18cc"))
 		h.draw_line(Vector2(x+2,36),Vector2(x+2,43),Color("a7bfba66"))
 
-func _flask(h, i:int):
+func _flask(h, i:int, wet:bool):
 	var key := "hp" if i==0 else "mp"
 	var count:int = h.run.potion_count(key)
 	var p := Vector2(177 if i==0 else 795,90)
-	var hover := _button(h,Rect2(p-Vector2(38,41),Vector2(76,82)),key,("生命药水" if i==0 else "魔法药水")+" × %d"%count)
-	var tint := Color.WHITE if count>0 else Color(.67,.66,.72)
+	var hover := not wet and _button(h,Rect2(p-Vector2(38,41),Vector2(76,82)),key,("生命药水" if i==0 else "魔法药水")+" × %d"%count)
+	var tint := Color.WHITE if count>0 and not wet else Color(.67,.66,.72)
 	if hover: tint = Color(1.19,1.18,1.18)
 	h.draw_texture_rect_region(FLASKS,Rect2(p-Vector2(29,30),Vector2(58,58)),Rect2(i*128,0,128,128),tint)
 	var cd:float=h.d.get("potion_cd",0.)
@@ -162,7 +162,7 @@ func _flask(h, i:int):
 	_key(h,p+Vector2(-19,-28),key,27)
 	_label(h,p+Vector2(18,24),"×%d"%count,16,CREAM if count else Color("aaa9ac"),39)
 
-func _slot(h, i:int):
+func _slot(h, i:int, wet:bool):
 	var box := Rect2(216+i*108,49,108,82)
 	var p := box.get_center()
 	var ult := i==4
@@ -207,8 +207,11 @@ func _slot(h, i:int):
 			ready = false
 			follow = ""
 			title = data.title+"  ·  请先拾回武器"
-	var hover := _button(h,box,key,title)
-	var pressed:bool = h.pad.active(key)
+	if wet:
+		ready=false
+		follow=""
+	var hover := not wet and _button(h,box,key,title)
+	var pressed:bool = not wet and h.pad.active(key)
 	var inner := box.grow(-6)
 	var arts=h.app.combat.arts
 	var queued:bool=arts!=null and arts.queue>0 and arts.B.IDS[arts.queue]==icon
@@ -291,8 +294,9 @@ func draw(h):
 	_rail(h)
 	_orb(h)
 	_progress(h)
-	for i in 2: _flask(h,i)
-	for i in 5: _slot(h,i)
+	var wet:bool=h.app.player.in_water()
+	for i in 2: _flask(h,i,wet)
+	for i in 5: _slot(h,i,wet)
 	var hover := _button(h,Rect2(833,8,132,136),"bag","背包    %d / %d"%[h.d.bag.size(),h.run.Def.BAG_SIZE])
 	var pack_size := Vector2(152,152)*0.7
 	var pack_rect := Rect2(Vector2(896,76)-pack_size*.5,pack_size)

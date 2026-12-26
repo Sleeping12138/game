@@ -7,16 +7,21 @@ const U=Vector3.UP
 const X=Vector3.RIGHT
 const Z=Vector3.BACK
 const ROOM=Relics.ROOM
-const MODELS=["crystal", "amethyst", "mushroom", "canopy", "fern", "ore", "spire", "basalt", "walk", "bridge", "hoist", "cache", "rail", "orrery", "zodiac", "altar", "shop", "forge", "master"]
-const BATCHED=["crystal","amethyst","mushroom","canopy","fern","spire","stone"]
+const MODELS=["crystal", "amethyst", "mushroom", "canopy", "fern", "ore", "spire", "basalt", "walk", "bridge", "hoist", "cache", "rail", "orrery", "zodiac", "altar", "shop", "forge", "master", "coral", "tube", "scree", "caplets", "shards", "wagon", "windlass", "crown", "gravel", "ledge"]
+const BATCHED=["crystal","amethyst","mushroom","canopy","fern","spire","stone","coral","tube"]
 const SHADER=preload("mineral.gdshader")
-const DIR="res://assets/amethyst/"
+const DIR="res://assets/amethyst/v002/"
+var banks:=preload("banks.gd").new()
+var encounter:=false
 var shader:=ShaderMaterial.new()
 var bins:={}
+var undergrowth:={}
 var batches:={}
 var last:=Vector3.INF
 
 var previous:={}
+# Use the same touch override as Controls, including desktop device checks.
+var compact:=OS.has_feature("mobile") or "--touch" in OS.get_cmdline_user_args()
 var tier:=2
 var root:Node3D
 var sites:={}
@@ -28,9 +33,12 @@ func mount(host:Node3D,layout:Dictionary,stone:ShaderMaterial,level:int):
 	root.name="AmethystScenery"
 	host.add_child(root)
 	shader.shader=SHADER
-	shader.set_shader_parameter("pigment",load("res://assets/amethyst/albedo.png"))
-	shader.set_shader_parameter("relief",load("res://assets/amethyst/normal.png"))
-	shader.set_shader_parameter("orm",load("res://assets/amethyst/orm.png"))
+	shader.set_shader_parameter("pigment",load("res://assets/amethyst/v002/albedo.png"))
+	shader.set_shader_parameter("relief",load("res://assets/amethyst/v002/normal.png"))
+	shader.set_shader_parameter("orm",load("res://assets/amethyst/v002/orm.png"))
+	shader.set_shader_parameter("luminescence",load(DIR+"emission.png"))
+	if layout.has("boss"):shader.set_shader_parameter("sanctuary",layout.boss)
+	banks.register(layout)
 	shader.set_shader_parameter("lightmap",stone.get_shader_parameter("radiance_field"))
 	shader.set_shader_parameter("inv_size",1./Plan.N)
 	set_quality(level)
@@ -43,11 +51,16 @@ func mount(host:Node3D,layout:Dictionary,stone:ShaderMaterial,level:int):
 			var angle:=float(item.seed%127)/127.*TAU
 			if kind in BATCHED:
 				var rot:=Basis(U,deg_to_rad(116.)+sin(angle)*.32)
-				if kind=="fern" or kind=="stone":rot=Basis(U,angle)
+				if kind in ["fern","stone","tube"]:rot=Basis(U,angle)
+				if kind in ["canopy","mushroom","amethyst"] and item.pos.length()>17.:
+					rot=Basis(U,angle)
+					rot=rot.scaled_local(Vector3(.84+.23*cos(angle*4.)**2,.82+.25*sin(angle*8.)**2,.94))
+				if kind=="coral":rot=ROOM*Basis(U,.42*sin(angle))
 				var factor:=size
 				if kind=="stone":factor*=.51
 				elif kind=="fern":factor*=.82;size*=1.27
 				elif kind=="mushroom":factor*=.59
+				elif kind in ["coral","tube"]:factor*=.69
 				if kind=="stone":kind="ore"
 				add(kind,item.pos,rot.scaled_local(Vector3.ONE*size),factor)
 			if kind=="mine":
@@ -55,6 +68,8 @@ func mount(host:Node3D,layout:Dictionary,stone:ShaderMaterial,level:int):
 				var arch:=center+ROOM*Relics._rail(5.045)
 				var gate:=Basis(ROOM*Relics.LATERAL,U,ROOM*-Relics.AXIS)
 				add("hoist",arch,gate,1.42)
+				add("wagon",center+ROOM*Relics._rail(Relics.CART),ROOM*Relics.TRACK,1.34)
+				add("windlass",center+ROOM*Relics.WINCH,ROOM,1.23)
 				var line:=Basis(ROOM*-Relics.LATERAL,U,ROOM*Relics.AXIS)
 				for offset in [-4.8,.2,5.2]:
 					add("walk",center+ROOM*Relics._rail(offset,2.98),line,1.24)
@@ -72,15 +87,17 @@ func mount(host:Node3D,layout:Dictionary,stone:ShaderMaterial,level:int):
 	if layout.has("boss"):
 		var seat:Vector3=layout.boss
 		add("orrery",seat-ROOM.z*5.58,ROOM,1.7)
-		add("zodiac",seat,ROOM,1.7)
-		add("bridge",seat+ROOM.z*9.15,ROOM.scaled_local(Vector3(1.18,1.,.49)),1.34)
+		var scale:=preload("res://scripts/world/boss_arena.gd").SCALE
+		add("zodiac",seat,ROOM.scaled_local(Vector3(scale,1.,scale)),1.7)
+		add("bridge",seat+ROOM.z*(preload("res://scripts/world/boss_arena.gd").AZURE-1.15),ROOM.scaled_local(Vector3(1.18,1.,.49)),1.34)
 	if "d" in host and host.d is Dictionary:
 		for id in host.d.get("objects",{}):
 			var obj:Dictionary=host.d.objects[id]
 			if obj.kind in ["shop","forge","altar","master"]:
 				sites[id]=obj.pos
 				add(obj.kind,obj.pos,ROOM,1.22,0.,id)
-	_spans(layout)
+	banks.landmarks(self)
+	if layout.has("boss"):_spans(layout)
 
 	tick(0.,host.d.get("pos",layout.spawn) if "d" in host else layout.spawn)
 
@@ -100,15 +117,17 @@ func _source(kind:String,i:int):
 	node.multimesh=mm
 	node.name=key
 	node.material_override=shader
-	node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_ON if i<2 and kind in ["crystal","amethyst","wagon","hoist","cache","bridge","shop","forge","altar","master","windlass","orrery","spire"] else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	node.visible=false
 	root.add_child(node)
 	batches[key]=node
 
-func add(kind:String,pos:Vector3,basis:Basis,scale_factor:float,roof:=0.,site:=""):
+func add(kind:String,pos:Vector3,basis:Basis,scale_factor:float,roof:=0.,site:="",monument:=false):
 	var cell:=Vector2i(floori(pos.x/8.),floori(pos.z/8.))
-	if not bins.has(cell):bins[cell]=[]
-	bins[cell].append([kind,Transform3D(basis,pos),clampf(scale_factor,.24,1.7),-1,Color(float(roof>0.),roof,0,0),site])
+	var index:=undergrowth if kind in banks.SMALL else bins
+	if not index.has(cell):index[cell]=[]
+	var weight:=clampf(scale_factor,.24,1.7)
+	index[cell].append([kind,Transform3D(basis,pos),weight,-1,Color(float(roof>0.),roof,float(monument),0),site,minf(1.,.51+weight)])
 
 func set_quality(level:int):
 	tier=level
@@ -139,28 +158,22 @@ func tick(seconds:float,at:Vector3):
 	if not root:return
 	shader.set_shader_parameter("elapsed",seconds)
 	shader.set_shader_parameter("hero",at)
+	var host=root.get_parent()
+	var fighting:bool="d" in host and host.d.get("locked",false)
+	if fighting!=encounter:
+		encounter=fighting
+		shader.set_shader_parameter("battle",1. if encounter else 0.)
 	_sync_sites(at)
 	if last.distance_squared_to(at)<.18:return
 	last=at
+	banks.stream(self,at)
 	var center:=Vector2i(floori(at.x/8.),floori(at.z/8.))
 	var visible:={}
-	var limit:float=[22.,26.,31.][tier]
-	var multiplier:float=[1.47,1.18,1.][tier]
-	for j in range(-4,5):
-		for i in range(-4,5):
-			var cell:=center+Vector2i(i,j)
-			if not bins.has(cell):continue
-			for record in bins[cell]:
-				if record[5]!="" and not visible_sites.has(record[5]):continue
-				var tx:Transform3D=record[1]
-				var dist:=at.distance_to(tx.origin)
-				if dist>limit*minf(1.,.51+record[2]):continue
-				var old:int=record[3]
-				var level:=select_lod(dist*multiplier/record[2],old)
-				record[3]=level
-				var key:String=record[0]+str(level)
-				if not visible.has(key):visible[key]=[]
-				visible[key].append(record)
+	var limit:float=[19.,22.,25.][tier] if compact else [21.,24.,29.][tier]
+	var multiplier:float=[1.91,1.58,1.32][tier] if compact else [1.68,1.31,1.04][tier]
+	var tiny:float=[6.,9.,12.][tier] if compact else [8.,11.5,17.5][tier]
+	_collect(bins,at,center,limit,multiplier,visible,false)
+	_collect(undergrowth,at,center,tiny,multiplier,visible,true)
 	for key in previous:
 		if not visible.has(key):batches[key].visible=false
 	for key in visible:
@@ -168,14 +181,48 @@ func tick(seconds:float,at:Vector3):
 		var mm:=node.multimesh
 		var list:Array=visible[key]
 		if list==previous.get(key,[]):continue
-		if mm.instance_count<list.size():mm.instance_count=nearest_po2(list.size())
+		# Initialising colours once per allocation saves two server calls per
+		# ordinary moving slot. Only cut-away rock and the crown have flags.
+		if mm.instance_count<list.size():
+			mm.instance_count=nearest_po2(list.size())
+			for i in mm.instance_count:
+				mm.set_instance_color(i,Color.WHITE)
+				mm.set_instance_custom_data(i,Color(0.,0.,0.,0.))
 		mm.visible_instance_count=list.size()
+		var custom:bool=list[0][0] in ["basalt","crown"]
 		for i in list.size():
 			mm.set_instance_transform(i,list[i][1])
-			mm.set_instance_color(i,Color.WHITE)
-			mm.set_instance_custom_data(i,list[i][4])
+			if custom:mm.set_instance_custom_data(i,list[i][4])
 		node.visible=true
 	previous=visible
+
+# Most of the map's records are small tufts and stones. Discard whole
+# cells outside the corresponding radius before visiting their records.
+func _collect(index:Dictionary,at:Vector3,center:Vector2i,limit:float,multiplier:float,visible:Dictionary,tiny:bool):
+	var radius:=ceili(limit/8.)
+	var cutoff:=limit*limit
+	for j in range(-radius,radius+1):
+		for i in range(-radius,radius+1):
+			var cell:=center+Vector2i(i,j)
+			if not index.has(cell):continue
+			var dx:=maxf(0.,absf(cell.x*8.+4.-at.x)-4.)
+			var dz:=maxf(0.,absf(cell.y*8.+4.-at.z)-4.)
+			if dx*dx+dz*dz>cutoff:continue
+			for record in index[cell]:
+				if record[5]!="" and not visible_sites.has(record[5]):continue
+				var tx:Transform3D=record[1]
+				var squared:=at.distance_squared_to(tx.origin)
+				if squared>cutoff:continue
+				if tiny:
+					if tier==0 and squared>25. and record[0] in ["scree","gravel"]:continue
+				else:
+					if squared>cutoff*record[6]*record[6]:continue
+					if record[0]=="ledge" and squared>484.:continue
+				var level:=select_lod(sqrt(squared)*multiplier/record[2],record[3])
+				record[3]=level
+				var key:String=record[0]+str(level)
+				if not visible.has(key):visible[key]=[]
+				visible[key].append(record)
 
 # Exposed rock faces only. Keep a void around the outlets; the pendant
 # geometry scales down with the same sightline used by slate.gdshader.
@@ -192,10 +239,7 @@ func _walls(t:Dictionary):
 				if k%5>1:continue
 				var vec:Vector3=dirs[i]
 				var at:Vector3=t.pos+Vector3(x-3.5,maxf(0.,t.ground[j]),z-3.5)+vec*.603
-				var clear:=true
-				for f in t.falls:
-					if at.distance_squared_to(f.at)<2.66:clear=false
-				if not clear:continue
+				if banks.at_fall(at):continue
 				var frame:=Basis(U,atan2(-vec.x,-vec.z)).scaled_local(Vector3(.91+.064*(k%7),.83+.049*(k%11),.82))
 				add("basalt",at,frame,.71,5.53)
 

@@ -32,7 +32,6 @@ func drive(e:Dictionary):
 	var toward:=Combat.flat(e.pos-hero.position)
 	var attack_safe:=true
 	var evade:=false
-	var release_heavy:bool=pad.active("attack") and c.warrior.hold>=.63
 	if e.rank==2 and d.level>1:
 		var a:Dictionary=c.rules.active(e)
 		if a and a.id in [33,37]:
@@ -45,25 +44,8 @@ func drive(e:Dictionary):
 				v=toward.normalized()
 				evade=true
 			elif remaining>0. and remaining<.5: attack_safe=false
-			elif release_heavy or c.state.v3.action==5:
-				# Stop circling at release. The narrower slam locks direction in
-				# its opening frames. The dodge window above still takes priority.
-				v=toward.normalized()
-		if e.phase==4 and e.mode=="phase" and e.exposed<=0.:
-			# Move between the three diameters. Enter the gold circle after
-			# the last shade passes, then close in during the armour break.
-			var center:Vector3=map.boss_at
-			var target:=center
-			for shade in c.state.casts:
-				if shade.get("omen")!="cross" or shade.t>2.1: continue
-				var flank:=UP.cross(shade.face)
-				if (hero.position-center).dot(flank)<0.: flank=-flank
-				target+=flank*2.5
-				break
-			var move:=Combat.flat(target-hero.position)
-			v=move.normalized() if move.length()>.22 else Vector3.ZERO
 		for wave in c.state.casts:
-			if wave.id!=35 or wave.done or wave.get("omen")=="last_wave": continue
+			if wave.id!=35 or wave.done: continue
 			var wave_time:float=wave.wind-wave.t+Combat.flat(hero.position-wave.origin).length()/8.
 			if wave_time<.86 and wave_time>0.:
 				attack_safe=false
@@ -72,16 +54,9 @@ func drive(e:Dictionary):
 					if c.state.v3.action and hero.roll_cooldown<=0.:
 						evade=true
 						v=toward.normalized()
-	if r.disarmed():
-		pad.release(1)
-		if c.can_recover_weapon():
-			app.action("use")
-		else:
-			v=Combat.flat(c.state.dropped_weapon-hero.position).normalized()
-			attack_safe=false
 	if not v.is_zero_approx():
 		if not pad.active("move"): pad.touch(0,"move",Vector2.ZERO)
-		pad.drag(0,pad.view_xy(v)*70.)
+		pad.drag(0,Vector2(v.dot(pad.RIGHT),-v.dot(pad.FORWARD))*70.)
 	else: pad.release(0)
 	if evade: pad.touch(5,"roll",Vector2.ZERO)
 	elif stick.presses.has("jump"): pad.touch(2,"jump",Vector2.ZERO)
@@ -91,11 +66,11 @@ func drive(e:Dictionary):
 	var state:Dictionary=c.state.v3
 	if state.action: attacks[state.action]=true
 	if pad.active("attack"):
-		if not c.warrior.held or release_heavy:
+		if not c.warrior.held or c.warrior.hold>=.63:
 			pad.release(1)
 		return
 	if not attack_safe or evade: return
-	if not hero.is_on_floor() or stick.presses.has("jump") or (e.mode=="phase" and e.exposed<=0.): return
+	if not hero.is_on_floor() or stick.presses.has("jump") or e.mode=="phase": return
 	if toward.length()>1.32+Stats.TYPES[e.kind].r or hero.face.dot(toward.normalized())<.65: return
 	if not v.is_zero_approx() and v.dot(toward.normalized())<.8: return
 	if state.action==0:
@@ -108,18 +83,16 @@ func drive(e:Dictionary):
 		pad.release(1)
 
 func prepare_knight():
-	# Equivalent to nineteen more field enemies. Keep the starting sword and
+	# Equivalent to eight more field enemies. Keep the starting sword and
 	# all four guardian blessings. No combat stats or timers are overwritten.
-	r.give_xp(19*Run.Def.XP[0])
-	for i in 5: check(r.choose("atk"),"分配升级点")
-	for id in ["gloves","legs","helm","plate","boots"]:
+	r.give_xp(8*Run.Def.XP[0])
+	for i in 3: check(r.choose("atk"),"分配升级点")
+	for id in ["gloves","legs"]:
 		check(r.wear_drop(r.drop(r.make_gear(id,0),hero.position)),"穿戴普通护具 "+id)
 	hero.outfit(d.gear)
-	# The same preparation budget as the extra field fights above.
-	d.gold+=r.SKILLS.spin.price
-	check(r.study("spin"),"向大师学习旋风斩")
+	check(r.learn_drop(r.drop(r.book("spin"),hero.position)),"学习旋风斩")
 	for i in 2: check(r.pickup(r.drop(r.potion("hp"),hero.position)),"拾取生命药水")
-	check(d.level==6 and d.pending==0 and d.gear.weapon.id=="rust" and r.potion_count("hp")==2,"保留初始铁剑备战")
+	check(d.level==4 and d.pending==0 and d.gear.weapon.id=="rust" and r.potion_count("hp")==2,"保留初始铁剑备战")
 
 func challenge(prepared:bool):
 	attacks.clear()
@@ -176,7 +149,7 @@ func challenge(prepared:bool):
 			if d.hp<=r.stats().hp-r.potion_amount("hp") and d.potion_cd==0. and r.potion_count("hp")>0:
 				app.action("hp")
 			if d.energy==Run.Def.MAX_ENERGY: app.pad.touch(3,"ult",Vector2.ZERO)
-			if not r.disarmed() and d.skills[0].cd==0. and d.mp>=r.SKILLS.spin.mp and hero.position.distance_to(boss.pos)<2.5:
+			if d.skills[0].cd==0. and d.mp>=Run.SKILLS.spin.mp and hero.position.distance_to(boss.pos)<2.5:
 				app.pad.touch(4,"s1",Vector2.ZERO)
 	app.pad.clear()
 	print("Real arena prepared=",prepared," attacks=",attacks.keys()," skills=",observed.keys()," hero_hp=",d.hp," boss_hp=",d.enemies.morgas.hp," time=",d.elapsed)
@@ -185,8 +158,8 @@ func challenge(prepared:bool):
 			and d.kills==1 and d.level==1 and d.skills.is_empty(),"一级铁剑仅靠普攻与走位，伤及鹿神后阵亡")
 		check(app.page()=="result" and app.outcome=="death" and not r.can_continue(),"阵亡结算后无法续玩")
 		return
-	check(spun and empowered and r.potion_count("hp")<2,"实战使用旋风斩、狂刃风暴和生命药水")
-	check(d.boss_dead and d.hp>0 and d.kills==2 and phases.keys()==[1,2,3,4] and paused_once and d.gear.weapon.id=="rust","实景四阶段铁剑击杀")
+	check(spun and empowered and r.potion_count("hp")<2,"实战使用旋风斩、战神降临和生命药水")
+	check(d.boss_dead and d.hp>0 and d.kills==2 and phases.keys()==[1,2,3] and paused_once and d.gear.weapon.id=="rust","实景三阶段铁剑击杀")
 	check(observed.has(34) and observed.has(33) and observed.has(35) and observed.has(38),"实战经历冲锋、回击、根浪与交叉鹿影")
 
 func test():
@@ -208,7 +181,7 @@ func test():
 			if delta.length()<1.3: break
 			var v:=delta.normalized()
 			app.pad.touch(0,"move",Vector2.ZERO)
-			app.pad.drag(0,app.pad.view_xy(v)*70.)
+			app.pad.drag(0,Vector2(v.dot(app.pad.RIGHT),-v.dot(app.pad.FORWARD))*70.)
 		app.find_nearby()
 		check(app.world.active(d.objects.portal) and r.can_exit_floor() and "portal" in app.nearby,"走到已解锁的传送门")
 		await snap("victory")
@@ -218,11 +191,9 @@ func test():
 		app.action("use")
 		if app.page()=="nearby": app.action("object/portal")
 		if app.page()=="portal": app.action("portal")
-		check(app.page()=="" and app.live and r.d.floor==2 and r.can_continue(),"通过传送门抵达可续玩的二层")
-		check(r.d.run_id==d.run_id and r.d.level==d.level and r.d.kills==2 and r.d.skills==d.skills,"通关保留本局成长")
-		check(r.d.layout.get("biome")=="azure" and r.d.enemies.has("abyss_boss") and not r.d.enemies.has("morgas") and app.combat.aggro_count==0,"紫晶矿渊已部署，入口安全")
+		check(app.page()=="result" and app.outcome=="portal" and not r.can_continue(),"确认传送结算")
 		var history:Array=r.profile.history
-		check(history.size()==1 and history[0].nightmare and history[0].reason=="death" and not r.profile.ended.has(d.run_id),"上一局阵亡独立记录，换层不结算当前局")
+		check(history.size()==2 and history[0].nightmare and history[0].reason=="portal" and history[0].boss_dead and history[1].nightmare and history[1].reason=="death","噩梦胜负两局独立记录")
 	app.sound.stop_all()
 	if DisplayServer.get_name()!="headless":
 		var deadline:=Time.get_ticks_msec()+330

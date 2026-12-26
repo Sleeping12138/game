@@ -1,0 +1,17 @@
+[remap]
+
+importer="effekseer.effect"
+type="Resource"
+uid="uid://dsssop0ocndcw"
+path="res://.godot/imported/inflow2.efkefc-a8b256d81515d6b60b3cde1ed049bbee.res"
+
+[deps]
+
+source_file="res://assets/warrior_fx/efx/inflow2.efkefc"
+dest_files=["res://.godot/imported/inflow2.efkefc-a8b256d81515d6b60b3cde1ed049bbee.res"]
+
+[params]
+
+scale=1.0
+data_type=0
+compress=true

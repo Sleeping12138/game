@@ -1,7 +1,12 @@
 shader_type spatial;
-render_mode unshaded, cull_disabled;
-// Model UVs are planar metre coordinates baked before skinning, so square
-// highlights travel with each bone. The flat normal preserves the large cuts.
+render_mode cull_disabled, diffuse_burley, specular_schlick_ggx;
+// UV is the baked chart. UV2 carries flexibility and independent strand phase.
+uniform sampler2D dye : source_color, filter_linear_mipmap, repeat_disable;
+uniform sampler2D surface_map : filter_linear_mipmap, repeat_disable;
+uniform sampler2D relief : hint_normal, filter_linear_mipmap, repeat_disable;
+uniform bool bump=false;
+uniform float silk_clock=0.;
+uniform float gesture=0.;
 uniform float hurt = 0.0;
 uniform float aura = 0.0;
 uniform float mood = 0.0;
@@ -13,15 +18,38 @@ uniform float cutoff = -1000.0;
 // Dither only the pixels of geometry actually covering the knight.
 // Projection is in view metres, so it follows orbit and zoom automatically.
 uniform vec3 warrior_foot = vec3(0.,-1000.,0.);
+#include "res://scripts/combat/strike_response.gdshaderinc"
 varying vec3 site;
+// 40 affine matrices. Use all four original glTF influences.
+uniform bool court_pose=false;
+uniform highp vec4 joint_rows[120];
 void vertex() {
+    if (court_pose) {
+        ivec4 j=ivec4(BONE_INDICES)*3;
+        vec4 w=BONE_WEIGHTS;
+        vec4 x=joint_rows[j.x]*w.x+joint_rows[j.y]*w.y+joint_rows[j.z]*w.z+joint_rows[j.w]*w.w;
+        vec4 y=joint_rows[j.x+1]*w.x+joint_rows[j.y+1]*w.y+joint_rows[j.z+1]*w.z+joint_rows[j.w+1]*w.w;
+        vec4 z=joint_rows[j.x+2]*w.x+joint_rows[j.y+2]*w.y+joint_rows[j.z+2]*w.z+joint_rows[j.w+2]*w.w;
+        mat3 basis=transpose(mat3(x.xyz,y.xyz,z.xyz));
+        float sign_b=sign(dot(cross(NORMAL,TANGENT),BINORMAL));
+        VERTEX=basis*VERTEX+vec3(x.w,y.w,z.w);
+        NORMAL=normalize(basis*NORMAL);
+        TANGENT=normalize(basis*TANGENT);
+        BINORMAL=normalize(cross(NORMAL,TANGENT))*sign_b;
+    }
+    float flutter=UV2.y*6.283185+silk_clock*3.56;
+    float weight=UV2.x*(.026+.031*clamp(gesture,0.,1.))*smoothstep(.0,.16,VERTEX.y);
+    VERTEX.xz+=weight*vec2(sin(flutter+VERTEX.y*1.7),.66*sin(flutter*1.38+VERTEX.x));
+    VERTEX.y+=weight*.31*cos(flutter*.93+VERTEX.z);
     if (apparition==2 || apparition==3) {
         float hem=1.-smoothstep(.1,1.38,VERTEX.y);
         VERTEX.y+=hem*(.57+.22*sin(VERTEX.x*7.+VERTEX.z*4.));
         VERTEX.xz*=1.+hem*.15;
     }
+    VERTEX = strike_pose(VERTEX,MODEL_MATRIX,MODEL_NORMAL_MATRIX);
     site = (MODEL_MATRIX * vec4(VERTEX,1.)).xyz;
 }
+uniform vec3 finish_bias=vec3(0.); // flesh, cloth, polished shell
 void fragment() {
     if (site.y < cutoff) { discard; }
     float fade = opacity;
@@ -36,30 +64,29 @@ void fragment() {
     }
     if (fade < 1.0 && fract(52.982 * fract(dot(floor(FRAGCOORD.xy), vec2(.06711,.00583)))) > fade) {discard;}
     vec3 n = normalize(NORMAL);
-    if (!FRONT_FACING) {n = -n;}
-    vec3 c = COLOR.rgb;
-    c = pow(max(c,vec3(.0015)),vec3(.45455));
-    float key = dot(n,normalize(vec3(-.48,.84,.52)));
-    float sky = clamp(dot(n,normalize(vec3(.53,.77,-.33))),0.,1.);
-    float edge = pow(clamp(1.-abs(n.z),0.,1.),2.8);
-    float k = floor(clamp(.52+key*.55,0.,1.)*6.)/6.;
-    vec2 cell=floor(UV*18.);
-    float tile=fract(52.982*fract(dot(cell,vec2(.06711,.00583))));
-    float grain=step(.81,tile)*.047 - step(tile,.155)*.04;
-    vec3 shade = mix(vec3(.54,.48,.64),vec3(1.13,1.055,.99),k);
-    vec3 col=c*(shade+grain)*(1.-night*.26);
-    col+=vec3(.88,.25,.34)*(edge*.34+sky*sky*.18);
-    float brightest=max(c.r,max(c.g,c.b));
-    float marker=smoothstep(.78,.98,brightest);
-    col+=c*marker*(.14+.18*sky);
-    col+=tell*(max(0.,aura)*(.26+edge*.44)*marker + .32*mood);
-    if (apparition==2) {
-        col=mix(vec3(.19,.07,.21),vec3(.84,.27,.33),k)+vec3(.39,.42,.52)*edge;
-    } else if (apparition==3) {
-        col=mix(vec3(.36,.51,.64),vec3(.96,.975,.92),k)+vec3(.43,.61,.68)*pow(sky,12.)+.23*edge;
-    } else if (apparition==4) {
-        col=mix(col,vec3(.92,.69,.47),.22);
+    if (bump) {
+        vec2 slope=texture(relief,UV).rg*2.-1.;
+        n=normalize(n*sqrt(max(.08,1.-dot(slope,slope)))+.68*(slope.x*TANGENT+slope.y*BINORMAL));
     }
-    col=mix(col,vec3(1.,.85,.70),clamp(hurt*.88,0.,1.));
-    ALBEDO = OUTPUT_IS_SRGB ? col : pow(max(col,vec3(0.)),vec3(2.2));
+    if (!FRONT_FACING) {n = -n;}
+    vec4 orm=texture(surface_map,UV);
+    vec3 c=texture(dye,UV).rgb;
+    if (!OUTPUT_IS_SRGB) c=pow(max(c,vec3(.0001)),vec3(.45455));
+    float edge=pow(1.-clamp(abs(dot(n,VIEW)),0.,1.),2.7);
+    vec3 base=pow(max(c,vec3(.0001)),vec3(.91))*(1.-night*.15);
+    vec3 glow=vec3(1.,.43,.32)*edge*(.13+.21*orm.b)+c*orm.a*.74;
+    float marker=smoothstep(.78,.98,max(c.r,max(c.g,c.b)));
+    glow+=tell*(max(0.,aura)*(.26+edge*.44)*marker+.32*mood);
+    float spectral=float(apparition==2 || apparition==3);
+    if (spectral>.5) {
+        float shade=clamp(.5+n.y*.42,0.,1.);
+        base=apparition==2 ? mix(vec3(.19,.07,.21),vec3(.84,.27,.33),shade) : mix(vec3(.36,.51,.64),vec3(.96,.975,.92),shade);
+        glow+=vec3(.4,.49,.64)*edge;
+    } else if (apparition==4) {
+        base=mix(base,vec3(.92,.69,.47),.22);
+    }
+    vec3 surface=orm.rgb;
+    float polish=0.;
+
+    #include "res://scripts/combat/lit_finish.gdshaderinc"
 }

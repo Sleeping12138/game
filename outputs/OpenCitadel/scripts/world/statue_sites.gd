@@ -32,18 +32,32 @@ static func restore(d:Dictionary):
 
 # The default view looks down the forest from +X, -Z. Check the main
 # trees, then reserve the same narrow sightline from optional overgrowth.
-static func _sight(f:Forest,i:int,reserve:=false) -> bool:
+func _sight(f:Forest,i:int,reserve:=false) -> bool:
 	for r in range(3,19,2):
 		var j:=i+roundi(.9*r)-roundi(.44*r)*N
 		if j<3*N or j>=N*N-3*N or i%N+roundi(.9*r)>=N-3:break
 		if reserve:
 			f._disk(f.reserved,j,3)
 		else:
-			for z in range(-2,3):
-				for x in range(-2,3):
-					if f.solid[j+x+z*N]:return false
+			if _blocked[j]:return false
 			if f.height[j]>f.height[i]+r*.39:return false
 	return true
+
+# A sight sample tests the same square of 25 solid cells at each of eight
+# distances. Expand obstacles once, with the exact original square footprint.
+var _blocked:=PackedByteArray()
+func _cache_sight(solid:PackedByteArray):
+	_blocked.resize(N*N)
+	_blocked.fill(0)
+	var i:=solid.find(1)
+	while i>=0:
+		var row:=floori(float(i)/N)
+		var col:=i%N
+		for z in range(maxi(-2,-row),mini(3,N-row)):
+			var first:=i+z*N
+			for x in range(maxi(-2,-col),mini(3,N-col)):
+				_blocked[first+x]=1
+		i=solid.find(1,i+1)
 
 # Keep the masks independent of optional tree density. Read trails across
 # parcel boundaries, including the summit path (which roadside excludes).
@@ -88,15 +102,22 @@ func _survey(f:Forest,layout:Dictionary,objects:Dictionary):
 # No double steps under the plinth. Even a reserve site needs a full,
 # connected walking ring. Trails may meet the apron but not the plinth.
 func _profile(f:Forest,i:int) -> Dictionary:
-	var h:=f.height[i]
+	# Read the packed grids through local references for this 5x5 stencil.
+	var heights:=f.height
+	var limit:=f.limit
+	var wet:=f.wet
+	var solid:=f.solid
+	var previous:=f.previous
+	var shelter:=f.shelter
+	var h:=heights[i]
 	var low:=h
 	var high:=h
 	var core:=1
 	for delta:int in Grid.AROUND:
-		var y:=f.height[i+delta]
+		var y:=heights[i+delta]
 		low=minf(low,y)
 		high=maxf(high,y)
-		if absf(y-h)>f.limit:return {}
+		if absf(y-h)>limit:return {}
 		if absf(h-y)<.001:core+=1
 	var level:=0
 	var outer:=0
@@ -105,22 +126,22 @@ func _profile(f:Forest,i:int) -> Dictionary:
 	for z in range(-2,3):
 		for x in range(-2,3):
 			var j:=i+x+z*N
-			if f.wet[j] or f.solid[j] or f.previous[j]<0:return {}
+			if wet[j] or solid[j] or previous[j]<0:return {}
 			if _ground[j]!=MEADOW:
 				if absi(x)<2 and absi(z)<2:return {}
 				outer+=1
 			if absi(x)+absi(z)<=3:
-				min_edge=minf(min_edge,f.height[j])
-				max_edge=maxf(max_edge,f.height[j])
-			if absf(h-f.height[j])<.001:level+=1
-			if x>-2 and absf(f.height[j]-f.height[j-1])>f.limit:return {}
-			if z>-2 and absf(f.height[j]-f.height[j-N])>f.limit:return {}
+				min_edge=minf(min_edge,heights[j])
+				max_edge=maxf(max_edge,heights[j])
+			if absf(h-heights[j])<.001:level+=1
+			if x>-2 and absf(heights[j]-heights[j-1])>limit:return {}
+			if z>-2 and absf(heights[j]-heights[j-N])>limit:return {}
 	# New terrain only. The 3x3 seat and every edge touching it must be
 	# within one walkable step of the same height. Never grade the apron.
-	var grade:=_fresh and core!=9 and max_edge-min_edge<=2.*f.limit
+	var grade:=_fresh and core!=9 and max_edge-min_edge<=2.*limit
 	var target:=h
-	if grade and maxf(max_edge-h,h-min_edge)>f.limit:target=(min_edge+max_edge)*.5
-	if not grade and high-low>f.limit:return {}
+	if grade and maxf(max_edge-h,h-min_edge)>limit:target=(min_edge+max_edge)*.5
+	if not grade and high-low>limit:return {}
 	# Missing parcels are eight metres across. A 3x3 stencil catches
 	# the outside edge and both sides of a bridge fissure.
 	var bank:=false
@@ -128,14 +149,14 @@ func _profile(f:Forest,i:int) -> Dictionary:
 	var margin:=true
 	var open:=true
 	for d:int in Grid.AROUND:
-		if f.height[i+d*5]<-5.:return {}
-		if f.height[i+d*8]<-5.:margin=false
+		if heights[i+d*5]<-5.:return {}
+		if heights[i+d*8]<-5.:margin=false
 		if not _ground[i+d*3] or not _ground[i+d*4]:open=false
-		if h-f.height[i+d*3]>1.25 or h-f.height[i+d*4]>1.55:return {}
-		if f.wet[i+d*4] or f.wet[i+d*5] or f.wet[i+d*6]:bank=true
+		if h-heights[i+d*3]>1.25 or h-heights[i+d*4]>1.55:return {}
+		if wet[i+d*4] or wet[i+d*5] or wet[i+d*6]:bank=true
 		if d in [-1,N-1,N,-N-1]:
 			var j:=i+d*5
-			if f.shelter[j] or f.height[j]>h+.6:enclosed+=1
+			if shelter[j] or heights[j]>h+.6:enclosed+=1
 	var facing:=0.
 	var approach:=-INF
 	# The carving and its garden share this direction. Let the player
@@ -147,10 +168,10 @@ func _profile(f:Forest,i:int) -> Dictionary:
 		var valid:=true
 		for reach in [2.,3.,4.]:
 			var j:=i+roundi(v.x*reach)+N*roundi(v.z*reach)
-			if f.previous[j]<0 or f.solid[j] or f.wet[j] or not _ground[j] or absf(h-f.height[j])>f.limit*2.:
+			if previous[j]<0 or solid[j] or wet[j] or not _ground[j] or absf(h-heights[j])>limit*2.:
 				valid=reach>3.
 				break
-			if absf(f.height[j]-target)<.001:score+=1.
+			if absf(heights[j]-target)<.001:score+=1.
 			if _ground[j]==TRAIL:score+=.4
 		if valid and score>approach:
 			approach=score
@@ -171,6 +192,7 @@ func _profile(f:Forest,i:int) -> Dictionary:
 		"room":margin and open and not outer,"grade":grade,"bank":bank,"trail":f.roadside[i]!=0,"low":low,"high":high,"yaw":facing}
 
 func _sites(f:Forest,layout:Dictionary) -> Array:
+	_cache_sight(f.solid)
 	var sites:=[]
 	for t in layout.tiles:
 		if t.kind!="field" or not t.has("heights"):continue
@@ -309,7 +331,7 @@ static func scatter(f:Forest,layout:Dictionary,objects:Dictionary,terrain:Grid=n
 			o.footing=site.high-site.low
 			o.lift=site.high-site.pos.y
 		objects[id]=o
-		_sight(f,site.cell,true)
+		selector._sight(f,site.cell,true)
 		f._disk(f.reserved,site.cell,4)
 		f._reserve_approach(site.cell)
 	if terraces:terrain.level_clearings(terraces)

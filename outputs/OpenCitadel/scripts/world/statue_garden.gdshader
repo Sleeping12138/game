@@ -3,6 +3,10 @@ render_mode cull_disabled, blend_mix, depth_draw_never, diffuse_lambert, specula
 
 // A small conforming wash on the dry tops, in metres from the carving.
 // Each patch is rendered only with its own streaming parcel.
+#include "res://shaders/environment/grass_clouds.gdshaderinc"
+#include "res://ford/spots.gdshaderinc"
+varying vec3 site;
+void vertex(){site=(MODEL_MATRIX*vec4(VERTEX,1.)).xyz;}
 uniform bool spring = false;
 uniform bool lantern = false;
 uniform bool autumn = false;
@@ -42,7 +46,7 @@ void fragment(){
 		glow=pool*(.18+.28*glint);
 		cover=max(cover,pool);
 	}
-	ALBEDO=ink;
+	ALBEDO=ink*mix(vec3(.53,.65,.81),vec3(1.07,1.12,.99),lit_canopy(site));
 	EMISSION=ink*(.07+glow);
 	if (lantern) {
 		float near_lamp=min(distance(p,vec2(-1.65,.33)),distance(p,vec2(1.52,-1.06)));

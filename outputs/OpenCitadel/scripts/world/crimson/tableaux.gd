@@ -322,6 +322,12 @@ func _hall(key:String):
 		if dir.z<.37:
 			drum(p-U*.4,.645,.526,maxf(.9,height+.59),stone,0,7)
 			drum(p+U*(height+.17),.549,.553,.060,timber,WOOD,7)
+			# Bronze pinning rings and moss along the broken basalt pillars.
+			drum(p+U*(height-.043),.553,.551,.087,BRONZE,METAL,7)
+			if i%2==0:
+				drum(p-dir*.142+U*(height+.213),.427,.375,.074,MOSS,0,6)
+			if i%3==0:
+				relief(p-dir*.536+U*(height-.345),.161,BRONZE)
 		if i%3!=0:
 			spar(dir*2.52+U*.031,next*2.52+U*.031,.033,line,LIT)
 		spar(dir*2.32+U*.029,next*2.32+U*.029,.048,BRONZE,METAL)
@@ -340,7 +346,7 @@ func _hall(key:String):
 				for j in 4:
 					curve(p+U*h,p*.719+X*(j-1.5)*.337,-.461*sin(j+.8),.113+j*.038,OAK)
 			if key=="veil":
-				_cloth_end(p+U*h+X*s*.41,2.+i*.36,VERMILION)
+				_cloth_end(p+U*h+X*s*.26+Z*.225,1.72+i*.21,VERMILION)
 			if warm:bell(p-X*s*.46+U*1.41,.502+i*.061)
 			if wet:_stele(p+Z*.46,1.26,s*.218)
 	var head:=U*4.39-Z*3.32

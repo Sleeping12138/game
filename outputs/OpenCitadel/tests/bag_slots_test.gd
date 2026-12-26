@@ -101,11 +101,9 @@ func _consumables():
 	r.d.hp = 10
 	check(not r.drink("hp",r.bag_grid()[2]) and not r.drink("hp",99) and r.d.hp==10, "wrong selection cannot consume another potion")
 	check(r.drink("hp",r.bag_grid()[12]) and r.d.hp==35 and at(r,0)==first.uid and at(r,12)=="", "use selected duplicate exactly")
-	check(not r.learn(r.bag_grid()[2]) and at(r,2)==book.uid,"upgrade requires prior learning")
-	r.d.gold+=r.SKILLS.wave.price
-	check(r.study("wave") and at(r,2)==book.uid and r.learn(r.bag_grid()[2]) and at(r,2)=="" and r.d.skills[0].level==2, "upgrade from book without shifting")
+	check(at(r,2)==book.uid and r.learn(r.bag_grid()[2]) and at(r,2)=="" and r.d.skills[0].id=="wave", "learn book without shifting")
 	check(not r.drink("hp") and at(r,0)==first.uid,"shared potion cooldown")
-	r.tick(Run.Nightmare.POTION_DELAY)
+	r.tick(5.)
 	check(r.drink("hp") and r.d.hp==60 and r.d.bag.is_empty() and valid(r), "quick drink still works")
 	return true
 
@@ -120,10 +118,10 @@ func _equipment():
 	check(r.equip(r.bag_grid()[15]) and r.d.gear.weapon.uid==axe.uid and at(r,15)==starter, "weapon goes to vacated cell")
 	check(not r.unequip("weapon") and not r.unequip("weapon",7) and not r.unequip("weapon",1) and r.d.gear.weapon.uid==axe.uid, "no empty or incompatible weapon swap")
 	check(r.unequip("weapon",15) and r.d.gear.weapon.uid==starter and at(r,15)==axe.uid, "reverse weapon exchange")
-	check(r.equip(r.bag_grid()[1]) and at(r,1)=="" and r.stats().hp==r.d.base.hp+10, "equip into empty head slot")
-	r.d.hp = r.stats().hp
+	check(r.equip(r.bag_grid()[1]) and at(r,1)=="" and r.stats().hp==110, "equip into empty head slot")
+	r.d.hp = 110
 	check(not r.unequip("feet") and not r.unequip("head",15) and not r.unequip("head",SIZE) and r.d.gear.head.uid==helm.uid, "reject missing, occupied wrong type and invalid cells")
-	check(r.unequip("head",17) and at(r,17)==helm.uid and not r.d.gear.has("head") and r.d.hp==r.d.base.hp, "specific empty slot and hp clamp")
+	check(r.unequip("head",17) and at(r,17)==helm.uid and not r.d.gear.has("head") and r.d.hp==100, "specific empty slot and hp clamp")
 	check(r.equip(r.bag_grid()[17]) and r.unequip("head") and at(r,0)==helm.uid and valid(r), "automatic unequip fills first hole")
 	check(r.discard(r.bag_grid()[15]) and at(r,15)=="" and r.pickup("loot_"+axe.uid) and at(r,1)==axe.uid and valid(r), "discard and pick up into free slot")
 	return true

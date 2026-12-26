@@ -3,6 +3,7 @@ extends Node3D
 ## pausing, streaming a sector out or restoring a checkpoint cannot replay a hit.
 const Stats=preload("res://data/enemies.gd")
 const Roster=preload("res://scripts/combat/crimson/roster.gd")
+var turn_motion:=preload("res://scripts/turn_motion.gd").new()
 var kind:String
 var figure:Node3D
 var paint:=ShaderMaterial.new()
@@ -12,10 +13,15 @@ var clearance:float
 var veil:Array=[]
 var tree_parts:Array=[]
 var clip:=""
+var last_hp:=-1.
+var last_hurt:=-1.
+var last_aura:=-1.
 var pieces:={}
 var rig:Skeleton3D
+var palette:=preload("res://scripts/combat/crimson/court_palette.gd").new()
 var receiver:=0
 var visual:=1.
+var detail:=preload("res://scripts/combat/crimson/court_detail.gd").new()
 
 func setup(key:String,height:float,radius:float,elite:bool):
 	kind=key
@@ -34,7 +40,10 @@ func setup(key:String,height:float,radius:float,elite:bool):
 		if row.id==22:
 			if part.name.begins_with("Veil"):veil.append(part)
 			if part.name.begins_with("Tree"):tree_parts.append(part)
+	detail.fit(figure,pieces,paint,row,visual)
+	paint.set_shader_parameter("finish_bias",preload("res://scripts/combat/actor_finish.gd").COURT.get(receiver,Vector3.ZERO))
 	rig=figure.find_child("*Skeleton*",true,false)
+	palette.bind(rig,pieces.values(),paint,receiver)
 	anim=figure.find_child("AnimationPlayer",true,false)
 	anim.callback_mode_process=AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
 	if row.rank==2:return
@@ -51,22 +60,36 @@ func setup(key:String,height:float,radius:float,elite:bool):
 	add_child(bar)
 
 func set_hp(ratio:float,_elite:bool):
-	if bar:bar.material_override.set_shader_parameter("fraction",ratio)
+	if bar and last_hp!=ratio:
+		bar.material_override.set_shader_parameter("fraction",ratio)
+		last_hp=ratio
+
+func _light(hurt:float,aura:float):
+	if hurt!=last_hurt:
+		paint.set_shader_parameter("hurt",hurt)
+		last_hurt=hurt
+	if aura!=last_aura:
+		paint.set_shader_parameter("aura",aura)
+		last_aura=aura
 
 func clear_reaction():
-	paint.set_shader_parameter("hurt",0.)
-	paint.set_shader_parameter("aura",0.)
+	response.apply(paint,0.,true)
+	_light(0.,0.)
 	paint.set_shader_parameter("opacity",1.)
 
-func blade_reaction(e:Dictionary,_dir:Vector3,_action:int):
+const StrikeResponse=preload("res://scripts/combat/strike_response.gd")
+var response:=StrikeResponse.new()
+
+func blade_reaction(e:Dictionary,dir:Vector3,action:int):
+	response.start(dir,action,e.rank)
 	e.flash=maxf(e.flash,.14)
 
 func sample(key:String,f:float):
 	if clip!=key:
 		anim.play(key,0.)
 		clip=key
+	# seek(update=true) already writes this pose in manual mode.
 	anim.seek(clampf(f,0.,.9999)*anim.current_animation_length,true)
-	anim.advance(0.)
 
 func show_piece(key:String,enabled:bool):
 	for part in pieces:
@@ -85,11 +108,12 @@ func _pair(e:Dictionary):
 		if name_key=="white":local.y+=.051*(.5+.5*sin(e.clock*6.))
 		rig.set_bone_pose_position(idx,local)
 
-func pose(face:Vector3,clock:float,lift:float,stride:float,wind:float,_strike:float,flash:float,e:Dictionary,_active:Dictionary):
-	rotation.y=atan2(face.x,face.z)
+func pose(face:Vector3,clock:float,lift:float,stride:float,wind:float,_strike:float,flash:float,e:Dictionary,active:Dictionary):
+	rotation.y=turn_motion.sample(face,clock)
 	figure.rotation=Vector3.ZERO
 	figure.position=Vector3.UP*lift
 	figure.scale=Vector3.ONE*visual
+	detail.refresh(clock,wind)
 	if receiver==3:show_piece("Canopy",not e.has("landing"))
 	if receiver==22:show_piece("Halo",true)
 	if receiver==7:show_piece("Dream",e.glow>0.)
@@ -110,9 +134,12 @@ func pose(face:Vector3,clock:float,lift:float,stride:float,wind:float,_strike:fl
 		bar.position.y=clearance+lift
 	for part in veil:part.visible=e.phase==1
 	for part in tree_parts:part.visible=e.phase==3
-	paint.set_shader_parameter("hurt",minf(flash,1.))
-	paint.set_shader_parameter("aura",wind*.78+.13*(e.phase-1))
-	if e.mode in ["wind","recover"]:
+	var fraction:float=e.flash/.15
+	response.apply(paint,fraction,e.mode in ["wind","recover"] or e.stagger_pose>0. or receiver==18)
+	_light(StrikeResponse.flash(fraction,e.rank),(wind*.78 if e.rank==2 else 0.)+.13*(e.phase-1))
+	if active.has("clip"):
+		sample(active.clip,active.phase)
+	elif e.mode in ["wind","recover"]:
 		var action:String="attack" if e.move_index==0 else "skill_%d"%(e.move_index+1)
 		var a:float=e.age
 		var t:float=.565*minf(1.,a/e.prepare)
@@ -166,6 +193,5 @@ func fall(progress:float):
 	figure.position=Vector3.DOWN*progress*.85 if receiver==19 else Vector3.ZERO
 	figure.rotation=Vector3.ZERO
 	sample("death",progress)
-	paint.set_shader_parameter("hurt",maxf(0.,1.-progress*7.))
-	paint.set_shader_parameter("aura",0.)
+	_light(maxf(0.,1.-progress*7.),0.)
 	paint.set_shader_parameter("opacity",1.-smoothstep(.67,1.,progress))

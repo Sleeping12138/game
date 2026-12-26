@@ -31,3 +31,9 @@
 [MIT](https://opensource.org/license/mit) 允许将上述代码修改并用于商业游戏，分发副本或实质部分时须保留对应声明。当前四个组件未使用上游 CC BY、CC BY-SA 美术，也未分发来源不清的第三方片段。如以后加入这类素材，按具体作品另行核对许可、作者、来源、修改标识与可能的相同方式共享要求。
 
 本清单仅覆盖本次环境集成。既有 [引擎](assets/ENGINE_NOTICE.txt)、[字体](assets/font/OFL.txt) 和 [角色动画](source_art/kaykit_character_animations/README.md) 另有来源记录。全游戏的商业发行仍需按实际交付内容和目标商店要求复核。
+
+## 战士技能特效
+
+- [Effekseer for Godot4 1.80.5.1](addons/effekseer/LICENSE) 与 [Maneki VFX 0.2.0](addons/maneki_vfx/LICENSE) 随工程提供对应的 MIT 声明。命中反馈沿用 [Sparkle Lite](third_party/licenses/sparkle-lite.txt)。
+- [SteelTrail](assets/warrior_fx/controllers/SteelTrail.gd) 根据武器姿态采样，改编自 gennai 的 EDGEFLUX Lite。对应许可见 [FreeVFX](assets/warrior_fx/licenses/FreeVFX.txt)。
+- 实验室移入的特效素材附带 [Kenney Particle Pack](assets/warrior_fx/licenses/Kenney.txt)、[RPicster](assets/warrior_fx/licenses/RPicster.txt)、[REEBOO Labs](assets/warrior_fx/licenses/REEBOO.txt) 与 [Spellbook](assets/warrior_fx/licenses/Spellbook.txt) 声明。两个导出预设均保留这些文本。

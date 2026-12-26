@@ -248,7 +248,7 @@ func _auris(t:float,player:Vector3):
 			scatter(t,boss+U*2.23,Color("da9eff"),"burst")
 		if phase==3 and t==start:
 			for j in 11:
-				var wall:=Z.rotated(U,TAU*j/11.)*11.67
+				var wall:Vector3=Z.rotated(U,TAU*j/11.)*(d.layout.arena_radius+1.37)
 				scatter(t,boss+wall+U*(4.9+2.53*sin(j*2.)),Color("796296"),"fall")
 		slate.set_shader_parameter("seal",Vector2(stage,start))
 	var age:=t-start
@@ -262,7 +262,7 @@ func _auris(t:float,player:Vector3):
 		var glow:=.5+.5*sin(t*(2.3+stage)+angle*3.)
 		var awaken:=smoothstep(.0,.5,age+.92*float(stage>1)-float(i%6)*.076)
 		var h:float=(.65+.29*(i%3)+glow*.46)*awaken
-		var rad:=11.28+.19*sin(i*4.13)
+		var rad:float=d.layout.arena_radius+.98+.19*sin(i*4.13)
 		var y:=0.
 		if stage>=2 and i%2==1:
 			y=(.83+glow*1.12)*smoothstep(0.,.74,age+float(stage>2))

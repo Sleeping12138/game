@@ -39,9 +39,21 @@ func construct(host,at,steel,w):
 		winches.append(k.node)
 		k=load("res://scripts/world/ember/kit.gd").new()
 		k.start(node,Vector3.ZERO,mat,false)
-		k.box(Y*.5,.067,1.,.072,D,.52)
+		# A single rigid link instanced along the span. Taking up chain
+		# changes the link count, never the thickness or the hinge.
+		k._ring(Vector3.ZERO,Y,X,.185,.094,.027,EDGE,12,6)
 		k.bake()
-		stays.append(k.node)
+		var template=k.node.get_child(0)
+		var mesh=MultiMesh.new()
+		mesh.transform_format=MultiMesh.TRANSFORM_3D
+		mesh.mesh=template.mesh
+		mesh.instance_count=23
+		template.free()
+		var line_mesh=MultiMeshInstance3D.new()
+		line_mesh.multimesh=mesh
+		line_mesh.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		k.node.add_child(line_mesh)
+		stays.append(mesh)
 		bar(X*s*1.81+Z*4.37+Y*.05,X*s*2.26+Z*4.08+Y*2.81,.121,LIP)
 		var end=base+X*1.96*s+Z*5.72
 		cyl(end+Y*.41,.49,1.19,SLATE)
@@ -72,6 +84,18 @@ func construct(host,at,steel,w):
 			leaf.cyl(q+X*1.39*s+Y*.104,.069,.041,GOLD)
 	for s in [-1.,1.]:
 		leaf.box(X*1.62*s+Z*2.54,.17,.31,5.19,B)
+		for i in 5:
+			var hinge=X*1.61*s+Z*(.24+i*1.138)
+			leaf.box(hinge,.248,.335,.237,BLACK,.49)
+			leaf.cyl(hinge+Y*.192,.081,.073,GOLD,.56,7)
+			var shoe=hinge-X*s*.22
+			leaf.box(shoe-Y*.311,.635,.145,.192,LIP)
+		for i in range(3):
+			var socket=Vector3(1.59*s,.182,.28+2.22*i)
+			leaf.cyl(socket,.12,.252,PLATE,.38,8)
+			leaf.cyl(socket+Y*.143,.138,.069,B,.53,8)
+		leaf.chain(Vector3(1.59*s,.317,.28),Vector3(1.59*s,.317,2.5),.089,.161)
+		leaf.chain(Vector3(1.59*s,.317,2.5),Vector3(1.59*s,.317,4.72),.089,.161)
 		leaf.bar(X*s*1.46-Y*.29,X*(-1.46*s)+Z*5.-Y*.29,.21,EDGE)
 	# The deck collides only once it rests on the far bank.
 	leaf.body(Z*2.56-Y*.071,Vector3(WIDTH,.25,FAR_END-NEAR_END))
@@ -93,7 +117,13 @@ func sync_pose(t):
 		var tip=leaf.node.transform*Vector3(1.58*s,.14,4.67)
 		var dir=(tip-a).normalized()
 		var b=dir.cross(X).normalized()
-		stays[i].transform=Transform3D(Basis(b,tip-a,b.cross(dir)),a)
+		var span=a.distance_to(tip)
+		var links=clampi(ceili(span/.302),1,stays[i].instance_count)
+		stays[i].visible_instance_count=links
+		for j in links:
+			var w=b.rotated(dir,.34+(j%2)*PI*.5)
+			var center=tip-dir*((j+.5)*.302)
+			stays[i].set_instance_transform(j,Transform3D(Basis(w,dir,w.cross(dir)),center))
 	deck.collision_layer=1 if t>=1. else 0
 func update(time,p):
 	if lowered:return
